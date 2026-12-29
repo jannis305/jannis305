@@ -7,7 +7,9 @@ const cap = (x: string) => x.replace(/^\w/, (y) => y.toUpperCase());
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
 function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'> | null {
   // Angenommen wird je Gegner und Runde: eine Karte, ein Zauber, ein Mana-Land, alle zwei Runden eine Kreatur.
-  if (/(opponent|player)('s)? (draws|casts|taps a land)|(each|an) (opponent|player)'s (upkeep|draw step|end step)|each upkeep/.test(c)) return { on: 'turn', of: '', rivals: 3 };
+  if (/same name/.test(c)) return null;
+  const often = /second|third|except the first|during your turn/.test(c) ? 0.25 : /mana value|instant or sorcery/.test(c) ? 0.5 : /casts (a|an|their first) (noncreature|creature|artifact|enchantment|instant)/.test(c) ? 0.5 : 1;
+  if (/(opponent|player)('s)? (draws|casts|taps a land)|(each|an) (opponent|player)'s (upkeep|draw step|end step)|each upkeep/.test(c)) return { on: 'turn', of: '', rivals: 3 * often };
   if (/enters? under an opponent|opponents? controls? enters?/.test(c)) return { on: 'turn', of: '', rivals: 1.5 };
   if (/opponents?\b[^,]*\bloses? [^,]*life|opponent loses|source you control[^,]*deals? [^,]*damage to an? (opponent|player)|opponents? (is|are) dealt (noncombat )?damage/.test(c)) {
     if (/first time/.test(c)) return { on: 'turn', of: '' };
@@ -51,6 +53,17 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   return out;
 }
 
+/** Wird stärker, je mehr Gegner am Tisch sitzen. */
+export const scales = (c: Card): boolean => Boolean(c.blink || c.loot || (c.burnX ?? 0) > 1 || (c.burn && c.burn[0] > c.burn[1]) ||
+  c.trig?.some((t) => t.rivals || t.perRival || t.loot || (t.hit ?? 0) > (t.per ?? 1)));
+
+/** Gratis-Zauber aus den Bibliotheken aller Spieler, z. B. Etali. Oben liegt zu gut 60 % kein Land. */
+function loot(e: string): [number, 0 | 1] | undefined {
+  const m = /each (player|opponent)(?:'s library| exiles)/.exec(e);
+  if (!m || !/you may cast (?:any number of|those|them|spells)[^.]*without paying/.test(e)) return undefined;
+  return [/until they exile a nonland/.test(e) ? 1 : 0.62, m[1] === 'player' ? 1 : 0];
+}
+
 /** Liest auslösende Fähigkeiten und Dauerwirkungen für das ganze Team aus dem Regeltext. */
 export function readTeam(text: string, name: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
@@ -63,8 +76,24 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const what = effect(m[2].replace(/^(?:if this artifact is untapped, )?that creature's controller creates/, 'create'));
     if (when?.on === 'etb' && /damage equal to (?:its|that creature's) power to (?:any|target|each)/.test(m[2])) { delete what.hit; delete what.per; what.might = 1; }
     // Kosten im Effekt machen ihn unzuverlässig.
-    // Von Gegnern ausgelöst zählt nur Schaden, Karten hängen meist an Bedingungen.
-    if (when?.rivals) { if (what.hit && !/unless|where x|\bif (?!you control)/.test(m[2])) trig.push({ ...when, hit: what.per, per: what.per }); continue; }
+    const free = loot(m[2]);
+    if (free) what.loot = free;
+    if (/for each opponent(?! who)/.test(m[2]) && (what.bodies || what.power || what.cards)) what.perRival = 1;
+    if (when?.rivals) {
+      if (/\bif\b/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(m[2])) continue;
+      if (what.hit) trig.push({ ...when, hit: what.per, per: what.per });
+      else if (/damage equal to that spell's mana value/.test(m[2])) trig.push({ ...when, hit: 3, per: 3 });
+      else if (Object.keys(what).length && !/that player|they |its controller|you may pay/.test(m[2])) {
+        // Hilft dir selbst: auch im eigenen Zug, wenn es für jeden Spieler gilt.
+        trig.push({ ...when, ...what });
+        const type = /a player casts an? (\w+)/.exec(m[1])?.[1];
+        if (/each (?:player's )?upkeep/.test(m[1])) trig.push({ on: 'turn', of: '', ...what });
+        else if (type && !/second|third/.test(m[1])) trig.push({ on: 'cast', of: /instant|sorcery/.test(type) ? 'spell' : type === 'noncreature' ? type : type === 'spell' ? '' : cap(type), ...what });
+      }
+      continue;
+    }
+    // Jeder Endschritt zählt ohne Bedingung auch in den Zügen der Gegner.
+    if (when && /^each end step$/.test(m[1]) && Object.keys(what).length && !/\bif\b|\bx\b|this turn|you may pay|sacrifice/.test(m[2])) trig.push({ on: 'turn', of: '', rivals: 3, ...what });
     if (when && Object.keys(what).length && !/^(you may )?(pay|sacrifice)/.test(m[2])) trig.push({ ...when, ...what });
   }
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
@@ -75,6 +104,8 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
     : isSpell && /\bx damage to (?:any target|target (?:player|opponent))|target (?:player|opponent) loses x life/.test(text) ? 1 : 0;
+  const free = once && loot(once);
+  if (free) out.loot = free;
   if (x) out.burnX = x;
   else if (once) {
     const b = effect(once);

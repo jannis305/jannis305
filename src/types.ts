@@ -26,6 +26,10 @@ export interface Trigger {
   swarm?: 1;
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
   might?: 1;
+  /** Tokens, Marken und Karten gibt es je Gegner. */
+  perRival?: 1;
+  /** Gratis-Zauber aus fremden Bibliotheken, siehe Card.loot. */
+  loot?: [number, 0 | 1];
   /** Lebensverlust statt Schaden, wird nicht verstärkt. */
   drain?: 1;
 }
@@ -105,6 +109,8 @@ export interface Card {
   plus?: [number, 0 | 1];
   /** Nicht-Kampfschaden macht je Treffer mindestens so viel. */
   least?: number;
+  /** Beim Eintritt Gratis-Zauber aus jeder Bibliothek, z. B. Etali: [Zauber je Spieler, auch die eigene]. */
+  loot?: [number, 0 | 1];
   /** Verlässt das Spielfeld im Zug jedes Spielers und kehrt zurück, z. B. Norin the Wary. */
   blink?: 1;
   /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */

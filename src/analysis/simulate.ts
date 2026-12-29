@@ -160,10 +160,25 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       damage += total; burned += total; burnNow += total;
       for (const t of trigs) if (t.on === 'ping' && (t.of !== 'exact' || each === 1)) for (let i = 0; i < Math.min(n, 10); i++) resolve(t);
     };
+    let raider: Card | null = null;
+    /** Gratis-Zauber aus allen Bibliotheken. Fremde Karten sind unbekannt, deshalb ein typischer Mix. */
+    const raid = ([share, own]: [number, 0 | 1]) => {
+      let n = 0;
+      for (let i = 0; i < rivals + own; i++) if (rand() < share) n++;
+      for (let i = 0; i < n; i++) {
+        const x = rand();
+        if (x < 0.4) { fresh += 3; freshTokens++; entered('Creature', 1, 3); }
+        else if (x < 0.55) sources++;
+        else if (x < 0.75) extraCard();
+      }
+      say(`${n} free ${n === 1 ? 'spell' : 'spells'} from ${own ? 'all' : "opponents'"} libraries`);
+    };
     /** Führt eine auslösende Fähigkeit n-mal aus. */
     const resolve = (t: Trigger, n = 1, might = 0): void => {
       if (busy > 120) return;
       busy++;
+      if (t.loot) for (let i = 0; i < n; i++) raid(t.loot);
+      if (t.perRival) n *= rivals;
       if (t.swarm) n *= Math.min(40, Math.max(1, team()));
       if (t.put) {
         const big = hand.filter((x) => /Creature/.test(x.type) && (!t.put!.length || t.put!.some((k) => x.type.includes(k)))).sort((a, b) => b.mv - a.mv)[0];
@@ -230,6 +245,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         if (c.twice) times = 2;
         if (c.amp) { amp = Math.min(9, amp * c.amp[0]); if (c.amp[1]) ampFight = Math.min(9, ampFight * c.amp[0]); }
         if (c.plus) { plus += c.plus[0]; if (c.plus[1]) plusFight += c.plus[0]; }
+        if (c.loot) { raider = c; raid(c.loot); }
+        else if (raider && (c.clone || c.flicker)) raid(raider.loot!);
         if (c.least) least = Math.max(least, c.least);
         if (c.doubles) doublers++;
         if (c.doubleTokens) tokenTimes = Math.min(4, tokenTimes * 2);
@@ -339,11 +356,11 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         }
         const pays = () => trigs.some((t) => t.on === 'etb');
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
-        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - c.mv) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && digger ? 10 : c.clone ? strongest : 0) +
+        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - c.mv) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
           (blinkers.length && c.trig?.some((t) => t.on === 'etb' && (t.hit || t.might || t.bodies)) ? 15 : 0) + (c.doubles && pays() ? 12 : 0);
         const other = cast
           .filter((c) => (c.trig || c.anthem || c.amp || c.plus || c.least || c.haste || c.twice || c.doubleTokens || c.cheaper) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= c.mv + 3) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
-            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && digger) || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
+            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || c.loot || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
           .sort((a, b) => rank(b) - rank(a))[0];
         if (!other) break;
         take(other); mana -= other.mv; say(`Cast ${front(other)}`); casted(other);
@@ -359,6 +376,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       // Norin und Co.: einmal im eigenen Zug und einmal im Zug jedes Gegners.
       for (const c of blinkers) { const n = rivals + (away ? 1 : 0); back += n; for (let i = 0; i < n; i++) entered(c.type, 1, c.power); }
       if (back) say(`${front(blinkers[0])} leaves and returns ${back} times`);
+      if (raider) for (let i = 0; i < flickers; i++) raid(raider.loot!);
       if (flickers && !digger && bodies.length) for (let i = 0; i < flickers; i++) entered(bodies[0].type, 1, strongest);
       for (const t of [...trigs]) if (t.on === 'turn') { if (!t.rivals) resolve(t); else if (turn > 1) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
       if (power > 0) for (const t of [...trigs]) if (t.on === 'ping' && !t.of) resolve(t);
@@ -402,5 +420,5 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
 const front = (c: Card) => c.name.split(' // ')[0];
 const worth = (c: Card, turn: number) =>
   (c.draw ?? 0) * (turn < 7 ? 3 : 1) + (c.power ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + (turn < 6 ? (c.ramp ?? 0) * 2 : 0) +
-  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0) + (t.might ? 3 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
-  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.doubleTokens ?? 0) * 3 + (c.cheaper ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
+  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.doubleTokens ?? 0) * 3 + (c.cheaper ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;

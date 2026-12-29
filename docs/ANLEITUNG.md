@@ -25,6 +25,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - `src/analysis/weights.ts`: Standardgewichte, Schwellen, Punktebereiche.
 - `src/analysis/simulate.ts`: Ablauf der Testpartien. `src/analysis/triggers.ts` liest auslösende Fähigkeiten und Team-Boni aus dem Regeltext.
 - Pod-Größe: Gespielt wird gegen 40 Leben je Gegner. `PACE` in `src/analysis/weights.ts` gleicht aus, dass größere Pods alle Decks bremsen, damit Punkte und Brackets vergleichbar bleiben. Nach größeren Änderungen an der Simulation neu messen.
+- Karten, die mit der Spielerzahl stärker werden (z. B. Etali, Norin, Purphoros), erkennt `scales` in `src/analysis/triggers.ts` am Regeltext. Eine Namensliste gibt es nicht. Gratis-Zauber aus fremden Bibliotheken werden als typischer Kartenmix geschätzt.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
 - `scripts/commander-strength.json`: Stärke der 500 häufigsten Commander, aus den Bracket-Angaben der Spieler auf EDHREC. Neu holen mit `npx tsx scripts/fetch-commanders.ts`, danach `npm run data`.

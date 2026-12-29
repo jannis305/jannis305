@@ -2,6 +2,7 @@ import type { Card, Combo, Deck } from '../types';
 import { minBracket, type BracketResult } from '../rules/brackets';
 import { rateCommander, withCommander, type CommanderResult } from './commander';
 import { simulate, type SimResult } from './simulate';
+import { scales } from './triggers';
 import { STAX_POINTS } from './stax';
 import { asFourPlayers, AXES, BANDS, MAX_ADJUST, STAX_PLAN, type AxisKey, type Settings } from './weights';
 
@@ -23,6 +24,8 @@ export interface Analysis {
   combos: Combo[];
   /** Karten, deren Wirkung die Bewertung nicht kennt. Kreaturen zählen dann nur als Angreifer. */
   unread: string[];
+  /** Karten, die mit mehr Gegnern stärker werden, Commander zuerst. */
+  scaling: string[];
   cardCount: number;
 }
 
@@ -33,7 +36,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -146,6 +149,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
     },
     combos: deck.combos,
     unread: spells.map((d) => d.card).filter((c) => !EFFECTS.some((k) => c[k] !== undefined) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
+    scaling: all.filter((d) => scales(d.card)).map((d) => d.card.name.split(' // ')[0]),
     cardCount: all.reduce((s, d) => s + d.qty, 0),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readTeam } from '../src/analysis/triggers';
+import { readTeam, scales } from '../src/analysis/triggers';
 import { keeps, simulate, worstCard } from '../src/analysis/simulate';
 import type { Card, Deck } from '../src/types';
 import { asFourPlayers } from '../src/analysis/weights';
@@ -23,8 +23,11 @@ describe('Auslösende Fähigkeiten', () => {
     expect(card('Craterhoof Behemoth').overrun).toBe(-1);
     expect(card('Doubling Season').doubleTokens).toBe(1);
   });
-  it('ignoriert Auslöser der Gegner', () => {
-    expect(readTeam('whenever an opponent casts a spell, create a 1/1 white soldier creature token.', 'X', false).trig).toBeUndefined();
+  it('zählt Auslöser der Gegner nur, wenn sie dir helfen', () => {
+    expect(readTeam('whenever an opponent casts a spell, create a 1/1 white soldier creature token.', 'X', false).trig).toEqual([{ on: 'turn', of: '', rivals: 3, bodies: 1, power: 1 }]);
+    expect(readTeam('whenever an opponent casts a spell, that player draws a card.', 'X', false).trig).toBeUndefined();
+    expect(readTeam('whenever an opponent casts a spell, you may draw a card unless that player pays {1}.', 'X', false).trig).toBeUndefined();
+    expect(card('Vazi, Keen Negotiator').trig).toBeUndefined();
   });
 });
 
@@ -113,5 +116,19 @@ describe('Pod-Größe', () => {
   });
   it('übernimmt nur gültige Pod-Größen', () => {
     expect([3, 5, 1, 9, 2.5, undefined, '3'].map(cleanPodSize)).toEqual([3, 5, 4, 4, 4, 4, 4]);
+  });
+});
+
+describe('Commander, die mit der Spielerzahl skalieren', () => {
+  it.each(['Etali, Primal Conqueror', 'Etali, Primal Storm', 'Adeline, Resplendent Cathar', 'Koma, Cosmos Serpent', 'Nezahal, Primal Tide', 'Kaervek the Merciless', 'Norin the Wary', 'Purphoros, God of the Forge'])(
+    '%s', (name) => expect(scales(card(name))).toBe(true));
+  it.each(['Krenko, Mob Boss', 'Jedit Ojanen', 'Dragonlord Kolaghan', 'Lightning Bolt'])('%s nicht', (name) => expect(scales(card(name))).toBe(false));
+  it('zählt Etalis Gratis-Zauber je Spieler', () => {
+    const run = (players: number) => simulate({
+      name: 'x', commanders: [card('Etali, Primal Conqueror')], combos: [],
+      main: [{ card: card('Mountain'), qty: 40 }, { card: card('Sol Ring'), qty: 20 }, { card: card('Gray Ogre'), qty: 39 }],
+    }, 500, 7, players);
+    const best = (players: number) => Math.max(0, ...run(players).example.flatMap((t) => t.events).map((x) => Number(/^(\d+) free spells/.exec(x)?.[1] ?? 0)));
+    expect([best(3), best(5)]).toEqual([3, 5]);
   });
 });
