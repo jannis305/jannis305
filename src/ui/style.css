@@ -111,9 +111,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 details summary h2 { margin: 0; color: var(--ink); }
 details:not(.axis) > summary::after { content: ''; width: .5rem; height: .5rem; margin-left: .6rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
 details:not(.axis)[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.odds { margin: 0 0 .75rem; }
-.odds li { display: grid; grid-template-columns: 4rem 1fr 3rem; gap: .5rem; align-items: center; padding: .15rem 0; font-variant-numeric: tabular-nums; }
-.odds li > :last-child { text-align: right; }
+.readout { font-weight: 600; font-variant-numeric: tabular-nums; }
+.columns { display: flex; margin: 0 0 .5rem; }
+.columns button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: .8125rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.columns .plot { display: flex; align-items: flex-end; justify-content: center; height: 9rem; border-bottom: 1px solid var(--line); margin-bottom: .3rem; }
+.columns .plot > span { width: calc(100% - 2px); max-width: 1.5rem; background: var(--accent); opacity: .55; border-radius: 4px 4px 0 0; }
+.columns [aria-pressed=true] { color: var(--ink); font-weight: 600; }
+.columns [aria-pressed=true] .plot > span { opacity: 1; }
 details summary { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; color: var(--accent); }
 .unknown li { padding: .6rem 0; border-top: 1px solid var(--line); display: grid; gap: .4rem; }
 

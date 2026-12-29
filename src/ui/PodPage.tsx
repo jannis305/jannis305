@@ -5,6 +5,7 @@ import { otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis
 import type { Player } from '../data/store';
 import { AXES, AXIS_LABELS, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
+import { LAST_TURN, winTurns } from '../analysis/simulate';
 import { Meter, signed } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
@@ -140,6 +141,7 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
                 })}
                 <tr><th scope="row">Stax</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
                 <tr><th scope="row">Solo win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
+                <tr><th scope="row">Earliest win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(winTurns(v.analysis!.sim.wonBy)[0]?.turn ?? LAST_TURN)}</td>)}</tr>
                 <tr><th scope="row">Answers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
                 <tr><th scope="row">Game Changers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
               </tbody>

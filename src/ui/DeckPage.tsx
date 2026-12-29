@@ -6,6 +6,7 @@ import type { SavedDeck } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { Meter, ShareButton, signed } from './parts';
+import { WinChart } from './WinChart';
 
 const strengthText = (x: number | null) =>
   x === null ? 'There is no strength data for this commander.'
@@ -34,9 +35,6 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const min = a.bracket.min;
   const { fine, playsLike } = graded(a, saved.adjust);
   const c = a.commander;
-  // Ab dem ersten nennenswerten Turn, bis fast alles gewonnen ist.
-  const done = a.sim.wonBy.findIndex((x) => x >= 0.95);
-  const odds = a.sim.wonBy.map((share, i) => ({ turn: i + 1, share })).filter((x) => x.share >= 0.01 && (done < 0 || x.turn <= done + 1));
   // Die Angabe gilt für einzelne Commander, nicht für Paare.
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   return (
@@ -143,10 +141,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
       <section>
         <h2>How this deck was tested</h2>
         <p>The app shuffles your real list and plays 1,500 games against nobody. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures, and checks whether a combo is ready. A game is won with a combo or 120 combat damage.</p>
-        <h3>How often it has won by each turn</h3>
-        <ul className="odds">{odds.map(({ turn, share }) => (
-          <li key={turn}><span>Turn {turn}</span><Meter value={share * 100} /><span>{Math.round(share * 100)}%</span></li>
-        ))}</ul>
+        <WinChart wonBy={a.sim.wonBy} />
         <p className="quiet">“Usually wins” covers the middle half of all test games: a quarter win earlier, a quarter later. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}. Real opponents slow most decks down.</p>
         <details>
           <summary>A typical test game</summary>

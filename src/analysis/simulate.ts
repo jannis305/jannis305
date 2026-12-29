@@ -18,6 +18,14 @@ export interface SimResult {
 }
 
 export const LAST_TURN = 16;
+export const GAMES = 1500;
+
+/** Siege je Turn. Der letzte Eintrag (LAST_TURN) sammelt alles, was bis Turn 15 nicht gewonnen ist. */
+export function winTurns(wonBy: number[]): { turn: number; share: number; by: number }[] {
+  const all = [...wonBy, 1].map((by, i) => ({ turn: i + 1, by, share: by - (wonBy[i - 1] ?? 0) }));
+  const used = all.filter((x) => x.share > 1e-9);
+  return used.length ? all.slice(used[0].turn - 1, used.at(-1)!.turn) : [];
+}
 const LOCK_AT = 3;
 
 function rng(seed: number) {
@@ -35,7 +43,7 @@ const quantile = (a: number[], q: number) => a[Math.min(a.length - 1, Math.floor
  * Vereinfachte Solo-Partien: Länder, Ramp, Commander, Kartenvorteil, Angriff und Combos.
  * Farben und Gegenwehr fehlen, deshalb ist das Ergebnis eine Schätzung, kein Messwert.
  */
-export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
+export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
   const lib: Card[] = [];
   const cmdIds = new Set(deck.commanders.map((c) => c.id));
   for (const { card, qty } of deck.main) if (!cmdIds.has(card.id)) for (let i = 0; i < qty; i++) lib.push(card);

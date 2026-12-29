@@ -1,3 +1,4 @@
+import { winTurns } from '../src/analysis/simulate';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { commanderWants, rateCommander, tribeWords, withCommander } from '../src/analysis/commander';
@@ -113,5 +114,15 @@ describe('Jodah', () => {
     expect(wonBy).toEqual([...wonBy].sort((a, b) => a - b));
     expect(wonBy[early - 1]).toBeGreaterThan(0.05 - 0.001);
     expect(early).toBeLessThanOrEqual(win[0]);
+  });
+});
+
+describe('Verteilung der Siege', () => {
+  it('beginnt beim frühesten Sieg und ergibt zusammen 100 %', () => {
+    const bars = winTurns([0, 0, 0.1, 0.1, 0.6, ...Array(10).fill(0.9)]);
+    expect(bars[0]).toMatchObject({ turn: 3, share: 0.1 });
+    expect(bars.at(-1)!.turn).toBe(16);
+    expect(bars.reduce((s, b) => s + b.share, 0)).toBeCloseTo(1);
+    expect(winTurns(Array(15).fill(0))).toEqual([{ turn: 16, by: 1, share: 1 }]);
   });
 });
