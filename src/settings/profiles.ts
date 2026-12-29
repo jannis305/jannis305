@@ -1,0 +1,20 @@
+import { AXES, DEFAULTS, FINES, type Settings } from '../analysis/weights';
+
+export interface Profile { name: string; settings: Settings }
+
+const within = (x: unknown, lo: number, hi: number, fallback: number) =>
+  typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : fallback;
+
+/** Prüft fremde oder alte Daten und ergänzt fehlende Werte mit dem Standard. */
+export function cleanSettings(input: unknown): Settings {
+  const x = (input ?? {}) as Partial<Settings>;
+  const ok = within(x.ok, 1, 50, DEFAULTS.ok);
+  return {
+    axes: Object.fromEntries(AXES.map((k) => [k, within(x.axes?.[k], 0, 100, DEFAULTS.axes[k])])) as Settings['axes'],
+    fine: Object.fromEntries(FINES.map((k) => [k, within(x.fine?.[k], 0, 2, DEFAULTS.fine[k])])) as Settings['fine'],
+    stax: within(x.stax, 0, 2, DEFAULTS.stax),
+    staxWarning: typeof x.staxWarning === 'boolean' ? x.staxWarning : DEFAULTS.staxWarning,
+    ok,
+    far: Math.max(ok + 1, within(x.far, 2, 80, DEFAULTS.far)),
+  };
+}

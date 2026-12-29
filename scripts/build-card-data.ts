@@ -1,0 +1,129 @@
+/**
+ * Baut public/cards.json aus den Bulk-Dateien von Scryfall und
+ * public/combos.json aus den Combos von Commander Spellbook.
+ * Aufruf: npm run data   (Dateien werden in .cache/ einen Tag lang wiederverwendet)
+ */
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+import { categorize, type RawCard } from '../src/analysis/categorize';
+import { packCombos, type ApiVariant } from '../src/data/combos';
+
+const HEADERS = { 'User-Agent': 'commander-deck-vergleich/0.1', Accept: 'application/json' };
+const SKIP_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', 'art_series', 'vanguard', 'scheme', 'planar', 'reversible_card']);
+
+/** Bulk-Dateien kommen als gepacktes JSONL: ein Objekt pro Zeile. */
+async function bulk<T>(type: string): Promise<T[]> {
+  const file = `.cache/${type}.jsonl.gz`;
+  const fresh = await stat(file).then((s) => Date.now() - s.mtimeMs < 86_400_000, () => false);
+  if (!fresh) {
+    const meta = await fetch(`https://api.scryfall.com/bulk-data/${type}`, { headers: HEADERS });
+    if (!meta.ok) throw new Error(`Scryfall bulk-data/${type}: ${meta.status} ${await meta.text()}`);
+    const { jsonl_download_uri: uri } = (await meta.json()) as { jsonl_download_uri?: string };
+    if (!uri) throw new Error(`Scryfall bulk-data/${type}: kein Download-Link in der Antwort`);
+    const res = await fetch(uri, { headers: HEADERS });
+    if (!res.ok) throw new Error(`${uri}: ${res.status}`);
+    await mkdir('.cache', { recursive: true });
+    await writeFile(file, Buffer.from(await res.arrayBuffer()));
+  }
+  const raw = await readFile(file);
+  const text = (raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw).toString('utf8');
+  return text.split('\n').filter(Boolean).map((l) => JSON.parse(l) as T);
+}
+
+interface Tag { id: string; slug: string; parent_ids: string[]; taggings: { oracle_id: string }[] }
+
+const SPELLBOOK = 'https://backend.commanderspellbook.com/variants/';
+/** Alle Zwei-Karten-Combos und alle verbreiteten Combos mit drei Karten. */
+const COMBO_QUERIES = ['legal:commander cards=2 templates=0 popularity<100', 'legal:commander cards<=3 popularity>=100'];
+
+async function combos(): Promise<ApiVariant[]> {
+  const file = '.cache/combos.json';
+  if (await stat(file).then((s) => Date.now() - s.mtimeMs < 86_400_000, () => false)) return JSON.parse(await readFile(file, 'utf8')) as ApiVariant[];
+  const get = async (q: string, offset: number) => {
+    const url = `${SPELLBOOK}?${new URLSearchParams({ q, limit: '100', offset: String(offset), count: 'true' })}`;
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(url, { headers: HEADERS });
+      if (res.ok) return (await res.json()) as { count: number; results: ApiVariant[] };
+      if (attempt === 4) throw new Error(`Commander Spellbook: ${res.status} bei ${url}`);
+      await new Promise((r) => setTimeout(r, attempt * 3000));
+    }
+  };
+  const all: ApiVariant[] = [];
+  for (const q of COMBO_QUERIES) {
+    const first = await get(q, 0);
+    all.push(...first.results);
+    const offsets: number[] = [];
+    for (let o = 100; o < first.count; o += 100) offsets.push(o);
+    // Vier gleichzeitige Anfragen, um den Dienst nicht zu belasten.
+    for (let i = 0; i < offsets.length; i += 4) {
+      const pages = await Promise.all(offsets.slice(i, i + 4).map((o) => get(q, o)));
+      for (const p of pages) all.push(...p.results);
+    }
+  }
+  const slim = all.map(({ uses, requires, produces, manaValueNeeded, bracketTag }) => ({
+    uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander })),
+    requires: requires.map(() => 0), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, bracketTag,
+  }));
+  await mkdir('.cache', { recursive: true });
+  await writeFile(file, JSON.stringify(slim));
+  return slim;
+}
+
+/** Zweitnamen aus Sonderdrucken, z. B. „Awesome Android“ für Containment Construct. */
+async function flavorNames(): Promise<Map<string, Set<string>>> {
+  interface Print { oracle_id?: string; flavor_name?: string; card_faces?: { flavor_name?: string }[] }
+  const names = new Map<string, Set<string>>();
+  let url: string | undefined = 'https://api.scryfall.com/cards/search?q=has%3Aflavorname&unique=prints';
+  while (url) {
+    const res: Response = await fetch(url, { headers: HEADERS });
+    if (!res.ok) throw new Error(`Scryfall-Suche: ${res.status}`);
+    const page = (await res.json()) as { data: Print[]; next_page?: string };
+    for (const c of page.data) for (const n of [c.flavor_name, ...(c.card_faces ?? []).map((f) => f.flavor_name)]) {
+      if (n && c.oracle_id) names.set(c.oracle_id, (names.get(c.oracle_id) ?? new Set()).add(n));
+    }
+    url = page.next_page;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return names;
+}
+
+const [cards, tagFile, variants, flavor] = await Promise.all([
+  bulk<RawCard>('oracle-cards'), bulk<Tag>('oracle-tags'), combos(), flavorNames(),
+]);
+if (variants.length < 8000) throw new Error(`Nur ${variants.length} Combos gelesen, erwartet sind über 8.000.`);
+
+// Karten tragen nur den genauesten Tag, die Obertags werden hier ergänzt.
+const tagById = new Map(tagFile.map((t) => [t.id, t]));
+const tags = new Map<string, Set<string>>();
+for (const t of tagFile) {
+  const slugs = new Set<string>();
+  const walk = (x: Tag | undefined) => {
+    if (!x || slugs.has(x.slug)) return;
+    slugs.add(x.slug);
+    x.parent_ids.forEach((id) => walk(tagById.get(id)));
+  };
+  walk(t);
+  for (const { oracle_id: id } of t.taggings) {
+    if (!tags.has(id)) tags.set(id, new Set());
+    for (const s of slugs) tags.get(id)!.add(s);
+  }
+}
+if (!tagById.size) throw new Error('Keine Tags gelesen. Hat sich das Format von oracle-tags geändert?');
+
+const out = cards
+  .filter((c) => !SKIP_LAYOUTS.has(c.layout ?? '') && ['legal', 'banned'].includes(c.legalities?.commander ?? ''))
+  .map((c) => {
+    const card = categorize(c, tags.get(c.oracle_id ?? ''));
+    const more = flavor.get(card.id);
+    return more ? { ...card, alt: [...(card.alt ?? []), ...more] } : card;
+  });
+if (out.length < 20_000) throw new Error(`Nur ${out.length} Karten gelesen, erwartet sind über 20.000.`);
+
+const gcs = out.filter((c) => c.gc);
+const missing = ['ramp', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'mld', 'extraTurn', 'stax'].filter((k) => !out.some((c) => k in c));
+if (missing.length) throw new Error(`Kategorien ohne Karten: ${missing.join(', ')}. Haben sich die Tags geändert?`);
+
+const packed = packCombos(variants);
+await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }));
+await writeFile('public/combos.json', JSON.stringify(packed));
+console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);

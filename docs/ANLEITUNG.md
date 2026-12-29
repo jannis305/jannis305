@@ -1,0 +1,32 @@
+# Rundencheck
+
+Web-App, die Commander-Decks vergleicht: Punkte, Profil, Bracket und ob die Runde zusammenpasst.
+
+## Starten
+```
+npm install
+npm run dev        # lokal öffnen
+npm run dev -- --host   # auch am Handy im selben WLAN
+```
+
+## Befehle
+| Befehl | Zweck |
+|---|---|
+| `npm test` | alle Prüfungen |
+| `npm run build` | fertige App nach `dist/` |
+| `npm run data` | Karten (Scryfall) und Combos (Commander Spellbook) neu laden |
+| `npx tsx scripts/fetch-reference.ts` | Referenzdecks von EDHREC neu laden |
+| `npx tsx scripts/calibrate.ts` | Bewertung aller Referenzdecks anzeigen |
+
+Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
+
+## Wo steht was?
+- `src/rules/brackets.ts`: offizielle Regeln. Beim nächsten Bracket-Update hier anpassen, die Einteilung der Game Changer steht in `src/analysis/categorize.ts`.
+- `src/analysis/weights.ts`: Standardgewichte, Schwellen, Punktebereiche.
+- `src/analysis/stax.ts`: Stax-Karten nach Härte.
+
+## Grenzen
+- Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
+- Synergien erkennt die App nur über Combos, Tokens und Marken. Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
+- Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

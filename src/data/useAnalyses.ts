@@ -1,0 +1,59 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Deck } from '../types';
+import type { SimResult } from '../analysis/simulate';
+import { analyze, type Analysis } from '../analysis/score';
+import type { Settings } from '../analysis/weights';
+import { parseDecklist } from '../import/parseDecklist';
+import { resolveDeck, type CardIndex, type Resolved } from '../import/resolve';
+import type { ComboIndex } from './combos';
+import type { SavedDeck } from './store';
+
+export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Analysis | null }
+
+const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
+let nextId = 0;
+const pending = new Map<number, (s: SimResult) => void>();
+worker.onmessage = (e: MessageEvent<{ id: number; sim: SimResult }>) => {
+  pending.get(e.data.id)?.(e.data.sim);
+  pending.delete(e.data.id);
+};
+const runSim = (deck: Deck) => new Promise<SimResult>((done) => {
+  pending.set(++nextId, done);
+  worker.postMessage({ id: nextId, deck });
+});
+
+export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: CardIndex): Resolved {
+  const r = resolveDeck(parseDecklist(d.text), index);
+  const chosen = d.commanders.map((n) => index.find(n)).filter((c) => c !== undefined);
+  return chosen.length ? { ...r, commanders: chosen, guessed: false } : r;
+}
+
+/** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste ändert. */
+export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings): DeckView[] {
+  const [sims, setSims] = useState<Record<string, SimResult>>({});
+  const started = useRef(new Set<string>());
+
+  const prepared = useMemo(() => !index || !combos ? [] : decks.map((saved) => {
+    const resolved = resolveSaved(saved, index);
+    const key = resolved.commanders.map((c) => c.id).join('+') + '|' +
+      resolved.cards.map((c) => `${c.card.id}:${c.qty}`).sort().join(',');
+    const deck: Deck = {
+      name: saved.name, commanders: resolved.commanders, main: resolved.cards,
+      combos: combos.find(resolved.cards.map((c) => c.card), resolved.commanders),
+    };
+    return { saved, resolved, key, deck };
+  }), [decks, index, combos]);
+
+  useEffect(() => {
+    for (const p of prepared) {
+      if (!p.resolved.cards.length || started.current.has(p.key)) continue;
+      started.current.add(p.key);
+      void runSim(p.deck).then((s) => setSims((x) => ({ ...x, [p.key]: s })));
+    }
+  }, [prepared]);
+
+  return useMemo(() => prepared.map((p) => {
+    const sim = sims[p.key];
+    return { saved: p.saved, resolved: p.resolved, analysis: sim ? analyze(p.deck, settings, sim) : null };
+  }), [prepared, sims, settings]);
+}

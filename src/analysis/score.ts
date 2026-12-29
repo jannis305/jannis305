@@ -1,0 +1,181 @@
+import type { Card, Combo, Deck } from '../types';
+import { minBracket, type BracketResult } from '../rules/brackets';
+import { simulate, type SimResult } from './simulate';
+import { STAX_POINTS } from './stax';
+import { AXES, BANDS, MAX_ADJUST, STAX_PLAN, type AxisKey, type Settings } from './weights';
+
+export interface Driver { name: string; value: number }
+export interface AxisResult { score: number; drivers: Driver[]; note: string }
+export interface Analysis {
+  axes: Record<AxisKey, AxisResult>;
+  sim: SimResult;
+  stax: { score: number; plan: boolean; drivers: Driver[] };
+  /** Berechnet, ohne Korrektur. */
+  raw: number;
+  bracket: BracketResult;
+  /** z. B. "3+". */
+  fine: string;
+  playsLike: number;
+  counts: { lands: number; ramp: number; draw: number; tutors: number; removal: number; counters: number; wipes: number; gameChangers: number; avgMv: number; staxAnswers: number };
+  combos: Combo[];
+  cardCount: number;
+}
+
+const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
+/** Abnehmender Nutzen: bei `half` ist die Hälfte erreicht. */
+const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / half)));
+/** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
+const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
+
+/** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
+const LOCK_TO_WIN = 2;
+
+export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulate(deck)): Analysis {
+  const ids = new Set(deck.commanders.map((c) => c.id));
+  const all: { card: Card; qty: number; cmd: boolean }[] = [
+    ...deck.commanders.map((card) => ({ card, qty: 1, cmd: true })),
+    ...deck.main.filter((d) => !ids.has(d.card.id)).map((d) => ({ ...d, cmd: false })),
+  ];
+  const f = settings.fine;
+  const sum = (fn: (c: Card, cmd: boolean) => number | undefined) =>
+    all.reduce((s, { card, qty, cmd }) => s + (fn(card, cmd) ?? 0) * qty, 0);
+  const count = (fn: (c: Card) => unknown) => all.reduce((s, { card, qty }) => s + (fn(card) ? qty : 0), 0);
+  const drivers = (fn: (c: Card, cmd: boolean) => number | undefined, n = 6): Driver[] =>
+    all.map(({ card, cmd }) => ({ name: card.name, value: fn(card, cmd) ?? 0 }))
+      .filter((d) => d.value > 0).sort((a, b) => b.value - a.value).slice(0, n);
+
+  const lands = count((c) => c.land);
+  const spells = all.filter((d) => !d.card.land);
+  const spellCount = spells.reduce((s, d) => s + d.qty, 0) || 1;
+  const avgMv = spells.reduce((s, d) => s + d.card.mv * d.qty, 0) / spellCount;
+
+  // Stax
+  const staxOf = (c: Card, cmd: boolean) => (c.stax ? STAX_POINTS[c.stax] * (cmd ? 3 : 1) : 0);
+  const staxRaw = sum(staxOf);
+  const staxTutors = Math.min(1.25, 1 + sum((c) => c.tutor) * 0.03);
+  const parity = Math.min(1.15, 0.9 + count((c) => !c.land && c.ramp && c.mv <= 2) * 0.03);
+  // Einzelne Stax-Karten sind noch kein Plan, deshalb zählen erst Punkte über 2.
+  const staxScore = Math.round(clamp(sat(Math.max(0, staxRaw - 2) * staxTutors * parity, 6)));
+  const staxPlan = staxScore >= STAX_PLAN;
+
+  // Tempo
+  const lead = sim.lock === null || !staxPlan ? 0 : Math.max(0, sim.win[1] - sim.lock - LOCK_TO_WIN);
+  const effective = Math.max(3, sim.win[1] - lead * Math.min(1, sim.lockShare * 1.4) * settings.stax);
+  const speed = clamp(((13 - effective) / 9.5) * 100);
+  const rampOf = (c: Card) => {
+    const v = (c.land ? (c.ramp ?? 0) : (c.ramp ?? 0) + (c.burst ?? 0) * 0.8);
+    return v ? (v * 2.2) / (1 + c.mv) : 0;
+  };
+  const tempo = clamp(speed * 0.7 + sat(sum(rampOf) * f.ramp, 10) * 0.3);
+
+  // Konstanz
+  const tutorOf = (c: Card) => (c.tutor ? c.tutor * Math.max(0.5, 1.4 - c.mv * 0.13) * f.tutor : 0);
+  const drawOf = (c: Card, cmd: boolean) => (c.draw ? c.draw * Math.max(0.5, 1.3 - c.mv * 0.1) * (cmd ? 2.5 : 1) : 0);
+  const mana = manaBase(deck, all, lands, avgMv);
+  const consistency = sat(sum(tutorOf), 4.5) * 0.4 + sat(sum(drawOf), 8) * 0.3 + mana.score * 0.3;
+
+  // Siegwege
+  const cmdNames = new Set(deck.commanders.map((c) => c.name));
+  const comboOf = (c: Combo) =>
+    (c.twoCard ? 55 : c.cards.length + c.extra <= 3 ? 38 : 20) * clamp(1.25 - c.mana * 0.05, 0.5, 1.2) *
+    (c.cards.some((n) => cmdNames.has(n)) ? 1.35 : 1);
+  const winCombos = deck.combos.filter((c) => c.wins).sort((a, b) => comboOf(b) - comboOf(a));
+  const comboScore = clamp(
+    ((winCombos[0] ? comboOf(winCombos[0]) : 0) + (winCombos.length > 1 ? sat(winCombos.length - 1, 5) * 0.3 : 0)) * f.combo);
+  const finishOf = (c: Card) => (c.finisher ?? 0) + (c.extraTurn ? 0.4 : 0);
+  const finish = sat(sum(finishOf), 5) * 0.6;
+  const lockScore = staxPlan ? clamp(staxScore * 0.75 * settings.stax) : 0;
+  const wins = either(comboScore, finish, lockScore);
+
+  // Interaktion
+  const interOf = (c: Card) =>
+    (c.removal ?? 0) * f.removal + (c.counter ?? 0) * 1.15 * f.counter + (c.wipe ?? 0) * 1.2 * f.wipe + (c.protect ?? 0) * 0.6;
+  const interaction = sat(sum(interOf), 9);
+
+  // Kartenstärke. Tutoren und Kartenvorteil zählen schon bei Konstanz, daher weniger.
+  const gcValue = { fastmana: 1.2, tutor: 0.7, advantage: 0.8, disruption: 1, combo: 1, other: 0.8 };
+  const powerOf = (c: Card) => (c.gc ? gcValue[c.gc] * f.gameChanger : 0) + (c.extraTurn ? 0.5 : 0) + (c.mld ? 0.8 : 0);
+  const power = sat(sum(powerOf), 4);
+
+  const comboDrivers = winCombos.slice(0, 4).map((c) => ({ name: c.cards.join(' + '), value: comboOf(c) / 20 }));
+  const t = (x: number) => (x >= 16 ? '15+' : String(x));
+  const axes: Record<AxisKey, AxisResult> = {
+    tempo: {
+      score: tempo, drivers: drivers(rampOf),
+      note: lead > 0 ? `Lock ab etwa T${sim.lock}, Gewinn um T${t(sim.win[1])}` : `Gewinnt solo etwa T${t(sim.win[0])}–${t(sim.win[2])}`,
+    },
+    consistency: { score: consistency, drivers: drivers((c, cmd) => tutorOf(c) * 1.8 + drawOf(c, cmd)), note: mana.note },
+    wins: {
+      score: wins,
+      drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),
+      note: winCombos.length ? `${winCombos.length} Combo${winCombos.length > 1 ? 's' : ''} gefunden` : 'Keine Sieg-Combo gefunden',
+    },
+    interaction: { score: interaction, drivers: drivers(interOf), note: `${count((c) => c.removal)} Removal, ${count((c) => c.counter)} Counter, ${count((c) => c.wipe)} Boardwipes` },
+    power: { score: power, drivers: drivers(powerOf), note: `${count((c) => c.gc)} Game Changer` },
+  };
+  for (const k of AXES) axes[k].score = Math.round(clamp(axes[k].score));
+
+  const share = normalizeAxes(settings.axes);
+  const raw = Math.round(AXES.reduce((s, k) => s + axes[k].score * share[k], 0));
+  const bracket = minBracket(all.map((d) => d.card), deck.combos);
+
+  return {
+    axes, sim, raw, bracket, ...grade(raw, bracket.min),
+    stax: { score: staxScore, plan: staxPlan, drivers: drivers(staxOf, 8) },
+    counts: {
+      lands, avgMv,
+      ramp: count((c) => !c.land && (c.ramp || c.burst)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
+      removal: count((c) => c.removal), counters: count((c) => c.counter), wipes: count((c) => c.wipe),
+      gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
+    },
+    combos: deck.combos,
+    cardCount: all.reduce((s, d) => s + d.qty, 0),
+  };
+}
+
+/** Rechnet die Regler auf zusammen 1 um. Stehen alle auf 0, zählt alles gleich. */
+export function normalizeAxes(axes: Settings['axes']): Record<AxisKey, number> {
+  const total = AXES.reduce((s, k) => s + Math.max(0, axes[k]), 0);
+  return Object.fromEntries(AXES.map((k) => [k, total ? Math.max(0, axes[k]) / total : 1 / AXES.length])) as Record<AxisKey, number>;
+}
+
+export const adjusted = (raw: number, adjust: number) => clamp(raw + clamp(adjust, -MAX_ADJUST, MAX_ADJUST));
+
+/** Feinstufe und gefühltes Bracket samt Handkorrektur. */
+export const graded = (a: Analysis, adjust: number) => grade(adjusted(a.raw, adjust), a.bracket.min);
+
+/** Feinstufe innerhalb des offiziellen Brackets und gefühltes Bracket nach Punkten. */
+export function grade(points: number, min: number): { fine: string; playsLike: number } {
+  let band = BANDS.length - 2;
+  while (band > 0 && points < BANDS[band]) band--;
+  const playsLike = band + 2;
+  const pos = (points - BANDS[band]) / (BANDS[band + 1] - BANDS[band]);
+  const sign = playsLike < min ? '-' : playsLike > min ? '+' : pos < 1 / 3 ? '-' : pos > 2 / 3 ? '+' : '';
+  return { fine: `${min}${sign}`, playsLike };
+}
+
+function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number, avgMv: number) {
+  const cheapRamp = all.reduce((s, d) => s + (!d.card.land && (d.card.ramp || d.card.burst) && d.card.mv <= 2 ? d.qty : 0), 0);
+  const want = clamp(31 + avgMv * 2.2 - cheapRamp * 0.45, 26, 40);
+  const missing = Math.max(0, want - lands);
+  const landScore = clamp(100 - missing * 9 - Math.max(0, lands - want - 4) * 5);
+
+  const colors = [...new Set(deck.commanders.flatMap((c) => [...c.ci]))];
+  const pips: Record<string, number> = {};
+  for (const { card, qty } of all) for (const p of card.pips) pips[p] = (pips[p] ?? 0) + qty;
+  const total = Object.values(pips).reduce((a, b) => a + b, 0) || 1;
+  let colorScore = 100;
+  let worst = '';
+  for (const c of colors) {
+    const have = all.reduce((s, d) => s + (d.card.makes?.includes(c) ? d.qty * (d.card.land ? 1 : 0.5) : 0), 0);
+    const need = 12 + 14 * ((pips[c] ?? 0) / total);
+    const s = clamp((have / need) * 100);
+    if (s < colorScore) { colorScore = s; worst = c; }
+  }
+  const tapped = all.reduce((s, d) => s + (d.card.tapped ?? 0) * d.qty, 0);
+  const tappedScore = clamp(100 - (tapped / Math.max(1, lands)) * 130);
+  const name: Record<string, string> = { W: 'Weiß', U: 'Blau', B: 'Schwarz', R: 'Rot', G: 'Grün' };
+  const note = missing > 3 ? `${lands} Länder, eher ${Math.round(want)} wären passend`
+    : colorScore < 75 ? `Wenig Quellen für ${name[worst]}` : `${lands} Länder, Manabasis solide`;
+  return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note };
+}

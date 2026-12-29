@@ -1,0 +1,172 @@
+import type { Card, GcKind } from '../types';
+import { staxLevel } from './stax';
+
+/** Ausschnitt eines Scryfall-Kartenobjekts. */
+export interface RawCard {
+  oracle_id?: string;
+  name: string;
+  cmc?: number;
+  mana_cost?: string;
+  type_line?: string;
+  oracle_text?: string;
+  power?: string;
+  color_identity?: string[];
+  produced_mana?: string[];
+  keywords?: string[];
+  game_changer?: boolean;
+  legalities?: Record<string, string>;
+  layout?: string;
+  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string }[];
+}
+
+/** Offizielle Einteilung der Game Changer vom 14.12.2026. Neue Karten fallen auf eine Schätzung zurück. */
+const GC_KINDS: Record<Exclude<GcKind, 'other'>, string[]> = {
+  disruption: ['Aura Shards', 'Braids, Cabal Minion', 'Cyclonic Rift', 'Drannith Magistrate', 'Farewell', 'Fierce Guardianship',
+    'Force of Will', 'Glacial Chasm', 'Grand Arbiter Augustin IV', 'Humility', 'Narset, Parter of Veils', 'Notion Thief',
+    'Opposition Agent', 'Orcish Bowmasters', "Teferi's Protection", 'Tergrid, God of Fright', 'The Tabernacle at Pendrell Vale'],
+  tutor: ['Crop Rotation', 'Demonic Consultation', 'Demonic Tutor', 'Enlightened Tutor', 'Entomb', 'Gamble', 'Gifts Ungiven',
+    'Imperial Seal', 'Intuition', 'Mystical Tutor', 'Natural Order', 'Survival of the Fittest', 'Tainted Pact', 'Vampiric Tutor',
+    'Worldly Tutor'],
+  advantage: ["Bolas's Citadel", 'Field of the Dead', 'Griselbrand', "Jeska's Will", 'Mana Drain', 'Necropotence', 'Rhystic Study',
+    'Seedborn Muse', 'Smothering Tithe', 'Sylvan Primordial', 'The One Ring'],
+  fastmana: ['Ancient Tomb', 'Chrome Mox', "Gaea's Cradle", 'Gemstone Caverns', 'Grim Monolith', "Lion's Eye Diamond", 'Mana Vault',
+    "Mishra's Workshop", 'Mox Amber', 'Mox Diamond', 'Mox Opal', "Serra's Sanctum"],
+  combo: ['Ad Nauseam', 'Displacer Kitten', "Thassa's Oracle", 'Underworld Breach'],
+};
+
+/** Vom Tag „mass-land-denial“ erfasst, treffen aber nicht regelmäßig vier oder mehr Länder pro Person. */
+const NOT_MLD = new Set(['Break the Ice', 'Destructive Flow', 'Drought', 'Earthlink', 'Gilt-Leaf Archdruid', 'Illusionary Terrain',
+  'Price of Glory', 'Raiding Party', 'Rakdos the Defiler', 'Razing Snidd', 'Rumbling Crescendo', 'Shivan Harvest',
+  'Stoneshaker Shaman', 'Tainted Aether', "Tsabo's Web", 'Whims of the Fates', 'Curse of the Cabal', 'Storm Cauldron', 'Pox', 'Pox Plague']);
+
+const num = (w: string | undefined) =>
+  ({ x: 3, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 } as Record<string, number>)[w ?? ''] ??
+  (Number(w) || 1);
+
+function gcKind(name: string, c: Partial<Card>): GcKind {
+  for (const [kind, names] of Object.entries(GC_KINDS)) if (names.includes(name)) return kind as GcKind;
+  if (c.ramp || c.burst || (c.land && c.makes)) return 'fastmana';
+  return c.tutor ? 'tutor' : c.draw ? 'advantage' : c.stax || c.counter ? 'disruption' : 'other';
+}
+
+/** Übersetzt Regeltext und Scryfall-Tags (samt Obertags) in Bewertungsmerkmale. */
+export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
+  const faces = raw.card_faces ?? [];
+  const front = faces[0];
+  const text = (raw.oracle_text ?? faces.map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
+    .replace(/\([^)]*\)/g, '');
+  const type = raw.type_line ?? front?.type_line ?? '';
+  const frontType = type.split(' // ')[0];
+  const cost = raw.mana_cost || front?.mana_cost || '';
+  const mv = raw.cmc ?? 0;
+  const isLand = /\bLand\b/.test(frontType);
+  const isCreature = /Creature/.test(frontType);
+  const isInstant = /Instant/.test(frontType) || (raw.keywords ?? []).includes('Flash');
+  const isSpell = /Instant|Sorcery/.test(frontType);
+  const has = (...t: string[]) => t.some((x) => tags.has(x));
+  const free = /rather than pay (this spell's|its) mana cost|without paying (this spell's|its) mana cost/.test(text) &&
+    /if .*(commander|turn)|you may (exile|pay|discard|return)/.test(text);
+  /** Billig und schnell ist mehr wert. */
+  const speed = Math.max(0.5, Math.min(1.5, (free ? 1.5 : 1.35 - mv * 0.12) + (isInstant ? 0.15 : 0)));
+
+  const c: Card = {
+    id: raw.oracle_id ?? raw.name,
+    name: raw.name,
+    mv,
+    pips: (cost.match(/\{([WUBRG])\}/g) ?? []).map((s) => s[1]).join(''),
+    type: frontType,
+    ci: (raw.color_identity ?? []).join(''),
+  };
+  if (faces.length && raw.name.includes(' // ')) c.alt = faces.map((f) => f.name);
+  const power = Number(raw.power ?? front?.power);
+  if (isCreature) c.power = Number.isFinite(power) ? power : 2;
+  const legendary = /Legendary/.test(frontType);
+  if ((legendary && (isCreature || /Vehicle|Spacecraft/.test(frontType))) || /can be your commander/.test(text)) c.cmd = 1;
+  if (/Background/.test(frontType)) c.cmd = 1;
+  if (/\bpartner\b|friends forever|choose a background|doctor's companion/.test(text) || /Background|Time Lord/.test(frontType)) c.partner = 1;
+
+  const makes = (raw.produced_mana ?? []).filter((m) => 'WUBRG'.includes(m)).join('');
+  if (makes) c.makes = makes;
+
+  if (isLand) {
+    c.land = 1;
+    if (/enters (the battlefield )?tapped/.test(text)) {
+      c.tapped = /unless|you may pay|if you (don't|control)/.test(text) ? 0.5 : 1;
+    }
+    if (/search your library for a[^.]*(land|plains|island|swamp|mountain|forest)[^.]*battlefield/.test(text)) {
+      c.makes = 'WUBRG';
+    }
+  }
+
+  // Mana
+  const taps = text.match(/\{t\}[^:\n]*: add ([^.\n]*)/);
+  if (!isLand) {
+    const sacrifices = /sacrifice (this artifact|this creature|this token|~)/.test(text) || (taps && /sacrifice/.test(taps[0]));
+    if (taps && !isSpell) {
+      const symbols = (taps[1].split(' or ')[0].match(/\{[^}]+\}/g) ?? []).length;
+      const out = Math.max(symbols, /two mana|two|{c}{c}/.test(taps[1]) ? 2 : 1, /three mana/.test(taps[1]) ? 3 : 1);
+      if (sacrifices && /, sacrifice[^:]*: add/.test(text)) c.burst = Math.max(0, out - mv);
+      else c.ramp = out;
+      if (/doesn't untap during your untap step/.test(text)) { c.ramp = undefined; c.burst = Math.max(1, out - mv); }
+    } else if (isSpell && /\badd \{|add (one|two|three|four|five|six|seven|x) mana|create .*treasure/.test(text) && has('ritual')) {
+      c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
+    } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
+      c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
+    } else if (has('ramp')) {
+      c.ramp = 1;
+    }
+  } else if (taps) {
+    const symbols = (taps[1].split(' or ')[0].match(/\{[^}]+\}/g) ?? []).length;
+    if (symbols >= 2 && !/spend this mana only/.test(text)) c.ramp = symbols - 1;
+    else if (/for each/.test(taps[1])) c.ramp = 2;
+  }
+
+  // Suchen (Landsuche zählt als Ramp)
+  if ([...tags].some((t) => /^tutor-(card|creature|artifact|enchantment|instant|sorcery|permanent|legendary|planeswalker)/.test(t) && t !== 'tutor-artifact-land')) {
+    c.tutor = (has('tutor-card') ? 1 : 0.6) * (mv >= 5 ? 0.6 : 1);
+  } else if (GC_KINDS.tutor.includes(raw.name)) c.tutor = 0.8;
+
+  // Kartenvorteil
+  if (!isLand && has('card-advantage')) {
+    const m = /draw (two|three|four|five|six|seven|x|that many) (additional )?cards?/.exec(text);
+    if (!isSpell && has('draw-engine', 'repeatable-draw', 'repeatable-card-advantage', 'repeatable-impulsive-draw')) c.draw = 1.5;
+    else if (m) c.draw = Math.min(2, num(m[1]) / 2);
+    else if (has('burst-draw', 'wheel')) c.draw = 1.5;
+    else c.draw = 0.35;
+  }
+
+  // Interaktion
+  if (has('counterspell') && !isLand) c.counter = speed;
+  if (has('sweeper') && !isLand) c.wipe = speed;
+  if (has('removal') && !isLand && !c.wipe && !c.counter) c.removal = isSpell ? speed : speed * 0.7;
+  const hits = has('removal-artifact', 'removal-enchantment', 'removal-permanent', 'removal-nonland', 'removal-noncreature') ||
+    /(destroy|exile|return) [^.]*(artifact|enchantment|permanent)/.test(text);
+  if ((c.removal || c.wipe) && hits) c.hitsStax = 1;
+  if (!isLand && isInstant && has('protection') && !c.removal && !c.counter) c.protect = speed;
+
+  // Spezielles
+  if (has('extra-turn')) c.extraTurn = 1;
+  if (has('mass-land-denial') && !/Planeswalker/.test(type) && !NOT_MLD.has(raw.name)) c.mld = 1;
+  const stax = staxLevel(raw.name, text, tags, isSpell);
+  if (stax) c.stax = stax;
+  if (/you win the game|loses? the game/.test(text) && !/can't (win|lose)/.test(text)) c.finisher = 1;
+  else if (/creatures you control (get|gain|have)[^.]*\+(x|[3-9])\/\+(x|[3-9])|additional combat phase|double (the )?(power|damage)|deals? double/.test(text)) c.finisher = 0.7;
+  else if (/each opponent loses (x|that much|\d+) life/.test(text)) c.finisher = 0.35;
+
+  // Spielfeld-Wachstum
+  const token = /create (a|two|three|four|five|x|that many) (tapped )?(\d+)\/\d+/.exec(text);
+  const repeats = /whenever|at the beginning of|\{t\}:/.test(text) && !isSpell;
+  if (token) {
+    const made = num(token[1]) * Math.min(6, Number(token[3]) || 1);
+    if (repeats) c.grow = Math.min(4, made);
+    else if (!isCreature) c.power = Math.min(12, made);
+    else c.power = (c.power ?? 0) + Math.min(6, made);
+  } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
+  else if (repeats && /each opponent loses/.test(text)) c.grow = 1.5;
+
+  if (raw.game_changer) c.gc = gcKind(raw.name, c);
+  if (raw.legalities?.commander === 'banned') c.banned = 1;
+  for (const k of ['ramp', 'burst'] as const) if (!c[k]) delete c[k];
+  for (const k of ['tutor', 'removal', 'counter', 'wipe', 'protect'] as const) if (c[k]) c[k] = Math.round(c[k]! * 100) / 100;
+  return c;
+}
