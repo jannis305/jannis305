@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Card } from '../types';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
-import { load, save, type SavedDeck, type State } from '../data/store';
+import { cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
 import { useAnalyses } from '../data/useAnalyses';
 import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
@@ -22,7 +22,7 @@ export function App() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('decks');
   const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<SavedDeck | 'new' | null>(null);
+  const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string } | null>(null);
   const [incoming, setIncoming] = useState<Shared | null>(null);
   const [storageFull, setStorageFull] = useState(false);
 
@@ -52,10 +52,20 @@ export function App() {
     setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch } : d)) })), []);
   const views = useAnalyses(state.decks, index, combos, state.settings);
 
-  const store = (d: SavedDeck) => setState((s) => ({
-    ...s,
-    decks: s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? d : x)) : [...s.decks, d],
-    pod: s.pod.includes(d.id) || s.pod.length >= 6 ? s.pod : [...s.pod, d.id],
+  /** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
+  const store = (d: SavedDeck, player: string) => setState((s) => {
+    const { players, id: playerId } = withPlayer(s.players, player);
+    const deck = { ...d, playerId };
+    const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? deck : x)) : [...s.decks, deck];
+    // Neue Decks setzen sich nur dazu, wenn der Spieler noch keines gewählt hat.
+    const seated = playerId && s.pod.some((id) => id !== d.id && s.decks.find((x) => x.id === id)?.playerId === playerId);
+    const pod = s.pod.includes(d.id) || seated || s.pod.length >= 6 ? s.pod : [...s.pod, d.id];
+    return { ...s, players, decks, pod: cleanPod(pod, decks) };
+  });
+  const renamePlayer = (id: string, name: string) => setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, name } : p)) }));
+  const removePlayer = (id: string) => setState((s) => ({
+    ...s, players: s.players.filter((p) => p.id !== id),
+    decks: s.decks.map((d) => (d.playerId === id ? { ...d, playerId: undefined } : d)),
   }));
   const remove = (id: string) => {
     setState((s) => ({ ...s, decks: s.decks.filter((d) => d.id !== id), pod: s.pod.filter((x) => x !== id) }));
@@ -64,7 +74,8 @@ export function App() {
   const accept = () => {
     if (incoming?.kind === 'deck') {
       const id = crypto.randomUUID();
-      store({ id, ...incoming.deck });
+      const { player = '', ...deck } = incoming.deck;
+      store({ id, ...deck }, player);
       setTab('decks');
       setOpen(id);
     } else if (incoming?.kind === 'profile') {
@@ -78,19 +89,20 @@ export function App() {
   const view = views.find((v) => v.saved.id === open);
   let page;
   if (editing && index) {
-    page = <DeckEditor index={index} deck={editing === 'new' ? null : editing} count={state.decks.length}
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length}
       onCancel={() => setEditing(null)}
-      onSave={(d) => { store(d); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
+      onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'pod') {
-    page = <PodPage views={views} pod={state.pod} settings={state.settings}
-      onPod={(pod) => setState((s) => ({ ...s, pod }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing('new')} />;
+    page = <PodPage views={views} pod={state.pod} players={state.players} settings={state.settings}
+      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })} />;
   } else if (view) {
-    page = <DeckPage view={view} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing(view.saved)}
+    page = <DeckPage view={view} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
-    page = <DeckList views={views} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen} onAdd={() => setEditing('new')} />;
+    page = <DeckList views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen}
+      onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer} />;
   }
 
   return (
@@ -101,7 +113,7 @@ export function App() {
         {incoming && (
           <div className="banner" role="alert">
             <p>{incoming.kind === 'deck'
-              ? `Geteiltes Deck „${incoming.deck.name}“ zu deinen Decks hinzufügen?`
+              ? `Geteiltes Deck „${incoming.deck.name}“${incoming.deck.player ? ` von ${incoming.deck.player}` : ''} zu deinen Decks hinzufügen?`
               : `Geteiltes Profil „${incoming.profile.name}“ übernehmen? Deine aktuellen Regler werden ersetzt.`}</p>
             <div className="row">
               <button className="primary" onClick={accept}>{incoming.kind === 'deck' ? 'Hinzufügen' : 'Übernehmen'}</button>

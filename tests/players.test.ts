@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import type { Analysis } from '../src/analysis/score';
+import { otherLevels, suggestSwaps, type Option } from '../src/analysis/suggestSwaps';
+import { DEFAULTS } from '../src/analysis/weights';
+import { cleanPod, withPlayer, type SavedDeck } from '../src/data/store';
+import { readShared, shareDeck } from '../src/settings/share';
+
+const fake = (raw: number, stax = false): Analysis => {
+  const axis = { score: raw, drivers: [], note: '' };
+  return {
+    raw, axes: { tempo: axis, consistency: axis, wins: axis, interaction: axis, power: axis },
+    sim: { win: [8, 9, 10], lock: stax ? 5 : null, lockShare: 0, comboShare: 0 }, stax: { score: stax ? 90 : 0, plan: stax, drivers: [] },
+    bracket: { min: 3, reasons: [] }, fine: '3', playsLike: 3, combos: [], cardCount: 100,
+    counts: { lands: 36, ramp: 9, draw: 9, tutors: 0, removal: 9, counters: 0, wipes: 2, gameChangers: 0, avgMv: 3, staxAnswers: 3 },
+  };
+};
+const deck = (id: string, player: string, raw: number, stax = false): Option =>
+  ({ id, name: id, owner: player, playerId: player || undefined, analysis: fake(raw, stax), adjust: 0 });
+
+describe('Deckwechsel vorschlagen', () => {
+  const all = [deck('L-stark', 'Lena', 85), deck('L-mittel', 'Lena', 50), deck('T1', 'Tom', 48), deck('T-stark', 'Tom', 82), deck('J1', 'Jan', 52), deck('J-stark', 'Jan', 80)];
+  const seat = (...ids: string[]) => ids.map((id) => all.find((o) => o.id === id)!);
+
+  it('tauscht das zu starke Deck gegen ein passendes desselben Spielers', () => {
+    const [best] = suggestSwaps(seat('L-stark', 'T1', 'J1'), all, DEFAULTS);
+    expect(best.swaps.map((s) => [s.from.id, s.to.id])).toEqual([['L-stark', 'L-mittel']]);
+    expect(best.result.verdict).toBe('ok');
+  });
+  it('tauscht das zu schwache Deck nach oben', () => {
+    const [best] = suggestSwaps(seat('L-stark', 'T1', 'J-stark'), all, DEFAULTS);
+    expect(best.swaps.map((s) => s.to.id)).toEqual(['T-stark']);
+  });
+  it('schlägt zwei Wechsel nur vor, wenn einer nicht reicht', () => {
+    const more = [...all, deck('F', '', 81)];
+    const out = suggestSwaps([more[6], ...seat('T1', 'J1')], more, DEFAULTS);
+    expect(out[0].swaps.map((s) => s.to.id).sort()).toEqual(['J-stark', 'T-stark']);
+  });
+  it('lässt passende Runden und Decks ohne Spieler in Ruhe', () => {
+    expect(suggestSwaps(seat('L-mittel', 'T1', 'J1'), all, DEFAULTS)).toEqual([]);
+    const loose = [deck('A', '', 80), deck('B', '', 40), deck('C', '', 78)];
+    expect(suggestSwaps(loose.slice(0, 2), loose, DEFAULTS)).toEqual([]);
+  });
+  it('tauscht ein Stax-Deck aus, obwohl die Punkte passen', () => {
+    const list = [deck('Stax', 'Lena', 50, true), deck('Normal', 'Lena', 51), deck('T', 'Tom', 50)];
+    expect(suggestSwaps([list[0], list[2]], list, DEFAULTS)[0].swaps[0].to.id).toBe('Normal');
+  });
+  it('findet stärkere und schwächere Runden', () => {
+    const up = otherLevels(seat('L-mittel', 'T1', 'J1'), all, DEFAULTS);
+    expect(up.stronger?.ids).toEqual(['L-stark', 'T-stark', 'J-stark']);
+    expect(up.weaker).toBeUndefined();
+    expect(otherLevels(seat('L-stark', 'T-stark', 'J-stark'), all, DEFAULTS).weaker?.ids).toEqual(['L-mittel', 'T1', 'J1']);
+  });
+});
+
+describe('Spieler', () => {
+  const d = (id: string, playerId?: string): SavedDeck => ({ id, playerId, name: id, text: '', commanders: [], adjust: 0, note: '' });
+  it('haben höchstens ein Deck in der Runde', () => {
+    expect(cleanPod(['a', 'x', 'b', 'weg'], [d('a', '1'), d('b', '1'), d('x')])).toEqual(['x', 'b']);
+  });
+  it('werden am Namen wiedererkannt', () => {
+    const { players, id } = withPlayer([], ' Lena ');
+    expect(withPlayer(players, 'lena')).toEqual({ players, id });
+    expect(withPlayer(players, ' ').id).toBeUndefined();
+  });
+  it('reisen im geteilten Link mit', async () => {
+    const x = await readShared(await shareDeck({ name: 'A', text: 'Sol Ring', commanders: [], adjust: 0, note: '', player: 'Lena' }));
+    expect(x?.kind === 'deck' && x.deck.player).toBe('Lena');
+  });
+});

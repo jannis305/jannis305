@@ -25,6 +25,9 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - `src/analysis/weights.ts`: Standardgewichte, Schwellen, Punktebereiche.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 
+## Spieler und Deckwechsel
+Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens eines davon. Passt die Runde nicht, sucht `src/analysis/suggestSwaps.ts` unter den anderen Decks derselben Spieler nach Wechseln, möglichst nur einem. Dazu kommen ausgeglichene Runden, die insgesamt schwächer oder stärker sind.
+
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur über Combos, Tokens und Marken. Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.

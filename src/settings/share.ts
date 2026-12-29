@@ -1,7 +1,7 @@
 import { MAX_ADJUST } from '../analysis/weights';
 import { cleanSettings, type Profile } from './profiles';
 
-export interface SharedDeck { name: string; text: string; commanders: string[]; adjust: number; note: string }
+export interface SharedDeck { name: string; text: string; commanders: string[]; adjust: number; note: string; player?: string }
 export type Shared = { kind: 'deck'; deck: SharedDeck } | { kind: 'profile'; profile: Profile };
 
 const MAX_SIZE = 100_000;
@@ -33,7 +33,7 @@ async function decode(code: string): Promise<unknown> {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-export const shareDeck = async (d: SharedDeck) => `#deck=${await encode([d.name, d.text, d.commanders, d.adjust, d.note])}`;
+export const shareDeck = async (d: SharedDeck) => `#deck=${await encode([d.name, d.text, d.commanders, d.adjust, d.note, d.player ?? ''])}`;
 export const shareProfile = async (p: Profile) => `#profil=${await encode(p)}`;
 
 /** Liest einen geteilten Link. Inhalte sind fremd und werden deshalb geprüft. */
@@ -55,6 +55,7 @@ export async function readShared(hash: string): Promise<Shared | null> {
       commanders: Array.isArray(x[2]) ? x[2].map(String).slice(0, 2) : [],
       adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, adjust)),
       note: String(x[4] ?? '').slice(0, 140),
+      ...(x[5] ? { player: String(x[5]).slice(0, 40) } : {}),
     },
   };
 }

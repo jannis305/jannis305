@@ -76,7 +76,7 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
       </section>
 
       <section>
-        <h2>Profile</h2>
+        <h2>Regler-Profile</h2>
         <p className="quiet">Speichere deine Regler, um zwischen Runden zu wechseln oder sie mit Freunden zu teilen.</p>
         {state.profiles.map((p) => (
           <div className="profile" key={p.name}><strong>{p.name}</strong>

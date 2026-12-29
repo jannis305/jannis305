@@ -7,8 +7,8 @@ import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { Meter, ShareButton, signed } from './parts';
 
-export function DeckPage({ view, settings, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; settings: Settings; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; player?: string; settings: Settings; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view;
@@ -18,7 +18,7 @@ export function DeckPage({ view, settings, onBack, onEdit, onPatch, onDelete }: 
       <button className="back" onClick={onBack}>Alle Decks</button>
       <header className="top"><div>
         <h1>{saved.name}</h1>
-        <p className="quiet">{resolved.commanders.map((c) => c.name).join(' / ') || 'Commander fehlt'}</p>
+        <p className="quiet">{resolved.commanders.map((c) => c.name).join(' / ') || 'Commander fehlt'}{player && ` · Deck von ${player}`}</p>
       </div></header>
     </>
   );
@@ -110,7 +110,7 @@ export function DeckPage({ view, settings, onBack, onEdit, onPatch, onDelete }: 
 
       <div className="row">
         <button onClick={onEdit}>Liste bearbeiten</button>
-        <ShareButton label="Deck teilen" title={saved.name} link={() => shareDeck(saved)} />
+        <ShareButton label="Deck teilen" title={saved.name} link={() => shareDeck({ ...saved, player })} />
         {confirm
           ? <><button className="danger" onClick={onDelete}>Wirklich löschen</button><button onClick={() => setConfirm(false)}>Behalten</button></>
           : <button onClick={() => setConfirm(true)}>Löschen</button>}

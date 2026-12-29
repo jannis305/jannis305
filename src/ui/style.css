@@ -116,8 +116,26 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .notes li.warn { background: var(--near-bg); border-color: transparent; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); text-align: right; }
-thead th { min-width: 5.5rem; hyphens: auto; vertical-align: bottom; font-size: .875rem; }
+th, td { padding: .5rem .35rem; border-bottom: 1px solid var(--line); text-align: right; }
+thead th { min-width: 4.4rem; hyphens: auto; vertical-align: bottom; font-size: .875rem; }
 tbody th { text-align: left; font-weight: 400; padding-left: 0; }
 td.best { font-weight: 700; color: var(--accent); }
 footer { margin-top: 2.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+
+.player { margin: 1.75rem 0; }
+.player .top { margin: 0 0 .6rem; }
+.player .top h2 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.player form { margin-bottom: .75rem; }
+.picks { margin: -.5rem 0 1rem; }
+.picks [aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.seats { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; display: grid; gap: .5rem; }
+.seats legend { font-weight: 600; margin-bottom: .5rem; }
+.seats > label { display: grid; grid-template-columns: minmax(4rem, 7rem) minmax(0, 1fr); gap: .75rem; align-items: center; color: var(--quiet); }
+.seats > label.on { color: inherit; font-weight: 600; }
+.seats > label span { overflow-wrap: anywhere; }
+.seats select { font-weight: 400; }
+.seats .chips { margin: 0; }
+h3 { font-size: 1rem; margin: 0 0 .25rem; }
+.lineup { padding: .8rem 1rem; margin-bottom: .5rem; background: var(--card); border: 1px solid var(--line); border-radius: .6rem; }
+.lineup .row { justify-content: space-between; margin-top: .5rem; }
+.lineup small { flex: 1 1 12rem; }

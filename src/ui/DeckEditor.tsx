@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react';
 import type { CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
-import type { SavedDeck } from '../data/store';
+import type { Player, SavedDeck } from '../data/store';
 
 const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 1 Sol Ring
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, count, onSave, onCancel }: {
-  index: CardIndex; deck: SavedDeck | null; count: number; onSave: (d: SavedDeck) => void; onCancel: () => void;
+export function DeckEditor({ index, deck, players, playerId, count, onSave, onCancel }: {
+  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number;
+  onSave: (d: SavedDeck, player: string) => void; onCancel: () => void;
 }) {
   const [name, setName] = useState(deck?.name ?? '');
+  const [player, setPlayer] = useState(players.find((p) => p.id === playerId)?.name ?? '');
   const [text, setText] = useState(deck?.text ?? '');
   const [chosen, setChosen] = useState<string[]>(deck?.commanders ?? []);
   const r = useMemo(() => resolveSaved({ text, commanders: chosen }, index), [text, chosen, index]);
@@ -27,7 +29,16 @@ export function DeckEditor({ index, deck, count, onSave, onCancel }: {
     <>
       <header className="top"><h1>{deck ? 'Liste bearbeiten' : 'Deck hinzufügen'}</h1></header>
       <label className="field">
-        <span>Name</span>
+        <span>Spieler</span>
+        <input value={player} maxLength={40} placeholder="z. B. Lena" autoComplete="off" onChange={(e) => setPlayer(e.target.value)} />
+      </label>
+      {players.length > 0 && (
+        <div className="row picks" role="group" aria-label="Vorhandene Spieler">
+          {players.map((p) => <button key={p.id} aria-pressed={p.name === player} onClick={() => setPlayer(p.name)}>{p.name}</button>)}
+        </div>
+      )}
+      <label className="field">
+        <span>Name des Decks</span>
         <input value={name} maxLength={60} placeholder={first?.name.split(',')[0] ?? `Deck ${count + 1}`} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="field">
@@ -82,7 +93,7 @@ export function DeckEditor({ index, deck, count, onSave, onCancel }: {
           id: deck?.id ?? crypto.randomUUID(), text, adjust: deck?.adjust ?? 0, note: deck?.note ?? '',
           name: name.trim() || first?.name.split(',')[0] || `Deck ${count + 1}`,
           commanders: chosen.length ? chosen : r.commanders.map((c) => c.name),
-        })}>Deck speichern</button>
+        }, player)}>Deck speichern</button>
       </div>
     </>
   );
