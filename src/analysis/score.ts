@@ -33,7 +33,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -110,7 +110,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const axes: Record<AxisKey, AxisResult> = {
     tempo: {
       score: tempo, drivers: drivers(rampOf),
-      note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Wins solo around T${t(sim.win[0])}${sim.win[0] === sim.win[2] ? '' : `–${t(sim.win[2])}`}`,
+      note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Usually wins T${t(sim.win[0])}${sim.win[0] === sim.win[2] ? '' : `–${t(sim.win[2])}`}${sim.early < sim.win[0] ? `, fast games T${sim.early}` : ''}`,
     },
     consistency: { score: consistency, drivers: drivers((c, cmd) => tutorOf(c) * 1.8 + drawOf(c, cmd)), note: mana.note },
     wins: {
@@ -139,7 +139,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
       gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
     combos: deck.combos,
-    unread: spells.map((d) => d.card).filter((c) => !EFFECTS.some((k) => c[k]) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
+    unread: spells.map((d) => d.card).filter((c) => !EFFECTS.some((k) => c[k] !== undefined) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
     cardCount: all.reduce((s, d) => s + d.qty, 0),
   };
 }

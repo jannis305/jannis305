@@ -21,7 +21,7 @@ function lineup(current: Option[], seats: Option[], s: Settings): Lineup {
 }
 
 const alternatives = (current: Option[], all: Option[]) =>
-  current.map((c) => (c.playerId ? all.filter((o) => o.playerId === c.playerId && o.id !== c.id) : []));
+  current.map((c) => (c.playerId ? all.filter((o) => o.playerId === c.playerId && !current.some((x) => x.id === o.id)) : []));
 
 /**
  * Sucht Deckwechsel, die die Runde ausgeglichener machen. Wenige Wechsel gehen vor:
@@ -40,6 +40,7 @@ export function suggestSwaps(current: Option[], all: Option[], s: Settings, limi
   if (!found.length) {
     for (let i = 0; i < alt.length; i++) for (let j = i + 1; j < alt.length; j++)
       for (const a of alt[i]) for (const b of alt[j]) {
+        if (a.id === b.id) continue;
         const l = lineup(current, replace(j, b, replace(i, a)), s);
         if (good(l)) found.push(l);
       }
@@ -59,7 +60,16 @@ export function otherLevels(current: Option[], all: Option[], s: Settings): { we
   // Jedes Deck gibt einmal die Zielstärke vor, alle setzen sich mit ihrem nächstgelegenen Deck dazu.
   const targets = [...new Set(pools.flat().map(points))];
   const options = targets
-    .map((t) => lineup(current, pools.map((p) => p.reduce((a, b) => (Math.abs(points(b) - t) < Math.abs(points(a) - t) ? b : a))), s))
+    .map((t) => {
+      // Stellt ein Spieler mehrere Decks, darf keines doppelt sitzen.
+      const used = new Set<string>();
+      const seats = pools.map((pool) => {
+        const best = pool.filter((o) => !used.has(o.id)).reduce((a, b) => (Math.abs(points(b) - t) < Math.abs(points(a) - t) ? b : a));
+        used.add(best.id);
+        return best;
+      });
+      return lineup(current, seats, s);
+    })
     .filter((l) => l.result.verdict === 'ok' && l.swaps.length)
     .sort((a, b) => a.average - b.average);
   const weaker = options.find((l) => l.average <= average - 8);

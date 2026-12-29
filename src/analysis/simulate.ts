@@ -4,6 +4,10 @@ import { STAX_POINTS } from './stax';
 export interface SimResult {
   /** Turn, bis zu dem 25 / 50 / 75 % der Partien gewonnen sind. */
   win: [number, number, number];
+  /** Anteil der Partien, die bis Turn 1, 2, 3 … gewonnen sind. */
+  wonBy: number[];
+  /** Turn, bis zu dem die schnellsten 5 % der Partien gewonnen sind. */
+  early: number;
   /** Mittlerer Turn, ab dem ein Lock steht, oder null. */
   lock: number | null;
   /** Anteil der Partien mit Lock bis Turn 8. */
@@ -50,7 +54,7 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
   let comboWins = 0;
 
   // Wer die Bibliothek durchwühlt, braucht sie ganz gemischt.
-  const digs = [...lib, ...deck.commanders].some((c) => c.dig);
+  const digs = [...lib, ...deck.commanders].some((c) => c.dig || c.freebie !== undefined);
   const depth = digs ? lib.length : 40;
 
   const play = (g: number, log?: SimResult['example']) => {
@@ -79,11 +83,14 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
     let boost = false, won = 0, locked = 0, byCombo = false;
     let digger: Card | null = null, flickers = 0, doublers = 0, strongest = 0, events: string[] = [];
     const say = (x: string) => { if (log) events.push(x); };
+    let freebie: string | undefined, swell: string | undefined, freshBodies: Card[] = [], bodies: Card[] = [];
     let need = new Set<string>();
 
     for (let turn = 1; turn <= LAST_TURN && !won; turn++) {
       power += fresh + grow;
       fresh = 0;
+      bodies.push(...freshBodies);
+      freshBodies = [];
       events = [];
       log?.push({ turn, events });
       drawCard();
@@ -113,7 +120,10 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
           if (c.draw >= 1.5 && !/Instant|Sorcery/.test(c.type)) engines += 1;
           else for (let i = 0; i < Math.round(c.draw * 2); i++) drawCard();
         }
-        if ((c.finisher ?? 0) >= 0.7) boost = true;
+        if (/Creature/.test(c.type)) freshBodies.push(c);
+        if (c.swell !== undefined) swell = c.swell;
+        else if ((c.finisher ?? 0) >= 0.7) boost = true;
+        if (c.freebie !== undefined) freebie = c.freebie;
         if (c.doubles) doublers++;
         if (c.flicker === 2) flickers++;
         if (c.dig) digger = c;
@@ -129,6 +139,17 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
           const value = (c: Card) => (need.has(c.id) && !board.has(c.id) ? 100 : 0) + (c.clone || c.dig || c.flicker ? 20 : 0) + (c.doubles ? 15 : 0) + worth(c, turn);
           const hit = top.filter((c) => /Creature/.test(c.type) && c.mv <= max && c.type.includes(tribe)).sort((a, b) => value(b) - value(a))[0];
           if (hit) { found.push(front(hit)); enter(hit); }
+        }
+      };
+      /** Gratis-Zauber: deckt auf, bis ein billigerer passender Zauber kommt. */
+      const bonus = (c: Card) => {
+        if (freebie === undefined || !c.type.includes(freebie)) return;
+        while (next < order.length) {
+          const x = order[next++];
+          if (x.land || x.mv >= c.mv || !x.type.includes(freebie)) continue;
+          say(`Free from ${front(c)}: ${front(x)}`);
+          enter(x);
+          return;
         }
       };
       let found: string[] = [], chaining = false;
@@ -162,7 +183,7 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
         const pick =
           cast.filter((c) => c.ramp && c.mv <= 4).sort((a, b) => a.mv - b.mv)[0] ??
           cast.filter((c) => c.stax).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
-        if (pick) { take(pick); mana -= pick.mv; say(`Cast ${front(pick)}`); enter(pick); continue; }
+        if (pick) { take(pick); mana -= pick.mv; say(`Cast ${front(pick)}`); bonus(pick); enter(pick); continue; }
 
         const cmd = waiting.find((c) => c.mv <= mana + burst);
         if (cmd) {
@@ -185,12 +206,17 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
         const rank = (c: Card) => worth(c, turn) + ((c.clone || c.flicker || c.doubles) && digger ? 10 : c.clone ? strongest : 0);
         const other = cast
-          .filter((c) => (c.clone && (digger || strongest)) || (c.flicker && digger) || (c.doubles && digs) || c.draw || c.power || c.grow || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
+          .filter((c) => (c.clone && (digger || strongest)) || (c.flicker && digger) || (c.doubles && digs) || c.draw || c.power || c.grow || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
           .sort((a, b) => rank(b) - rank(a))[0];
         if (!other) break;
-        take(other); mana -= other.mv; say(`Cast ${front(other)}`); enter(other);
+        take(other); mana -= other.mv; say(`Cast ${front(other)}`); bonus(other); enter(other);
       }
 
+      if (swell !== undefined) {
+        const match = (c: Card) => c.type.includes(swell!);
+        const x = bodies.filter(match).length + freshBodies.filter(match).length;
+        damage += bodies.filter(match).length * x * 0.8;
+      }
       damage += power * (boost && power >= 8 ? 1.4 : 0.8);
       if (power) say(`Attack: ${Math.round(Math.min(damage, 120))} of 120 damage so far`);
       if (!won && damage >= 120) won = turn;
@@ -211,8 +237,9 @@ export function simulate(deck: Deck, games = 1500, seed = 7): SimResult {
   const median = quantile(wins, 0.5);
   const example: SimResult['example'] = [];
   play(all.findIndex((x) => x.won === median), example);
+  const wonBy = Array.from({ length: LAST_TURN - 1 }, (_, i) => wins.filter((x) => x <= i + 1).length / games);
   return {
-    example,
+    example, wonBy, early: quantile(wins, 0.05),
     win: [quantile(wins, 0.25), quantile(wins, 0.5), quantile(wins, 0.75)],
     lock: locks.length >= games * 0.15 ? quantile(locks, 0.5) : null,
     lockShare: locks.length / games,

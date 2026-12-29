@@ -59,6 +59,10 @@ export interface Card {
   flicker?: 1 | 2;
   /** Eintrittsfähigkeiten lösen ein weiteres Mal aus. */
   doubles?: 1;
+  /** Gibt zu jedem passenden Zauber aus der Hand einen billigeren gratis: verlangter Typ oder ''. */
+  freebie?: string;
+  /** Alle Kreaturen dieses Typs (oder '') bekommen +X/+X je Kreatur dieses Typs. */
+  swell?: string;
   /** Macht aus endlos eintretenden Kreaturen einen Sieg (z. B. Impact Tremors). */
   etbPayoff?: 1;
   /** Mittleres Bracket, das Spieler auf EDHREC Decks mit diesem Commander geben. */

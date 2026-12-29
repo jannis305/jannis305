@@ -19,7 +19,7 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
     <div className="lineup">
       <h3>{title}</h3>
       <ul>{lineup.swaps.map((x) => (
-        <li key={x.to.id}><strong>{x.to.owner}</strong>: {x.to.name} ({pts(x.to)}) instead of {x.from.name} ({pts(x.from)})</li>
+        <li key={x.from.id}><strong>{x.to.owner}</strong>: {x.to.name} ({pts(x.to)}) instead of {x.from.name} ({pts(x.from)})</li>
       ))}</ul>
       <div className="row">
         <small>{VERDICT[lineup.result.verdict][0]}, {lineup.result.spread} points apart, average {lineup.average}</small>
@@ -58,32 +58,26 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
           <button className="primary" onClick={onAdd}>Add deck</button></div>
       ) : (
         <fieldset className="seats">
-          <legend>Who plays what?</legend>
-          {withDecks.map(({ p, decks }) => {
-            const current = decks.find((v) => pod.includes(v.saved.id))?.saved.id ?? '';
-            return (
-              <label key={p.id} className={current ? 'on' : ''}><span>{p.name}</span>
-                <select value={current} disabled={!current && chosen.length >= 6}
-                  onChange={(e) => onPod([...pod.filter((id) => !decks.some((v) => v.saved.id === id)), ...(e.target.value ? [e.target.value] : [])])}>
-                  <option value="">Not playing</option>
-                  {decks.map((v) => <option key={v.saved.id} value={v.saved.id}>{label(v)}</option>)}
-                </select>
-              </label>
-            );
-          })}
-          {loose.length > 0 && <div className="chips">
-            {loose.map((v) => {
-              const id = v.saved.id;
-              const on = pod.includes(id);
-              return (
-                <label key={id} className={on ? 'on' : ''}>
-                  <input type="checkbox" checked={on} disabled={!on && chosen.length >= 6}
-                    onChange={() => onPod(on ? pod.filter((x) => x !== id) : [...pod, id])} />
-                  {label(v)}
-                </label>
-              );
-            })}
-          </div>}
+          <legend>Which decks are playing?</legend>
+          <p className="quiet">Up to 6 decks. One player can bring several.</p>
+          {[...withDecks.map(({ p, decks }) => ({ key: p.id, name: p.name, decks })), ...(loose.length ? [{ key: '', name: withDecks.length ? 'No player' : '', decks: loose }] : [])].map((g) => (
+            <div className="seat" key={g.key} role="group" aria-label={g.name || 'Decks'}>
+              {g.name && <h3>{g.name}</h3>}
+              <div className="chips">
+                {g.decks.map((v) => {
+                  const id = v.saved.id;
+                  const on = pod.includes(id);
+                  return (
+                    <label key={id} className={on ? 'on' : ''}>
+                      <input type="checkbox" checked={on} disabled={!on && chosen.length >= 6}
+                        onChange={() => onPod(on ? pod.filter((x) => x !== id) : [...pod, id])} />
+                      {label(v)}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </fieldset>
       )}
       {views.length > 0 && chosen.length < 2 && <p className="quiet">Choose at least two decks.</p>}

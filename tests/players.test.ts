@@ -9,7 +9,7 @@ const fake = (raw: number, stax = false): Analysis => {
   const axis = { score: raw, drivers: [], note: '' };
   return {
     raw, commander: null, axes: { tempo: axis, consistency: axis, wins: axis, interaction: axis, power: axis },
-    sim: { win: [8, 9, 10], lock: stax ? 5 : null, lockShare: 0, comboShare: 0, example: [] }, stax: { score: stax ? 90 : 0, plan: stax, drivers: [] },
+    sim: { win: [8, 9, 10], early: 7, wonBy: [], lock: stax ? 5 : null, lockShare: 0, comboShare: 0, example: [] }, stax: { score: stax ? 90 : 0, plan: stax, drivers: [] },
     bracket: { min: 3, reasons: [] }, fine: '3', playsLike: 3, combos: [], unread: [], cardCount: 100,
     counts: { lands: 36, ramp: 9, draw: 9, tutors: 0, removal: 9, counters: 0, wipes: 2, gameChangers: 0, avgMv: 3, staxAnswers: 3 },
   };
@@ -44,6 +44,13 @@ describe('Deckwechsel vorschlagen', () => {
     const list = [deck('Stax', 'Lena', 50, true), deck('Normal', 'Lena', 51), deck('T', 'Tom', 50)];
     expect(suggestSwaps([list[0], list[2]], list, DEFAULTS)[0].swaps[0].to.id).toBe('Normal');
   });
+  it('setzt nie dasselbe Deck zweimal, wenn ein Spieler mehrere stellt', () => {
+    const own = [...all, deck('L3', 'Lena', 49), deck('L4', 'Lena', 83)];
+    const now = [own[0], own[1], own[2]];
+    const plans = [...suggestSwaps(now, own, DEFAULTS), ...Object.values(otherLevels(now, own, DEFAULTS))];
+    expect(plans.length).toBeGreaterThan(0);
+    for (const l of plans) expect(new Set(l.ids).size).toBe(l.ids.length);
+  });
   it('findet stärkere und schwächere Runden', () => {
     const up = otherLevels(seat('L-mittel', 'T1', 'J1'), all, DEFAULTS);
     expect(up.stronger?.ids).toEqual(['L-stark', 'T-stark', 'J-stark']);
@@ -54,8 +61,9 @@ describe('Deckwechsel vorschlagen', () => {
 
 describe('Spieler', () => {
   const d = (id: string, playerId?: string): SavedDeck => ({ id, playerId, name: id, text: '', commanders: [], adjust: 0, note: '' });
-  it('haben höchstens ein Deck in der Runde', () => {
-    expect(cleanPod(['a', 'x', 'b', 'weg'], [d('a', '1'), d('b', '1'), d('x')])).toEqual(['x', 'b']);
+  it('dürfen mehrere Decks stellen, höchstens sechs insgesamt', () => {
+    expect(cleanPod(['a', 'x', 'b', 'a', 'weg'], [d('a', '1'), d('b', '1'), d('x')])).toEqual(['a', 'x', 'b']);
+    expect(cleanPod([...'abcdefg'], [...'abcdefg'].map((x) => d(x, '1')))).toHaveLength(6);
   });
   it('werden am Namen wiedererkannt', () => {
     const { players, id } = withPlayer([], ' Lena ');

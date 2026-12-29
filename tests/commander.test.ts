@@ -94,3 +94,24 @@ describe('Klon-Ketten', () => {
   });
   it('hält Path to Exile nicht für Ramp', () => expect(card('Path to Exile').ramp).toBeUndefined());
 });
+
+describe('Jodah', () => {
+  it('bekommt Gratis-Zauber und +X/+X nur mit legendären Karten', () => {
+    const jodah = card('Jodah, the Unifier');
+    expect([jodah.freebie, jodah.swell]).toEqual(['Legendary', 'Legendary']);
+    const run = (names: string[]) => {
+      const main = [...names.map((n) => ({ card: card(n), qty: 5 })), { card: card('Forest'), qty: 39 }];
+      return analyze({ name: 'x', commanders: [jodah], main, combos: [] }, DEFAULTS).sim;
+    };
+    const legends = run(['Isamaru, Hound of Konda', 'Kethis, the Hidden Hand', 'Surrak Dragonclaw', 'Shalai, Voice of Plenty', 'Odric, Lunarch Marshal', 'Arvad the Cursed', 'Thalia, Guardian of Thraben', 'Raff Capashen, Ship\'s Mage', 'Reki, the History of Kamigawa', 'Ruric Thar, the Unbowed', 'Sram, Senior Edificer', 'Kwende, Pride of Femeref']);
+    const bears = run(['Grizzly Bears', 'Hill Giant', 'Air Elemental', 'Serra Angel', 'Craw Wurm', 'Runeclaw Bear', 'Centaur Courser', 'Trained Armodon', 'Giant Spider', 'Wind Drake', 'Gray Ogre', 'Earth Elemental']);
+    expect(legends.win[1]).toBeLessThan(bears.win[1]);
+    expect(legends.example.some((t) => t.events.some((e) => e.startsWith('Free from')))).toBe(true);
+  });
+  it('gibt die Chance je Turn steigend an', () => {
+    const { wonBy, early, win } = analyze(deckOf('krenko-mob-boss', 'cedh'), DEFAULTS).sim;
+    expect(wonBy).toEqual([...wonBy].sort((a, b) => a - b));
+    expect(wonBy[early - 1]).toBeGreaterThan(0.05 - 0.001);
+    expect(early).toBeLessThanOrEqual(win[0]);
+  });
+});

@@ -34,6 +34,9 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const min = a.bracket.min;
   const { fine, playsLike } = graded(a, saved.adjust);
   const c = a.commander;
+  // Ab dem ersten nennenswerten Turn, bis fast alles gewonnen ist.
+  const done = a.sim.wonBy.findIndex((x) => x >= 0.95);
+  const odds = a.sim.wonBy.map((share, i) => ({ turn: i + 1, share })).filter((x) => x.share >= 0.01 && (done < 0 || x.turn <= done + 1));
   // Die Angabe gilt für einzelne Commander, nicht für Paare.
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   return (
@@ -114,13 +117,15 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
 
       {a.combos.length > 0 && (
         <section>
-          <h2>Combos</h2>
-          <ul className="plain">
-            {a.combos.slice(0, 12).map((c) => (
-              <li key={c.cards.join()}><strong>{c.cards.join(' + ')}</strong><br /><span className="quiet">{c.result}</span></li>
-            ))}
-          </ul>
-          {a.combos.length > 12 && <p className="quiet">and {a.combos.length - 12} more</p>}
+          <details>
+            <summary><h2>Combos ({a.combos.length})</h2></summary>
+            <ul className="plain">
+              {a.combos.slice(0, 30).map((c) => (
+                <li key={c.cards.join()}><strong>{c.cards.join(' + ')}</strong><br /><span className="quiet">{c.result}</span></li>
+              ))}
+            </ul>
+            {a.combos.length > 30 && <p className="quiet">and {a.combos.length - 30} more</p>}
+          </details>
         </section>
       )}
 
@@ -138,6 +143,11 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
       <section>
         <h2>How this deck was tested</h2>
         <p>The app shuffles your real list and plays 1,500 games against nobody. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures, and checks whether a combo is ready. A game is won with a combo or 120 combat damage.</p>
+        <h3>How often it has won by each turn</h3>
+        <ul className="odds">{odds.map(({ turn, share }) => (
+          <li key={turn}><span>Turn {turn}</span><Meter value={share * 100} /><span>{Math.round(share * 100)}%</span></li>
+        ))}</ul>
+        <p className="quiet">“Usually wins” covers the middle half of all test games: a quarter win earlier, a quarter later. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}. Real opponents slow most decks down.</p>
         <details>
           <summary>A typical test game</summary>
           <ol className="plain">

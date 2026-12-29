@@ -171,6 +171,11 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (dig) c.dig = [num(dig[1]), dig[3] ? Number(dig[3]) : 99, (dig[2] ?? '').replace(/^\w/, (x) => x.toUpperCase())];
   if (isCreature && /enters? (?:the battlefield )?(?:tapped )?as a copy of (?:any|a|another)[^.]*(?:creature|permanent)/.test(text)) c.clone = 1;
   if (has('flicker-creature', 'flicker-permanent', 'flicker-nonland') && !isLand) c.flicker = !isSpell && /at the beginning of|\}: exile|whenever [^.]*attacks/.test(text) ? 2 : 1;
+  const cap = (x = '') => x.trim().replace(/^\w/, (y) => y.toUpperCase());
+  const freebie = /whenever you cast an? (?:(\w+) )?spell(?: from your hand)?, exile cards from the top of your library until you exile an? [^.]*lesser mana value\. you may cast/.exec(text);
+  if (freebie) c.freebie = cap(freebie[1]);
+  const swell = /(?:^|\n|, )(?:other )?(\w+ )?creatures you control get \+x\/\+x, where x is the number of (?:\w+ )?creatures you control/.exec(text);
+  if (swell && !isSpell) c.swell = cap(swell[1]);
   if (/enters?\b|entering/.test(text) && /triggers an additional time/.test(text)) c.doubles = 1;
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 

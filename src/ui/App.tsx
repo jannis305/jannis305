@@ -21,6 +21,7 @@ export function App() {
   const [dataDate, setDataDate] = useState('');
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('decks');
+  const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string } | null>(null);
   const [incoming, setIncoming] = useState<Shared | null>(null);
@@ -101,7 +102,7 @@ export function App() {
     page = <DeckPage view={view} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
-    page = <DeckList views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen}
+    page = <DeckList filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen}
       onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer} />;
   }
 

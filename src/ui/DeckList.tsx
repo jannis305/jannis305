@@ -53,17 +53,27 @@ function PlayerGroup({ player, views, taken, onOpen, onAdd, onRename, onRemove }
   );
 }
 
-export function DeckList({ views, players, ready, hasDecks, onOpen, onAdd, onRename, onRemovePlayer }: {
+export function DeckList({ filter, onFilter, views, players, ready, hasDecks, onOpen, onAdd, onRename, onRemovePlayer }: {
+  /** Spieler-ID, 'none' für Decks ohne Spieler oder '' für alle. */
+  filter: string; onFilter: (f: string) => void;
   views: DeckView[]; players: Player[]; ready: boolean; hasDecks: boolean; onOpen: (id: string) => void;
   onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void;
 }) {
   const loose = views.filter((v) => !v.saved.playerId);
+  const groups = [...players.map((p) => ({ id: p.id, name: p.name })), ...(loose.length ? [{ id: 'none', name: 'No player' }] : [])];
+  // Ein Filter auf einen entfernten Spieler zeigt wieder alles.
+  const active = groups.length > 1 && groups.some((g) => g.id === filter) ? filter : '';
   return (
     <>
       <header className="top">
         <h1>Decks</h1>
-        <button className="primary" disabled={!ready} onClick={() => onAdd()}>Add deck</button>
+        <button className="primary" disabled={!ready} onClick={() => onAdd(active && active !== 'none' ? active : undefined)}>Add deck</button>
       </header>
+      {ready && groups.length > 1 && (
+        <div className="row filter" role="group" aria-label="Filter by player">
+          {[{ id: '', name: 'All' }, ...groups].map((g) => <button key={g.id} aria-pressed={active === g.id} onClick={() => onFilter(g.id)}>{g.name}</button>)}
+        </div>
+      )}
       {!ready && <p className="quiet">Loading card data…</p>}
       {ready && !hasDecks && (
         <div className="empty">
@@ -71,12 +81,12 @@ export function DeckList({ views, players, ready, hasDecks, onOpen, onAdd, onRen
           <p>Paste your list and your friends' lists. If someone has several decks, “Pod” suggests which one fits best.</p>
         </div>
       )}
-      {ready && players.map((p) => (
+      {ready && players.filter((p) => !active || p.id === active).map((p) => (
         <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)}
           taken={(n) => players.some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())}
           onOpen={onOpen} onAdd={() => onAdd(p.id)} onRename={(n) => onRename(p.id, n)} onRemove={() => onRemovePlayer(p.id)} />
       ))}
-      {loose.length > 0 && (
+      {loose.length > 0 && (!active || active === 'none') && (
         <section className="player">
           {players.length > 0 && <div className="top"><h2>No player</h2></div>}
           <Rows views={loose} onOpen={onOpen} />

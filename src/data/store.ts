@@ -30,18 +30,10 @@ export function load(): State {
     return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [] };
   }
 }
-/** Höchstens sechs Decks und pro Spieler nur eines. Bei Doppelungen gewinnt das zuletzt gewählte. */
+/** Höchstens sechs vorhandene Decks, jedes nur einmal. Ein Spieler darf mehrere stellen. */
 export function cleanPod(pod: string[], decks: SavedDeck[]): string[] {
-  const byId = new Map(decks.map((d) => [d.id, d]));
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const id of [...pod].reverse()) {
-    const d = byId.get(id);
-    if (!d || out.includes(id) || (d.playerId && seen.has(d.playerId))) continue;
-    if (d.playerId) seen.add(d.playerId);
-    out.unshift(id);
-  }
-  return out.slice(0, 6);
+  const known = new Set(decks.map((d) => d.id));
+  return [...new Set(pod)].filter((id) => known.has(id)).slice(0, 6);
 }
 
 /** Findet einen Spieler nach Namen oder legt ihn an. */
