@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { adjusted, graded, normalizeAxes } from '../analysis/score';
-import { AXES, AXIS_LABELS, DEFAULTS, FINES, FINE_LABELS, type Settings } from '../analysis/weights';
+import { AXES, AXIS_LABELS, countChanges, DEFAULTS, FINES, FINE_LABELS, type Settings } from '../analysis/weights';
 import type { State } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { RULES_DATE, RULES_URL } from '../rules/brackets';
 import { shareProfile } from '../settings/share';
-import { ShareButton } from './parts';
+import { ShareButton, Stepper } from './parts';
 
 const factor = (x: number) => (x === 0 ? 'off' : `${x.toFixed(1)}×`);
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
@@ -23,61 +23,72 @@ function Slider({ label, shown, value, max, step, min = 0, onChange }: {
 export function SettingsPage({ state, views, dataDate, onChange }: {
   state: State; views: DeckView[]; dataDate: string; onChange: (p: Partial<State>) => void;
 }) {
-  const s = state.settings;
+  const live = state.settings;
+  // Ein Entwurf gilt erst nach der Bestätigung.
+  const [draft, setDraft] = useState<Settings | null>(null);
+  const liveAxes = JSON.stringify(live.axes);
+  useEffect(() => setDraft(null), [liveAxes]);
+  const s = draft ?? live;
+  const changes = countChanges(s, live);
   const [name, setName] = useState('');
   const [previewId, setPreviewId] = useState('');
-  const set = (p: Partial<Settings>) => onChange({ settings: { ...s, ...p } });
+  const set = (p: Partial<Settings>) => setDraft({ ...s, ...p });
+  /** Regler gelten sofort. Nur die obersten Beträge, Zurücksetzen und Profile fragen nach. */
+  const setNow = (p: Partial<Settings>) => { onChange({ settings: { ...live, ...p } }); setDraft((d) => d && { ...d, ...p }); };
   const share = normalizeAxes(s.axes);
   const ready = views.filter((v) => v.analysis);
   const preview = ready.find((v) => v.saved.id === previewId) ?? ready[0];
   const profileName = name.trim();
-  const changed = JSON.stringify(s) !== JSON.stringify(DEFAULTS);
+  const before = preview && adjusted(preview.analysis!.raw, preview.saved.adjust);
+  const next = preview && (changes ? preview.rate?.(s) : null) || preview?.analysis;
+  const after = preview && adjusted(next!.raw, preview.saved.adjust);
 
   return (
     <>
       <header className="top"><h1>Settings</h1>
-        <button disabled={!changed} onClick={() => set(structuredClone(DEFAULTS))}>Reset to defaults</button></header>
+        <button disabled={!countChanges(s, DEFAULTS)} onClick={() => set(structuredClone(DEFAULTS))}>Reset to defaults</button></header>
 
       {preview && (
         <div className="preview">
-          <span className="points">{adjusted(preview.analysis!.raw, preview.saved.adjust)}</span>
+          <span className="points">{before !== after && <small>{before} → </small>}{after}</span>
           <label><span>Preview</span>
             <select value={preview.saved.id} onChange={(e) => setPreviewId(e.target.value)}>
               {ready.map((v) => <option key={v.saved.id} value={v.saved.id}>{v.saved.name}</option>)}
             </select></label>
-          <span>Bracket {graded(preview.analysis!, preview.saved.adjust).fine}</span>
+          <span>Bracket {graded(next!, preview.saved.adjust).fine}</span>
         </div>
       )}
 
       <section>
         <h2>What counts how much?</h2>
-        <p className="quiet">Shares always add up to 100%.</p>
-        {AXES.map((k) => <Slider key={k} label={AXIS_LABELS[k]} shown={`${Math.round(share[k] * 100)}%`} value={s.axes[k]} max={100} step={5}
+        <p className="quiet">Amounts are converted so that they always add up to 100%.</p>
+        {AXES.map((k) => <Stepper key={k} label={AXIS_LABELS[k]} value={s.axes[k]} min={0} max={100} step={5}
+          note={[`${Math.round(share[k] * 100)}% of the score`, s.axes[k] !== live.axes[k] && `was ${live.axes[k]}`].filter(Boolean).join(', ')}
           onChange={(x) => set({ axes: { ...s.axes, [k]: x } })} />)}
       </section>
 
       <section>
         <h2>Stax</h2>
-        <Slider label="Effect on the score" shown={factor(s.stax)} value={s.stax} max={2} step={0.1} onChange={(stax) => set({ stax })} />
-        <label className="check"><input type="checkbox" checked={s.staxWarning} onChange={(e) => set({ staxWarning: e.target.checked })} />
+        <Slider label="Effect on the score" shown={factor(s.stax)} value={s.stax} max={2} step={0.1} onChange={(stax) => setNow({ stax })} />
+        <label className="check"><input type="checkbox" checked={s.staxWarning} onChange={(e) => setNow({ staxWarning: e.target.checked })} />
           Warn about stax decks in a pod</label>
       </section>
 
       <section>
         <h2>Commander</h2>
-        <Slider label="Effect on the score" shown={factor(s.commander)} value={s.commander} max={2} step={0.1} onChange={(commander) => set({ commander })} />
+        <Slider label="Effect on the score" shown={factor(s.commander)} value={s.commander} max={2} step={0.1} onChange={(commander) => setNow({ commander })} />
       </section>
 
       <section>
         <h2>Fine-tuning</h2>
         {FINES.map((k) => <Slider key={k} label={FINE_LABELS[k]} shown={factor(s.fine[k])} value={s.fine[k]} max={2} step={0.1}
-          onChange={(x) => set({ fine: { ...s.fine, [k]: x } })} />)}
+          onChange={(x) => setNow({ fine: { ...s.fine, [k]: x } })} />)}
       </section>
 
       <section>
         <h2>When is a pod a bad match?</h2>
-        <Slider label="Good match up to" shown={`${s.ok} points apart`} value={s.ok} min={3} max={30} step={1} onChange={(ok) => set({ ok, far: Math.max(s.far, ok + 1) })} />
-        <Slider label="Unbalanced above" shown={`${s.far} points apart`} value={s.far} min={5} max={50} step={1} onChange={(far) => set({ far, ok: Math.min(s.ok, far - 1) })} />
+        <Slider label="Good match up to" shown={`${s.ok} points apart`} value={s.ok} min={3} max={30} step={1} onChange={(ok) => setNow({ ok, far: Math.max(s.far, ok + 1) })} />
+        <Slider label="Unbalanced above" shown={`${s.far} points apart`} value={s.far} min={5} max={50} step={1} onChange={(far) => setNow({ far, ok: Math.min(s.ok, far - 1) })} />
       </section>
 
       <section>
@@ -107,6 +118,16 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
         <p>Commander strength from how players label their decks on EDHREC. Card data from Scryfall{dataDate && `, as of ${day(dataDate)}`}. Combos from Commander Spellbook. Your decks stay on this device.</p>
         <p>Unofficial fan project, not endorsed by Wizards of the Coast.</p>
       </footer>
+
+      {changes > 0 && (
+        <div className="confirm" role="alert">
+          <p><strong>Do you really want to change this?</strong> {changes === 1 ? '1 change affects' : `${changes} changes affect`} how all decks and pods are rated.</p>
+          <div className="row">
+            <button onClick={() => setDraft(null)}>Keep as it was</button>
+            <button className="primary" onClick={() => { onChange({ settings: s }); setDraft(null); }}>Yes, change it</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -8,7 +8,9 @@ import { resolveDeck, type CardIndex, type Resolved } from '../import/resolve';
 import type { ComboIndex } from './combos';
 import type { SavedDeck } from './store';
 
-export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Analysis | null }
+export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Analysis | null;
+  /** Bewertet mit anderen Einstellungen, für die Vorschau. */
+  rate?: (s: Settings) => Analysis }
 
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
 let nextId = 0;
@@ -54,6 +56,7 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
 
   return useMemo(() => prepared.map((p) => {
     const sim = sims[p.key];
-    return { saved: p.saved, resolved: p.resolved, analysis: sim ? analyze(p.deck, settings, sim) : null };
+    return { saved: p.saved, resolved: p.resolved, analysis: sim ? analyze(p.deck, settings, sim) : null,
+      rate: sim && ((s: Settings) => analyze(p.deck, s, sim)) };
   }), [prepared, sims, settings]);
 }

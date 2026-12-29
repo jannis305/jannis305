@@ -35,6 +35,12 @@ export const DEFAULTS: Settings = {
   far: 20,
 };
 
+/** Zahl der Werte, in denen sich zwei Einstellungen unterscheiden. */
+export function countChanges(a: Settings, b: Settings): number {
+  return AXES.filter((k) => a.axes[k] !== b.axes[k]).length + FINES.filter((k) => a.fine[k] !== b.fine[k]).length +
+    (['stax', 'staxWarning', 'commander', 'ok', 'far'] as const).filter((k) => a[k] !== b[k]).length;
+}
+
 export const MAX_ADJUST = 15;
 
 /** Ab diesem Stax-Wert gilt ein Deck als Stax-Deck. */

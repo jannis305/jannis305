@@ -1,3 +1,5 @@
+import { parseAmount } from '../src/ui/parts';
+import { countChanges } from '../src/analysis/weights';
 import { describe, expect, it } from 'vitest';
 import { adjusted, normalizeAxes } from '../src/analysis/score';
 import { DEFAULTS } from '../src/analysis/weights';
@@ -41,4 +43,14 @@ describe('Mindest-Bracket', () => {
     [[{ ...gc(1)[0], gc: undefined, extraTurn: 1 as const }], [], 2], [gc(2).map((c) => ({ ...c, gc: undefined, extraTurn: 1 as const })), [], 4],
     [gc(0), [combo], 4], [[{ ...gc(1)[0], gc: undefined, mld: 1 as const }], [], 5],
   ])('Fall %#', (cards, combos, want) => expect(minBracket(cards, combos).min).toBe(want));
+});
+
+describe('Beträge eintippen', () => {
+  it.each([['1,5', 1.5], ['9', 2], ['-1', 0], ['0.04', 0], ['abc', null], ['', null]])('%s', (text, want) => {
+    expect(parseAmount(text, 0, 2, 0.1)).toBe(want);
+  });
+  it('zählt geänderte Werte', () => {
+    expect(countChanges(DEFAULTS, structuredClone(DEFAULTS))).toBe(0);
+    expect(countChanges({ ...DEFAULTS, stax: 2, axes: { ...DEFAULTS.axes, tempo: 5 } }, DEFAULTS)).toBe(2);
+  });
 });
