@@ -13,6 +13,8 @@ export interface SimResult {
   /** Anteil der Partien mit Lock bis Turn 8. */
   lockShare: number;
   comboShare: number;
+  /** Mittlere Zahl der Mulligans je Partie. */
+  mulligans: number;
   /** Ablauf einer mittelschnellen Testpartie, ein Eintrag je Zug. */
   example: { turn: number; events: string[] }[];
 }
@@ -35,6 +37,29 @@ function rng(seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Drei neue Hände: eine gratis, dann sechs, dann fünf Karten. */
+const MAX_MULLIGANS = 3;
+
+/** Behalten wird eine Hand mit passender Länderzahl, die in den ersten drei Zügen etwas tut. */
+export function keeps(hand: Card[]): boolean {
+  const lands = hand.filter((c) => c.land).length;
+  const spells = hand.filter((c) => !c.land);
+  const ramp = spells.some((c) => (c.ramp || c.burst) && c.mv <= 2);
+  if (lands < 2 || lands > 5 || (lands === 2 && !ramp && hand.length > 5)) return false;
+  return hand.length <= 5 || spells.some((c) => c.mv <= 3);
+}
+
+/** Welche Karte unter die Bibliothek geht: ab fünf Ländern ein Land, sonst die teuerste. */
+export function worstCard(hand: Card[]): number {
+  const land = hand.filter((c) => c.land).length > 4;
+  let at = 0;
+  hand.forEach((c, i) => {
+    const cost = (x: Card) => (x.land ? (land ? 99 : -1) : x.mv);
+    if (cost(c) > cost(hand[at])) at = i;
+  });
+  return at;
 }
 
 const quantile = (a: number[], q: number) => a[Math.min(a.length - 1, Math.floor(a.length * q))];
@@ -72,7 +97,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
     const rand = rng(seed * 100003 + g);
     let order: Card[] = [];
     let hand: Card[] = [];
-    for (let mull = 0; mull < 3; mull++) {
+    let mulligans = 0;
+    for (; ; mulligans++) {
       order = lib.slice();
       const n = Math.min(order.length, depth);
       for (let i = 0; i < n; i++) {
@@ -80,9 +106,9 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
         [order[i], order[j]] = [order[j], order[i]];
       }
       hand = order.slice(0, 7);
-      const lands = hand.filter((c) => c.land).length;
-      const cheap = hand.some((c) => !c.land && (c.ramp || c.burst) && c.mv <= 2);
-      if ((lands >= 3 && lands <= 5) || (lands === 2 && cheap)) break;
+      // Der erste Mulligan ist gratis, danach geht je eine Karte unter die Bibliothek.
+      for (let i = 1; i < mulligans; i++) order.push(...hand.splice(worstCard(hand), 1));
+      if (mulligans === MAX_MULLIGANS || keeps(hand)) break;
     }
     let next = 7;
     const drawCard = () => { if (next < Math.min(order.length, depth)) hand.push(order[next++]); };
@@ -129,6 +155,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
       tokens += freshTokens;
       freshTokens = drawn = busy = overrun = 0;
       events = [];
+      if (turn === 1 && mulligans) say(mulligans === 1 ? 'Free mulligan' : `${mulligans} mulligans, ${hand.length} cards`);
       log?.push({ turn, events });
       drawCard();
       for (let i = 0; i < Math.min(3, Math.floor(engines)); i++) drawCard();
@@ -285,7 +312,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
       if (!won && damage >= 120) won = turn;
       if (!locked && stax >= LOCK_AT) locked = turn;
     }
-    return { won: Math.min(won || LAST_TURN, LAST_TURN), locked, byCombo };
+    return { won: Math.min(won || LAST_TURN, LAST_TURN), locked, byCombo, mulligans };
   };
 
   const all = Array.from({ length: games }, (_, g) => play(g));
@@ -307,6 +334,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
     lock: locks.length >= games * 0.15 ? quantile(locks, 0.5) : null,
     lockShare: locks.length / games,
     comboShare: comboWins / games,
+    mulligans: all.reduce((x, r) => x + r.mulligans, 0) / games,
   };
 }
 

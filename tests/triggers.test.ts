@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readTeam } from '../src/analysis/triggers';
-import { simulate } from '../src/analysis/simulate';
+import { keeps, simulate, worstCard } from '../src/analysis/simulate';
 import type { Card, Deck } from '../src/types';
 import { loadData } from './reference';
 
@@ -40,5 +40,22 @@ describe('Wirkung in den Testpartien', () => {
   });
   it('macht Krenko schneller als einen Commander ohne Fähigkeit', () => {
     expect(run([])).toBeGreaterThan(run([], 'Jedit Ojanen'));
+  });
+});
+
+describe('Mulligan', () => {
+  const hand = (lands: number, ...spells: string[]) => [...Array(lands).fill(card('Forest')), ...spells.map(card)];
+  it('behält spielbare Hände und gibt schlechte zurück', () => {
+    expect(keeps(hand(3, 'Grizzly Bears', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(true);
+    expect(keeps(hand(2, 'Sol Ring', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(true);
+    expect(keeps(hand(2, 'Grizzly Bears', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(false);
+    expect(keeps(hand(6, 'Grizzly Bears'))).toBe(false);
+    expect(keeps(hand(3, 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(false);
+  });
+  it('legt teure Karten oder überzählige Länder ab', () => {
+    const a = hand(3, 'Grizzly Bears', 'Craw Wurm');
+    expect(a[worstCard(a)].name).toBe('Craw Wurm');
+    const b = hand(5, 'Craw Wurm');
+    expect(b[worstCard(b)].land).toBe(1);
   });
 });

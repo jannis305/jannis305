@@ -140,8 +140,9 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
 
       <section>
         <h2>How this deck was tested</h2>
-        <p>The app shuffles your real list and plays 1,500 games against nobody. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, and checks whether a combo is ready. A game is won with a combo or 120 combat damage.</p>
+        <p>The app shuffles your real list and plays 1,500 games against nobody. It mulligans hands with too few or too many lands or nothing to play early: the first one is free, then one card less each time. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, and checks whether a combo is ready. A game is won with a combo or 120 combat damage.</p>
         <WinChart wonBy={a.sim.wonBy} />
+        <p>Mulligans: {a.sim.mulligans.toFixed(1)} per game on average</p>
         <p className="quiet">“Usually wins” covers the middle half of all test games: a quarter win earlier, a quarter later. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}. Real opponents slow most decks down.</p>
         <details>
           <summary>A typical test game</summary>
