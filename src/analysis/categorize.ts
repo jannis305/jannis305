@@ -1,4 +1,5 @@
 import type { Card, GcKind } from '../types';
+import { readTeam } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -159,6 +160,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const token = /create (a|two|three|four|five|x|that many) (tapped )?(\d+)\/\d+/.exec(text);
   const repeats = /whenever|at the beginning of|\{t\}:/.test(text) && !isSpell;
   if (token) {
+    if (!repeats) c.bodies = Math.min(8, num(token[1]));
     const made = num(token[1]) * Math.min(6, Number(token[3]) || 1);
     if (repeats) c.grow = Math.min(4, made);
     else if (!isCreature) c.power = Math.min(12, made);
@@ -178,6 +180,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (swell && !isSpell) c.swell = cap(swell[1]);
   if (/enters?\b|entering/.test(text) && /triggers an additional time/.test(text)) c.doubles = 1;
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
+
+  Object.assign(c, readTeam(text, raw.name, isSpell));
+  // Genau gelesene Auslöser ersetzen die grobe Schätzung.
+  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put)) delete c.grow;
 
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;

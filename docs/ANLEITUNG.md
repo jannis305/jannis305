@@ -23,6 +23,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 ## Wo steht was?
 - `src/rules/brackets.ts`: offizielle Regeln. Beim nächsten Bracket-Update hier anpassen, die Einteilung der Game Changer steht in `src/analysis/categorize.ts`.
 - `src/analysis/weights.ts`: Standardgewichte, Schwellen, Punktebereiche.
+- `src/analysis/simulate.ts`: Ablauf der Testpartien. `src/analysis/triggers.ts` liest auslösende Fähigkeiten und Team-Boni aus dem Regeltext.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
 - `scripts/commander-strength.json`: Stärke der 500 häufigsten Commander, aus den Bracket-Angaben der Spieler auf EDHREC. Neu holen mit `npx tsx scripts/fetch-commanders.ts`, danach `npm run data`.

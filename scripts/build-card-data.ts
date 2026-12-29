@@ -72,6 +72,8 @@ async function combos(): Promise<ApiVariant[]> {
 
 /** Fragt bei Scryfall ab, welche Karten eine Combo-Bedingung wie „Persist Creature“ erfüllen. */
 async function comboTemplates(variants: ApiVariant[]): Promise<Map<string, string[]>> {
+  const file = '.cache/templates.json';
+  if (await stat(file).then((s) => Date.now() - s.mtimeMs < 86_400_000, () => false)) return new Map(JSON.parse(await readFile(file, 'utf8')) as [string, string[]][]);
   const queries = new Map<string, string>();
   for (const v of variants) for (const { template: t } of v.requires) if (t.scryfallQuery) queries.set(t.name, t.scryfallQuery);
   const out = new Map<string, string[]>();
@@ -91,6 +93,7 @@ async function comboTemplates(variants: ApiVariant[]): Promise<Map<string, strin
     }
     if (cards.length) out.set(name, cards);
   }
+  await writeFile(file, JSON.stringify([...out]));
   return out;
 }
 

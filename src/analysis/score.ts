@@ -33,7 +33,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -69,7 +69,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   // Tempo
   const lead = sim.lock === null || !staxPlan ? 0 : Math.max(0, sim.win[1] - sim.lock - LOCK_TO_WIN);
   const effective = Math.max(3, sim.win[1] - lead * Math.min(1, sim.lockShare * 1.4) * settings.stax);
-  const speed = clamp(((13 - effective) / 9.5) * 100);
+  const speed = clamp(((12.3 - effective) / 8.8) * 100);
   const rampOf = (c: Card) => {
     const v = (c.land ? (c.ramp ?? 0) : (c.ramp ?? 0) + (c.burst ?? 0) * 0.8);
     return v ? (v * 2.2) / (1 + c.mv) : 0;

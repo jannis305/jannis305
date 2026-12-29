@@ -4,6 +4,24 @@ export type GcKind = 'fastmana' | 'tutor' | 'advantage' | 'disruption' | 'combo'
 /** Kartensorte, die ein Commander braucht, z. B. "rocks" oder "tribe:Elf". */
 export type Want = string;
 
+/** Auslösende Fähigkeit. „attacker“ zählt je Angreifer, „turn“ einmal pro Zug. */
+export interface Trigger {
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn';
+  /** Verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
+  of: string;
+  /** Schaden am ganzen Tisch. */
+  hit?: number;
+  power?: number;
+  bodies?: number;
+  /** Marken oder Bonus für jede Kreatur. */
+  each?: number;
+  cards?: number;
+  /** Legt eine Kreatur dieses Typs ('' = jede) gratis aus der Hand ins Spiel. */
+  put?: string[];
+  /** So viele Token wie Kreaturen im Team. */
+  swarm?: 1;
+}
+
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
 export interface Card {
   id: string;
@@ -63,6 +81,21 @@ export interface Card {
   freebie?: string;
   /** Alle Kreaturen dieses Typs (oder '') bekommen +X/+X je Kreatur dieses Typs. */
   swell?: string;
+  trig?: Trigger[];
+  /** +N für alle eigenen Kreaturen. */
+  anthem?: number;
+  haste?: 1;
+  /** Doppelter Schaden oder zusätzlicher Angriff. */
+  twice?: 1;
+  /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */
+  overrun?: number;
+  doubleTokens?: 1;
+  /** Macht eigene Zauber billiger. */
+  cheaper?: 1;
+  /** Bringt eine große Kreatur ohne ihre Kosten ins Spiel. */
+  cheat?: 1;
+  /** Zahl der Token beim Eintritt. */
+  bodies?: number;
   /** Macht aus endlos eintretenden Kreaturen einen Sieg (z. B. Impact Tremors). */
   etbPayoff?: 1;
   /** Mittleres Bracket, das Spieler auf EDHREC Decks mit diesem Commander geben. */
