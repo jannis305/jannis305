@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { commanderWants, rateCommander, tribeWords, withCommander } from '../src/analysis/commander';
+import { analyze } from '../src/analysis/score';
+import { DEFAULTS } from '../src/analysis/weights';
+import type { Card, Deck } from '../src/types';
+import { loadData, loadReference } from './reference';
+
+const data = loadData();
+const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data);
+const deckOf = (c: string, l: string) => ref.find((r) => r.commander === c && r.level === l)!.deck;
+const card = (n: string) => data.index.find(n)!;
+
+/** Ersetzt Karten durch Kreaturen ohne Wirkung. */
+function without(deck: Deck, drop: (c: Card) => unknown): Deck {
+  const main = deck.main.map((d) => (drop(d.card) ? { card: card('Grizzly Bears'), qty: d.qty } : d));
+  return { ...deck, main, combos: data.combos.find([...deck.commanders, ...main.map((d) => d.card)], deck.commanders) };
+}
+
+describe('Commander-Stärke', () => {
+  it('wächst mit dem restlichen Deck und lässt sich abschalten', () => {
+    const bonus = (p: number) => withCommander(p, 0.8, 1) - p;
+    expect(bonus(80)).toBeGreaterThan(bonus(50));
+    expect(withCommander(50, 1, 0)).toBe(50);
+    expect(withCommander(99, 1, 2)).toBe(100);
+  });
+  it('lässt Vivi auch mit schwacher Liste nicht nach unten fallen', () => {
+    const weak = without(deckOf('vivi-ornitier', 'core'), (c) => c.finisher || c.gc || c.tutor || (c.draw ?? 0) > 1 || c.counter);
+    const a = analyze(weak, DEFAULTS);
+    expect(a.playsLike).toBeGreaterThanOrEqual(3);
+    expect(a.commander!.points).toBeGreaterThan(8);
+  });
+  it('gibt Kinnan ohne Manaquellen keinen Zuschlag mehr', () => {
+    const full = deckOf('kinnan-bonder-prodigy', 'upgraded');
+    const bare = without(full, (c) => !c.land && (c.ramp || c.burst) && !/Instant|Sorcery/.test(c.type));
+    const [a, b] = [analyze(full, DEFAULTS), analyze(bare, DEFAULTS)];
+    expect(a.commander!.points).toBeGreaterThan(5);
+    expect(b.commander!.points).toBeLessThanOrEqual(1);
+    expect(b.raw).toBeLessThan(a.raw - 25);
+  });
+  it('wertet Partner nur als passendes Paar', () => {
+    const pair = rateCommander([card('Thrasios, Triton Hero'), card('Tymna the Weaver')], []);
+    expect(pair?.strength).toBe(1);
+    expect(rateCommander([card('Ardenn, Intrepid Archaeologist'), card('Rograkh, Son of Rohgahh')], [])!.strength).toBeLessThan(0.4);
+  });
+  it('ändert nie das Mindest-Bracket', () => {
+    const d = deckOf('vivi-ornitier', 'core');
+    const [off, on] = [0, 2].map((commander) => analyze(d, { ...DEFAULTS, commander }));
+    expect(on.raw).toBeGreaterThan(off.raw);
+    expect(on.bracket).toEqual(off.bracket);
+  });
+});
+
+describe('Bedarf aus dem Regeltext', () => {
+  const tribes = tribeWords(['Elf', 'Goblin', 'Human', 'Vampire', 'Dwarf']);
+  it.each([
+    ['Whenever you tap a nonland permanent for mana, add one mana. Put a non-Human creature card', ['rocks']],
+    ['Whenever you cast a noncreature spell, draw.', ['noncreature']],
+    ['Tap ten untapped Elves you control: win.', ['tribe:Elf']],
+    ['Other Dwarves you control get +1/+0.', ['tribe:Dwarf']],
+    ['When this enters, create two 1/1 red Goblin creature tokens.', []],
+  ])('%s', (text, want) => expect(commanderWants(text, tribes)).toEqual(want));
+});
+
+describe('Zusatzbedingungen von Combos', () => {
+  it('zählt eine Combo nur, wenn das Deck die nötige Karte enthält', () => {
+    const base = [card('Kinnan, Bonder Prodigy'), card('Freed from the Real')];
+    const found = (extra: Card[]) => data.combos.find([...base, ...extra], [base[0]]).some((c) => c.cards.includes('Freed from the Real'));
+    expect(found([])).toBe(false);
+    expect(found([card('Bloom Tender')])).toBe(true);
+  });
+});

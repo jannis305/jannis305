@@ -1,0 +1,38 @@
+/**
+ * Holt von EDHREC, in welche Brackets Spieler ihre Decks je Commander einordnen,
+ * und schreibt daraus eine Stärke von 0 bis 1 nach scripts/commander-strength.json.
+ */
+import { writeFile } from 'node:fs/promises';
+
+const HEADERS = { 'User-Agent': 'commander-deck-vergleich/0.1' };
+const PAGES = 5;
+const json = async (path: string) => {
+  const res = await fetch(`https://json.edhrec.com/pages/${path}`, { headers: HEADERS });
+  return res.ok ? res.json() : null;
+};
+interface View { name: string; slug?: string; sanitized: string }
+
+const views: View[] = [];
+const first = await json('commanders/year.json');
+views.push(...first.container.json_dict.cardlists[0].cardviews);
+for (let i = 1; i < PAGES; i++) {
+  const page = await json(`commanders/year-past2years-${i}.json`);
+  views.push(...(page?.cardviews ?? []));
+}
+
+const out: Record<string, number> = {};
+const queue = [...views];
+await Promise.all(Array.from({ length: 6 }, async () => {
+  for (let v = queue.shift(); v; v = queue.shift()) {
+    const counts = (await json(`average-decks/${v.slug ?? v.sanitized}.json`))?.bracket_counts as Record<string, number> | undefined;
+    if (!counts) continue;
+    let n = 0, sum = 0;
+    for (const [level, c] of Object.entries(counts)) { n += c; sum += Number(level) * c; }
+    // Wenige Decks ziehen den Wert Richtung Durchschnitt.
+    const mean = (sum + 3.2 * 200) / (n + 200);
+    out[v.name] = Math.round(Math.max(0, Math.min(1, (mean - 3) / 1.5)) * 100) / 100;
+  }
+}));
+if (Object.keys(out).length < 300) throw new Error(`Nur ${Object.keys(out).length} Commander gelesen`);
+await writeFile('scripts/commander-strength.json', JSON.stringify(Object.fromEntries(Object.entries(out).sort()), null, 1));
+console.log(`${Object.keys(out).length} Commander`);

@@ -13,7 +13,7 @@ for (const r of ref) {
   rows.push({ c: r.commander, l: r.level, raw: a.raw });
   (byLevel[r.level] ??= []).push(a.raw);
   console.log(pad(r.commander, 30), pad(r.level, 10), pad(a.raw, 4), pad(a.fine, 3), 'wie', a.playsLike, ' ',
-    AXES.map((k) => pad(a.axes[k].score, 4)).join(''), ' stax', pad(a.stax.score, 4), 'T', a.sim.win.join('/'), 'lock', a.sim.lock, 'combos', a.combos.filter((c) => c.wins).length, r.missing.length ? `fehlt: ${r.missing}` : '');
+    AXES.map((k) => pad(a.axes[k].score, 4)).join(''), ' cmd', pad(`+${a.commander?.points} (${a.commander?.strength}, ${a.commander?.have}/${a.commander?.target})`, 20), ' stax', pad(a.stax.score, 4), 'T', a.sim.win.join('/'), 'lock', a.sim.lock, 'combos', a.combos.filter((c) => c.wins).length, r.missing.length ? `fehlt: ${r.missing}` : '');
 }
 for (const [l, xs] of Object.entries(byLevel)) {
   xs.sort((a, b) => a - b);

@@ -8,6 +8,8 @@ export interface Settings {
   /** 0 bis 2: wie stark ein Lock in Tempo und Siegwege eingeht. */
   stax: number;
   staxWarning: boolean;
+  /** 0 bis 2: wie stark der Commander selbst zählt. */
+  commander: number;
   /** Punkteabstand: bis `ok` passt es, über `far` ist es unausgewogen. */
   ok: number;
   far: number;
@@ -28,6 +30,7 @@ export const DEFAULTS: Settings = {
   fine: { removal: 1, counter: 1, wipe: 1, tutor: 1, ramp: 1, combo: 1, gameChanger: 1 },
   stax: 1,
   staxWarning: true,
+  commander: 1,
   ok: 10,
   far: 20,
 };

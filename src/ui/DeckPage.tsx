@@ -7,6 +7,12 @@ import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { Meter, ShareButton, signed } from './parts';
 
+const strengthText = (x: number | null) =>
+  x === null ? 'There is no strength data for this commander.'
+    : x >= 0.85 ? 'One of the strongest commanders there are.'
+    : x >= 0.5 ? 'A strong commander.'
+    : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
+
 export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDelete }: {
   view: DeckView; player?: string; settings: Settings; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
@@ -27,6 +33,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const points = adjusted(a.raw, saved.adjust);
   const min = a.bracket.min;
   const { fine, playsLike } = graded(a, saved.adjust);
+  const c = a.commander;
   return (
     <>
       {head}
@@ -67,6 +74,18 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
           <p className="quiet">Counts toward the score only through Speed and Win paths, and only when it is the game plan.</p>
         </details>
       </section>
+
+      {c && (
+        <section>
+          <h2>Commander</h2>
+          <p><strong>{c.name}</strong> adds {c.points} {c.points === 1 ? 'point' : 'points'}. {strengthText(c.strength)}</p>
+          {c.support !== null && c.strength !== null && c.strength >= 0.3 && (
+            <p className={c.support < 0.6 ? 'hint' : 'quiet'}>
+              {c.support < 0.6 ? 'Not enough support' : c.support < 0.9 ? 'Decent support' : 'Well supported'}: {c.have} {c.label}, {c.target} or more would be ideal.
+            </p>
+          )}
+        </section>
+      )}
 
       <section>
         <h2>Adjustment</h2>

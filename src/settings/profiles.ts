@@ -14,6 +14,7 @@ export function cleanSettings(input: unknown): Settings {
     fine: Object.fromEntries(FINES.map((k) => [k, within(x.fine?.[k], 0, 2, DEFAULTS.fine[k])])) as Settings['fine'],
     stax: within(x.stax, 0, 2, DEFAULTS.stax),
     staxWarning: typeof x.staxWarning === 'boolean' ? x.staxWarning : DEFAULTS.staxWarning,
+    commander: within(x.commander, 0, 2, DEFAULTS.commander),
     ok,
     far: Math.max(ok + 1, within(x.far, 2, 80, DEFAULTS.far)),
   };

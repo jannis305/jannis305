@@ -6,6 +6,7 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { categorize, type RawCard } from '../src/analysis/categorize';
+import { commanderWants, tribeWords } from '../src/analysis/commander';
 import { packCombos, type ApiVariant } from '../src/data/combos';
 
 const HEADERS = { 'User-Agent': 'commander-deck-vergleich/0.1', Accept: 'application/json' };
@@ -62,11 +63,35 @@ async function combos(): Promise<ApiVariant[]> {
   }
   const slim = all.map(({ uses, requires, produces, manaValueNeeded, bracketTag }) => ({
     uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander })),
-    requires: requires.map(() => 0), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, bracketTag,
+    requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, bracketTag,
   }));
   await mkdir('.cache', { recursive: true });
   await writeFile(file, JSON.stringify(slim));
   return slim;
+}
+
+/** Fragt bei Scryfall ab, welche Karten eine Combo-Bedingung wie „Persist Creature“ erfüllen. */
+async function comboTemplates(variants: ApiVariant[]): Promise<Map<string, string[]>> {
+  const queries = new Map<string, string>();
+  for (const v of variants) for (const { template: t } of v.requires) if (t.scryfallQuery) queries.set(t.name, t.scryfallQuery);
+  const out = new Map<string, string[]>();
+  for (const [name, q] of queries) {
+    const cards: string[] = [];
+    let url: string | undefined = `https://api.scryfall.com/cards/search?${new URLSearchParams({ q: `(${q}) legal:commander` })}`;
+    for (let page = 0; url; page++) {
+      // Sehr allgemeine Bedingungen erfüllt praktisch jedes Deck, sie bleiben ungeprüft.
+      if (page === 5) { cards.length = 0; break; }
+      await new Promise((r) => setTimeout(r, 550));
+      let res = await fetch(url, { headers: HEADERS });
+      if (res.status === 429) { await new Promise((r) => setTimeout(r, 30_000)); res = await fetch(url, { headers: HEADERS }); }
+      if (!res.ok) { console.warn(`Bedingung „${name}“ nicht prüfbar (${res.status})`); cards.length = 0; break; }
+      const body = (await res.json()) as { data: { name: string }[]; next_page?: string };
+      cards.push(...body.data.map((c) => c.name));
+      url = body.next_page;
+    }
+    if (cards.length) out.set(name, cards);
+  }
+  return out;
 }
 
 /** Zweitnamen aus Sonderdrucken, z. B. „Awesome Android“ für Containment Construct. */
@@ -110,10 +135,29 @@ for (const t of tagFile) {
 }
 if (!tagById.size) throw new Error('Keine Tags gelesen. Hat sich das Format von oracle-tags geändert?');
 
+const strength = JSON.parse(await readFile('scripts/commander-strength.json', 'utf8')) as Record<string, number>;
+const pairs = new Map<string, [string, number][]>();
+for (const [name, x] of Object.entries(strength)) {
+  const [a, b] = name.split(' // ');
+  if (!b) continue;
+  pairs.set(a, [...(pairs.get(a) ?? []), [b, x]]);
+  pairs.set(b, [...(pairs.get(b) ?? []), [a, x]]);
+}
+const creatureTypes = new Set(cards.filter((c) => /Creature/.test(c.type_line ?? '') && c.legalities?.commander === 'legal')
+  .flatMap((c) => (c.type_line ?? '').split(' // ')[0].split('—')[1]?.trim().split(/\s+/) ?? []));
+const tribes = tribeWords(creatureTypes);
+
 const out = cards
   .filter((c) => !SKIP_LAYOUTS.has(c.layout ?? '') && ['legal', 'banned'].includes(c.legalities?.commander ?? ''))
   .map((c) => {
     const card = categorize(c, tags.get(c.oracle_id ?? ''));
+    if (card.cmd) {
+      const wants = commanderWants(c.oracle_text ?? (c.card_faces ?? []).map((f) => f.oracle_text ?? '').join('\n'), tribes);
+      if (wants.length) card.wants = wants;
+      const own = strength[card.name] ?? strength[card.name.split(' // ')[0]];
+      if (own !== undefined) card.strength = own;
+      if (pairs.has(card.name)) card.pairs = pairs.get(card.name);
+    }
     const more = flavor.get(card.id);
     return more ? { ...card, alt: [...(card.alt ?? []), ...more] } : card;
   });
@@ -123,7 +167,7 @@ const gcs = out.filter((c) => c.gc);
 const missing = ['ramp', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'mld', 'extraTurn', 'stax'].filter((k) => !out.some((c) => k in c));
 if (missing.length) throw new Error(`Kategorien ohne Karten: ${missing.join(', ')}. Haben sich die Tags geändert?`);
 
-const packed = packCombos(variants);
+const packed = packCombos(variants, await comboTemplates(variants));
 await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }));
 await writeFile('public/combos.json', JSON.stringify(packed));
 console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);

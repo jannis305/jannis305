@@ -1,6 +1,9 @@
 export type StaxLevel = 'hard' | 'medium' | 'light';
 export type GcKind = 'fastmana' | 'tutor' | 'advantage' | 'disruption' | 'combo' | 'other';
 
+/** Kartensorte, die ein Commander braucht, z. B. "rocks" oder "tribe:Elf". */
+export type Want = string;
+
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
 export interface Card {
   id: string;
@@ -18,6 +21,11 @@ export interface Card {
   cmd?: 1;
   /** Partner, Background usw.: erlaubt einen zweiten Commander. */
   partner?: 1;
+  /** Stärke als Commander von 0 bis 1. */
+  strength?: number;
+  /** Stärke zusammen mit einem bestimmten Partner. */
+  pairs?: [string, number][];
+  wants?: Want[];
   land?: 1;
   /** 1 = kommt immer getappt, 0.5 = unter Umständen. */
   tapped?: number;

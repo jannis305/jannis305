@@ -64,6 +64,11 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
       </section>
 
       <section>
+        <h2>Commander</h2>
+        <Slider label="Effect on the score" shown={factor(s.commander)} value={s.commander} max={2} step={0.1} onChange={(commander) => set({ commander })} />
+      </section>
+
+      <section>
         <h2>Fine-tuning</h2>
         {FINES.map((k) => <Slider key={k} label={FINE_LABELS[k]} shown={factor(s.fine[k])} value={s.fine[k]} max={2} step={0.1}
           onChange={(x) => set({ fine: { ...s.fine, [k]: x } })} />)}
@@ -99,7 +104,7 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
 
       <footer className="quiet">
         <p>Bracket rules from <a href={RULES_URL}>{day(RULES_DATE)}</a>. Your weights never change the minimum bracket.</p>
-        <p>Card data from Scryfall{dataDate && `, as of ${day(dataDate)}`}. Combos from Commander Spellbook. Your decks stay on this device.</p>
+        <p>Commander strength from how players label their decks on EDHREC. Card data from Scryfall{dataDate && `, as of ${day(dataDate)}`}. Combos from Commander Spellbook. Your decks stay on this device.</p>
         <p>Unofficial fan project, not endorsed by Wizards of the Coast.</p>
       </footer>
     </>

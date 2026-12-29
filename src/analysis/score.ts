@@ -1,5 +1,6 @@
 import type { Card, Combo, Deck } from '../types';
 import { minBracket, type BracketResult } from '../rules/brackets';
+import { rateCommander, withCommander, type CommanderResult } from './commander';
 import { simulate, type SimResult } from './simulate';
 import { STAX_POINTS } from './stax';
 import { AXES, BANDS, MAX_ADJUST, STAX_PLAN, type AxisKey, type Settings } from './weights';
@@ -10,7 +11,9 @@ export interface Analysis {
   axes: Record<AxisKey, AxisResult>;
   sim: SimResult;
   stax: { score: number; plan: boolean; drivers: Driver[] };
-  /** Berechnet, ohne Korrektur. */
+  /** Bester Commander und die Punkte, die er bringt. */
+  commander: (CommanderResult & { points: number }) | null;
+  /** Berechnet samt Commander, ohne Handkorrektur. */
   raw: number;
   bracket: BracketResult;
   /** z. B. "3+". */
@@ -117,11 +120,13 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   for (const k of AXES) axes[k].score = Math.round(clamp(axes[k].score));
 
   const share = normalizeAxes(settings.axes);
-  const raw = Math.round(AXES.reduce((s, k) => s + axes[k].score * share[k], 0));
+  const base = Math.round(AXES.reduce((s, k) => s + axes[k].score * share[k], 0));
+  const cmd = rateCommander(deck.commanders, all);
+  const raw = cmd ? withCommander(base, cmd.effect, settings.commander) : base;
   const bracket = minBracket(all.map((d) => d.card), deck.combos);
 
   return {
-    axes, sim, raw, bracket, ...grade(raw, bracket.min),
+    axes, sim, raw, bracket, commander: cmd && { ...cmd, points: raw - base }, ...grade(raw, bracket.min),
     stax: { score: staxScore, plan: staxPlan, drivers: drivers(staxOf, 8) },
     counts: {
       lands, avgMv,

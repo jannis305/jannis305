@@ -3,7 +3,7 @@ import type { Card, Combo } from '../types';
 /** Ausschnitt einer Combo aus der Commander-Spellbook-API. */
 export interface ApiVariant {
   uses: { card: { name: string }; mustBeCommander?: boolean }[];
-  requires: unknown[];
+  requires: { template: { name: string; scryfallQuery?: string | null } }[];
   produces: { feature: { name: string } }[];
   manaValueNeeded: number;
   bracketTag: string;
@@ -12,8 +12,10 @@ export interface ApiVariant {
 export interface ComboFile {
   names: string[];
   results: string[];
-  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt), Ergebnisse, Position des Commanders oder -1] */
-  list: [number[], number, number, number, number[], number][];
+  /** Karten, die eine Zusatzbedingung erfüllen, z. B. alle Persist-Kreaturen. */
+  needs: number[][];
+  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt), Ergebnisse, Position des Commanders oder -1, Bedingungen] */
+  list: [number[], number, number, number, number[], number, number[]?][];
 }
 
 const DIRECT = /^(near-)?infinite (combat (phases|damage)|damage|lifeloss|turns|mill\b|poison)|^infinite creature tokens|^win the game|each opponent loses the game|^infinite combat/i;
@@ -23,10 +25,12 @@ const NARROW = /target opponent|self-mill|to all players/i;
 /** Darüber ist es eher ein teurer Zufall als ein Plan (z. B. Mystical Tutor + Approach of the Second Sun). */
 const MAX_TWO_CARD_MANA = 14;
 
-export function packCombos(variants: ApiVariant[]): ComboFile {
+/** `templates`: je Bedingung die passenden Kartennamen. Fehlt eine, gilt sie als nicht prüfbar. */
+export function packCombos(variants: ApiVariant[], templates: Map<string, string[]> = new Map()): ComboFile {
   const names = new Map<string, number>();
   const results = new Map<string, number>();
   const ref = (m: Map<string, number>, k: string) => { if (!m.has(k)) m.set(k, m.size); return m.get(k)!; };
+  const needIds = new Map([...templates.keys()].map((k, i) => [k, i]));
   const list: ComboFile['list'] = variants.map((v) => {
     const out = v.produces.map((p) => p.feature.name);
     const direct = out.some((r) => DIRECT.test(r) && !NARROW.test(r));
@@ -34,25 +38,31 @@ export function packCombos(variants: ApiVariant[]): ComboFile {
     const wins = direct || mana;
     const two = v.uses.length === 2 && !v.requires.length && v.manaValueNeeded < MAX_TWO_CARD_MANA && (direct || (wins && 'RS'.includes(v.bracketTag)));
     const shown = [...out].sort((a, b) => Number(DIRECT.test(b)) - Number(DIRECT.test(a)) || Number(MANA.test(b)) - Number(MANA.test(a)));
+    const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [
       v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0), v.manaValueNeeded,
       (two ? 1 : 0) | (wins ? 2 : 0), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
+      ...(needs.length ? [needs] as [number[]] : [] as []),
     ];
   });
-  return { names: [...names.keys()], results: [...results.keys()], list };
+  const needs = [...templates.values()].map((cards) => cards.map((n) => ref(names, n)));
+  return { names: [...names.keys()], results: [...results.keys()], needs, list };
 }
 
-/** Findet Combos, deren Karten alle im Deck sind. */
+/** Findet Combos, deren Karten alle im Deck sind und deren Zusatzbedingungen das Deck erfüllt. */
 export class ComboIndex {
   private byFirst = new Map<string, Combo[]>();
+  private needs = new Map<Combo, Set<string>[]>();
   constructor(file: ComboFile) {
-    for (const [cards, extra, mana, bits, results, cmd] of file.list) {
+    const sets = file.needs.map((ids) => new Set(ids.map((i) => file.names[i])));
+    for (const [cards, extra, mana, bits, results, cmd, needs] of file.list) {
       const names = cards.map((i) => file.names[i]);
       const combo: Combo = {
         cards: names, extra, mana, twoCard: Boolean(bits & 1), wins: Boolean(bits & 2),
         result: results.map((i) => file.results[i]).join(', '),
       };
       if (cmd >= 0) combo.commander = names[cmd];
+      if (needs) this.needs.set(combo, needs.map((i) => sets[i]));
       const have = this.byFirst.get(names[0]);
       if (have) have.push(combo); else this.byFirst.set(names[0], [combo]);
     }
@@ -62,6 +72,7 @@ export class ComboIndex {
     const cmd = new Set(commanders.map((c) => c.name));
     return cards.flatMap((c) => this.byFirst.get(c.name) ?? [])
       .filter((x) => x.cards.every((n) => has.has(n)) && (!x.commander || cmd.has(x.commander)))
+      .filter((x) => (this.needs.get(x) ?? []).every((ok) => cards.some((c) => ok.has(c.name) && !x.cards.includes(c.name))))
       .sort((a, b) => Number(b.wins) - Number(a.wins) || Number(b.twoCard) - Number(a.twoCard) || a.cards.length + a.extra - b.cards.length - b.extra);
   }
 }

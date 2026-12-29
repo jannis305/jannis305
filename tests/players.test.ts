@@ -8,7 +8,7 @@ import { readShared, shareDeck } from '../src/settings/share';
 const fake = (raw: number, stax = false): Analysis => {
   const axis = { score: raw, drivers: [], note: '' };
   return {
-    raw, axes: { tempo: axis, consistency: axis, wins: axis, interaction: axis, power: axis },
+    raw, commander: null, axes: { tempo: axis, consistency: axis, wins: axis, interaction: axis, power: axis },
     sim: { win: [8, 9, 10], lock: stax ? 5 : null, lockShare: 0, comboShare: 0 }, stax: { score: stax ? 90 : 0, plan: stax, drivers: [] },
     bracket: { min: 3, reasons: [] }, fine: '3', playsLike: 3, combos: [], cardCount: 100,
     counts: { lands: 36, ramp: 9, draw: 9, tutors: 0, removal: 9, counters: 0, wipes: 2, gameChangers: 0, avgMv: 3, staxAnswers: 3 },
