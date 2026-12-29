@@ -81,7 +81,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
           <p><strong>{c.name}</strong> adds {c.points} {c.points === 1 ? 'point' : 'points'}. {strengthText(c.strength)}</p>
           {c.support !== null && c.strength !== null && c.strength >= 0.3 && (
             <p className={c.support < 0.6 ? 'hint' : 'quiet'}>
-              {c.support < 0.6 ? 'Not enough support' : c.support < 0.9 ? 'Decent support' : 'Well supported'}: {c.have} {c.label}, {c.target} or more would be ideal.
+              {c.support < 0.6 ? 'Not enough support' : c.support < 0.9 ? 'Decent support' : 'Well supported'}: {c.have} {c.label}{c.have < c.target && `, ${c.target} or more would be ideal`}.
             </p>
           )}
         </section>

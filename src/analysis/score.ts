@@ -106,7 +106,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const axes: Record<AxisKey, AxisResult> = {
     tempo: {
       score: tempo, drivers: drivers(rampOf),
-      note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Wins solo around T${t(sim.win[0])}–${t(sim.win[2])}`,
+      note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Wins solo around T${t(sim.win[0])}${sim.win[0] === sim.win[2] ? '' : `–${t(sim.win[2])}`}`,
     },
     consistency: { score: consistency, drivers: drivers((c, cmd) => tutorOf(c) * 1.8 + drawOf(c, cmd)), note: mana.note },
     wins: {
@@ -181,7 +181,7 @@ function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number,
   const tapped = all.reduce((s, d) => s + (d.card.tapped ?? 0) * d.qty, 0);
   const tappedScore = clamp(100 - (tapped / Math.max(1, lands)) * 130);
   const name: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
-  const note = missing > 3 ? `${lands} lands, about ${Math.round(want)} would fit better`
+  const note = missing > 3 || lands - want > 8 ? `${lands} lands, about ${Math.round(want)} would fit better`
     : colorScore < 75 ? `Few sources for ${name[worst]}` : `${lands} lands, solid mana base`;
   return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note };
 }
