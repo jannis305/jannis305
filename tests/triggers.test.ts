@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readTeam } from '../src/analysis/triggers';
 import { keeps, simulate, worstCard } from '../src/analysis/simulate';
 import type { Card, Deck } from '../src/types';
+import { asFourPlayers } from '../src/analysis/weights';
+import { cleanPodSize } from '../src/data/store';
 import { loadData } from './reference';
 
 const { index } = loadData();
@@ -80,5 +82,36 @@ describe('Burn', () => {
     expect(bolts.cards).toBeCloseTo(plain.cards, 0);
     expect(pings.burnShare).toBeGreaterThan(0.1);
     expect(plain.burnShare).toBe(0);
+  });
+});
+
+describe('Pod-Größe', () => {
+  const run = (cmd: string, extra: string, players: number) => simulate({
+    name: 'x', commanders: [card(cmd)], combos: [],
+    main: [{ card: card('Mountain'), qty: 38 }, { card: card(extra), qty: 12 }, { card: card('Gray Ogre'), qty: 49 }],
+  }, 500, 7, players);
+  const pace = (r: ReturnType<typeof run>) => asFourPlayers(r.typical, r.players);
+
+  it('lässt Norin in jedem Zug jedes Spielers zurückkehren', () => {
+    const log = run('Norin the Wary', 'Impact Tremors', 5).example.flatMap((t) => t.events);
+    expect(log.some((x) => x.includes('returns 5 times'))).toBe(true);
+    expect(run('Norin the Wary', 'Impact Tremors', 4).typical).toBeLessThan(run('Norin the Wary', 'Gray Ogre', 4).typical - 1);
+  });
+  it('macht Norin in größeren Pods schneller, Angriffsdecks langsamer', () => {
+    const norin = [3, 4, 5].map((n) => run('Norin the Wary', 'Impact Tremors', n));
+    expect(pace(norin[1])).toBeLessThan(pace(norin[0]));
+    expect(pace(norin[2])).toBeLessThan(pace(norin[1]));
+    const ogres = [3, 4, 5].map((n) => run('Jedit Ojanen', 'Gray Ogre', n).typical);
+    expect(ogres[0]).toBeLessThan(ogres[1]);
+    expect(ogres[1]).toBeLessThan(ogres[2]);
+  });
+  it('verstärkt Burn', () => {
+    expect(card('Fiery Emancipation').amp).toEqual([3, 1]);
+    expect(card('Torbran, Thane of Red Fell').plus).toEqual([2, 1]);
+    expect(card('Curse of Bloodletting').amp).toBeUndefined();
+    expect(card('Warstorm Surge').trig?.[0]).toMatchObject({ on: 'etb', might: 1 });
+  });
+  it('übernimmt nur gültige Pod-Größen', () => {
+    expect([3, 5, 1, 9, 2.5, undefined, '3'].map(cleanPodSize)).toEqual([3, 5, 4, 4, 4, 4, 4]);
   });
 });

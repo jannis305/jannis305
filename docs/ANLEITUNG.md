@@ -24,6 +24,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - `src/rules/brackets.ts`: offizielle Regeln. Beim nächsten Bracket-Update hier anpassen, die Einteilung der Game Changer steht in `src/analysis/categorize.ts`.
 - `src/analysis/weights.ts`: Standardgewichte, Schwellen, Punktebereiche.
 - `src/analysis/simulate.ts`: Ablauf der Testpartien. `src/analysis/triggers.ts` liest auslösende Fähigkeiten und Team-Boni aus dem Regeltext.
+- Pod-Größe: Gespielt wird gegen 40 Leben je Gegner. `PACE` in `src/analysis/weights.ts` gleicht aus, dass größere Pods alle Decks bremsen, damit Punkte und Brackets vergleichbar bleiben. Nach größeren Änderungen an der Simulation neu messen.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
 - `scripts/commander-strength.json`: Stärke der 500 häufigsten Commander, aus den Bracket-Angaben der Spieler auf EDHREC. Neu holen mit `npx tsx scripts/fetch-commanders.ts`, danach `npm run data`.
@@ -33,7 +34,7 @@ Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens ein
 
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
-- Synergien erkennt die App nur über Combos, Tokens, Marken, Klone und Blinken mit Commandern wie Aang. Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

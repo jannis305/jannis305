@@ -48,6 +48,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
         <div>
           <p className="bracket">Bracket {fine}</p>
           <p className="quiet">{BRACKET_NAMES[min]}{min === 2 ? ' or Exhibition' : ''}</p>
+          <p className="quiet">{a.sim.players}-player pod</p>
           {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
         </div>
       </section>
@@ -140,7 +141,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
 
       <section>
         <h2>How this deck was tested</h2>
-        <p>The app shuffles your real list and plays 1,500 games against nobody. It mulligans hands with too few or too many lands or nothing to play early: the first one is free, then one card less each time. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, and checks whether a combo is ready. A game is won with a combo or 120 damage, 40 for each of three opponents. Combat and burn both count, and so do cards that trigger on burn.</p>
+        <p>The app shuffles your real list and plays 1,500 games against nobody. It mulligans hands with too few or too many lands or nothing to play early: the first one is free, then one card less each time. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, and checks whether a combo is ready. A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for each {a.sim.players === 2 ? 'opponent' : `of ${a.sim.players - 1} opponents`}. You can change the pod size under Pod. Combat and burn both count, and so do cards that trigger on burn.</p>
         <WinChart wonBy={a.sim.wonBy} />
         {a.sim.burnShare >= 0.05 && <p>Burn: {Math.round(a.sim.burnShare * 100)}% of all damage</p>}
         <p>Mulligans: {a.sim.mulligans.toFixed(1)} per game on average</p>
@@ -154,7 +155,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
         <details>
           <summary>What the tests ignore</summary>
           <ul className="plain">
-            <li>Blockers, removal and other opposition, colors of mana, and most card-specific synergies. For cards that punish opponents, each one is assumed to draw a card and cast a spell every round.</li>
+            <li>Blockers, removal and other opposition, colors of mana, and most card-specific synergies. For cards that punish opponents, each one is assumed to draw a card and cast a spell or attack every turn.</li>
             {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: {a.unread.join(', ')}</li>}
           </ul>
         </details>

@@ -2,8 +2,12 @@ import type { Card, Deck, Trigger } from '../types';
 import { STAX_POINTS } from './stax';
 
 export interface SimResult {
+  /** Spieler am Tisch, dich eingeschlossen. */
+  players: number;
   /** Turn, bis zu dem 25 / 50 / 75 % der Partien gewonnen sind. */
   win: [number, number, number];
+  /** Mittlerer Siegturn mit Nachkommastellen, für die Punkte. */
+  typical: number;
   /** Anteil der Partien, die bis Turn 1, 2, 3 … gewonnen sind. */
   wonBy: number[];
   /** Turn, bis zu dem die schnellsten 5 % der Partien gewonnen sind. */
@@ -32,6 +36,8 @@ export function winTurns(wonBy: number[]): { turn: number; share: number; by: nu
   const used = all.filter((x) => x.share > 1e-9);
   return used.length ? all.slice(used[0].turn - 1, used.at(-1)!.turn) : [];
 }
+/** Kartendaten rechnen Schaden an jedem Gegner für drei Gegner. */
+const DATA_RIVALS = 3;
 const LOCK_AT = 3;
 
 function rng(seed: number) {
@@ -66,13 +72,24 @@ export function worstCard(hand: Card[]): number {
   return at;
 }
 
+/** Median mit Nachkommastellen: wo innerhalb des Turns die Hälfte der Siege erreicht ist. */
+export function fineMedian(wonBy: number[]): number {
+  const at = wonBy.findIndex((x) => x >= 0.5);
+  if (at < 0) return LAST_TURN;
+  const before = wonBy[at - 1] ?? 0;
+  return at + 0.5 + (0.5 - before) / (wonBy[at] - before);
+}
+
 const quantile = (a: number[], q: number) => a[Math.min(a.length - 1, Math.floor(a.length * q))];
 
 /**
  * Vereinfachte Solo-Partien: Länder, Ramp, Commander, Kartenvorteil, Angriff und Combos.
  * Farben und Gegenwehr fehlen, deshalb ist das Ergebnis eine Schätzung, kein Messwert.
+ * Mehr Gegner heißt mehr Leben am Tisch, aber auch mehr Schaden durch „jeder Gegner“ und mehr fremde Züge.
  */
-export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
+export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimResult {
+  const rivals = players - 1;
+  const goal = 40 * rivals;
   const lib: Card[] = [];
   const cmdIds = new Set(deck.commanders.map((c) => c.id));
   for (const { card, qty } of deck.main) if (!cmdIds.has(card.id)) for (let i = 0; i < qty; i++) lib.push(card);
@@ -133,15 +150,19 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
     const trigs: Trigger[] = [];
     const team = () => bodies.length + tokens;
     let burned = 0, burnNow = 0;
+    let amp = 1, ampFight = 1, plus = 0, plusFight = 0, least = 0;
+    const blinkers: Card[] = [];
+    let away = false, back = 0;
     /** Direktschaden, n-mal einzeln, damit jede Auslösung zählt. */
-    const burn = (hit: number, per: number, n = 1) => {
-      const total = hit * n * (times > 1 ? 1.5 : 1);
+    const burn = (hit: number, per: number, n = 1, drain = false) => {
+      const each = drain ? per : (Math.max(per, least) + plus) * amp;
+      const total = each * (hit > per ? rivals : 1) * n;
       damage += total; burned += total; burnNow += total;
-      for (const t of trigs) if (t.on === 'ping' && (t.of !== 'exact' || per === 1)) for (let i = 0; i < Math.min(n, 10); i++) resolve(t);
+      for (const t of trigs) if (t.on === 'ping' && (t.of !== 'exact' || each === 1)) for (let i = 0; i < Math.min(n, 10); i++) resolve(t);
     };
     /** Führt eine auslösende Fähigkeit n-mal aus. */
-    const resolve = (t: Trigger, n = 1): void => {
-      if (busy > 60) return;
+    const resolve = (t: Trigger, n = 1, might = 0): void => {
+      if (busy > 120) return;
       busy++;
       if (t.swarm) n *= Math.min(40, Math.max(1, team()));
       if (t.put) {
@@ -149,15 +170,19 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
         if (big) { take(big); say(`Free: ${front(big)}`); place(big); }
       }
       const many = (t.bodies ?? 0) * n * tokenTimes;
-      if (t.hit) burn(t.hit, t.per ?? 1, n);
-      if (t.bodies) { freshTokens += many; fresh += (t.power ?? 0) * n * tokenTimes; entered('', many); }
+      if (t.hit) burn(t.hit, t.per ?? 1, n, Boolean(t.drain));
+      if (t.might && might) burn(might, might, n);
+      if (t.bodies) { freshTokens += many; fresh += (t.power ?? 0) * n * tokenTimes; entered('', many, (t.power ?? 0) / t.bodies, true); }
       else power += (t.power ?? 0) * n;
       power += (t.each ?? 0) * team();
       for (let i = 0; i < (t.cards ?? 0) * n && drawn < 5; i++) { drawn++; extraCard(); }
     };
-    const entered = (type: string, n = 1) => { for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of))) resolve({ ...t, bodies: undefined, power: t.bodies ? 0 : t.power }, n); };
+/** Kreaturen treten ein. Token erzeugen keine weiteren Token, sonst liefe es endlos. */
+    const entered = (type: string, n = 1, might = 1, token = false) => {
+      for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of))) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
+    };
     const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : c.type.includes(t.of));
-    const casted = (c: Card) => { for (const t of trigs) if (t.on === 'cast' && fits(t, c)) resolve(t); };
+    const casted = (c: Card) => { if (blinkers.length) away = true; for (const t of trigs) if (t.on === 'cast' && fits(t, c)) resolve(t); };
     const landed = () => { for (const t of trigs) if (t.on === 'land') resolve(t); };
     let place: (c: Card) => void = () => undefined;
     let need = new Set<string>();
@@ -168,7 +193,9 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
       bodies.push(...freshBodies);
       freshBodies = [];
       tokens += freshTokens;
-      freshTokens = drawn = burnNow = busy = overrun = 0;
+      freshTokens = drawn = burnNow = busy = overrun = back = 0;
+      // Seit einem früheren Zug im Spiel: Irgendwer zaubert oder greift an.
+      away = blinkers.length > 0;
       events = [];
       if (turn === 1 && mulligans) say(mulligans === 1 ? 'Free mulligan' : `${mulligans} mulligans, ${hand.length} cards`);
       log?.push({ turn, events });
@@ -192,7 +219,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
       const enter = (c: Card, commander = false) => {
         if (!/Instant|Sorcery/.test(c.type)) board.add(c.id);
         if (c.ramp) { sources += c.ramp; if (!/Creature|Sorcery/.test(c.type)) mana += c.ramp; }
-        if (c.clone) fresh += digger ? 0 : strongest;
+        if (c.blink) blinkers.push(c); // greift nie wirklich an
+        else if (c.clone) fresh += digger ? 0 : strongest;
         else if (c.power) { fresh += c.power; strongest = Math.max(strongest, c.power); }
         if (c.grow) grow += c.grow;
         if (c.trig) trigs.push(...c.trig);
@@ -200,12 +228,16 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
         if (c.anthem) anthem += c.anthem;
         if (c.haste) haste = true;
         if (c.twice) times = 2;
+        if (c.amp) { amp = Math.min(9, amp * c.amp[0]); if (c.amp[1]) ampFight = Math.min(9, ampFight * c.amp[0]); }
+        if (c.plus) { plus += c.plus[0]; if (c.plus[1]) plusFight += c.plus[0]; }
+        if (c.least) least = Math.max(least, c.least);
+        if (c.doubles) doublers++;
         if (c.doubleTokens) tokenTimes = Math.min(4, tokenTimes * 2);
         if (c.cheaper) { sources += 1; mana += 1; }
         if (c.overrun) overrun = c.overrun < 0 ? -1 : Math.max(overrun, c.overrun);
-        if (c.bodies) { freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; entered('', c.bodies * tokenTimes); }
+        if (c.bodies) { freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; entered('', c.bodies * tokenTimes, 1, true); }
         if (c.ramp && /Sorcery/.test(c.type)) landed();
-        if (/Creature/.test(c.type)) entered(c.type);
+        if (/Creature/.test(c.type)) entered(c.type, 1, c.power);
         if (c.cheat) {
           const big = hand.filter((x) => /Creature/.test(x.type)).sort((a, b) => (b.power ?? 0) + b.mv - (a.power ?? 0) - a.mv)[0];
           if (big && big.mv > c.mv) { take(big); say(`${front(c)} brings back ${front(big)}`); enter(big); }
@@ -216,11 +248,10 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
           else if (c.draw >= 1.5 && !/Instant|Sorcery/.test(c.type)) engines += 1;
           else for (let i = 0; i < Math.round(c.draw * 2); i++) extraCard();
         }
-        if (/Creature/.test(c.type)) freshBodies.push(c);
+        if (/Creature/.test(c.type) && !c.blink) freshBodies.push(c);
         if (c.swell !== undefined) swell = c.swell;
         else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.twice && !c.anthem) boost = true;
         if (c.freebie !== undefined) freebie = c.freebie;
-        if (c.doubles) doublers++;
         if (c.flicker === 2) flickers++;
         if (c.dig) digger = c;
         // Klone kopieren die grabende Kreatur, Blinken lässt sie neu eintreten.
@@ -306,11 +337,13 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
           }
           continue;
         }
+        const pays = () => trigs.some((t) => t.on === 'etb');
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
-        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - c.mv) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && digger ? 10 : c.clone ? strongest : 0);
+        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - c.mv) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && digger ? 10 : c.clone ? strongest : 0) +
+          (blinkers.length && c.trig?.some((t) => t.on === 'etb' && (t.hit || t.might || t.bodies)) ? 15 : 0) + (c.doubles && pays() ? 12 : 0);
         const other = cast
-          .filter((c) => (c.trig || c.anthem || c.haste || c.twice || c.doubleTokens || c.cheaper) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= c.mv + 3) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
-            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && digger) || (c.doubles && digs) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
+          .filter((c) => (c.trig || c.anthem || c.amp || c.plus || c.least || c.haste || c.twice || c.doubleTokens || c.cheaper) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= c.mv + 3) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
+            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && digger) || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
           .sort((a, b) => rank(b) - rank(a))[0];
         if (!other) break;
         take(other); mana -= other.mv; say(`Cast ${front(other)}`); casted(other);
@@ -323,14 +356,18 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
         const x = bodies.filter(match).length + freshBodies.filter(match).length;
         damage += bodies.filter(match).length * x;
       }
-      for (const t of [...trigs]) if (t.on === 'turn') { if (!t.rivals) resolve(t); else if (turn > 1) for (let n = Math.floor(t.rivals + rand() * (t.rivals % 1 ? 1 : 0)); n > 0; n--) resolve(t); } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
+      // Norin und Co.: einmal im eigenen Zug und einmal im Zug jedes Gegners.
+      for (const c of blinkers) { const n = rivals + (away ? 1 : 0); back += n; for (let i = 0; i < n; i++) entered(c.type, 1, c.power); }
+      if (back) say(`${front(blinkers[0])} leaves and returns ${back} times`);
+      if (flickers && !digger && bodies.length) for (let i = 0; i < flickers; i++) entered(bodies[0].type, 1, strongest);
+      for (const t of [...trigs]) if (t.on === 'turn') { if (!t.rivals) resolve(t); else if (turn > 1) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
       if (power > 0) for (const t of [...trigs]) if (t.on === 'ping' && !t.of) resolve(t);
       if (haste) { power += fresh; fresh = 0; bodies.push(...freshBodies); freshBodies = []; tokens += freshTokens; freshTokens = 0; }
-      const extra = team() * (anthem + (overrun < 0 ? team() : overrun));
-      damage += (extra + power * (boost && power >= 8 ? 1.5 : 1)) * times;
+      const extra = team() * (anthem + plusFight + (overrun < 0 ? team() : overrun));
+      damage += (extra + power * (boost && power >= 8 ? 1.5 : 1)) * times * ampFight;
       if (burnNow >= 1) say(`Burn: ${Math.round(burnNow)} damage`);
-      if (damage) say(`${Math.round(Math.min(damage, 120))} of 120 damage so far`);
-      if (!won && damage >= 120) won = turn;
+      if (damage) say(`${Math.floor(Math.min(damage, goal))} of ${goal} damage so far`);
+      if (!won && damage >= goal) won = turn;
       if (turn <= 7) cards = (gained / turn) * 7;
       if (!locked && stax >= LOCK_AT) locked = turn;
     }
@@ -351,7 +388,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
   play(all.findIndex((x) => x.won === median), example);
   const wonBy = Array.from({ length: LAST_TURN - 1 }, (_, i) => wins.filter((x) => x <= i + 1).length / games);
   return {
-    example, wonBy, early: quantile(wins, 0.05),
+    players, example, wonBy, typical: fineMedian(wonBy), early: quantile(wins, 0.05),
     win: [quantile(wins, 0.25), quantile(wins, 0.5), quantile(wins, 0.75)],
     lock: locks.length >= games * 0.15 ? quantile(locks, 0.5) : null,
     lockShare: locks.length / games,
@@ -365,5 +402,5 @@ export function simulate(deck: Deck, games = GAMES, seed = 7): SimResult {
 const front = (c: Card) => c.name.split(' // ')[0];
 const worth = (c: Card, turn: number) =>
   (c.draw ?? 0) * (turn < 7 ? 3 : 1) + (c.power ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + (turn < 6 ? (c.ramp ?? 0) * 2 : 0) +
-  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
-  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.doubleTokens ?? 0) * 3 + (c.cheaper ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0) + (t.might ? 3 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
+  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.doubleTokens ?? 0) * 3 + (c.cheaper ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;

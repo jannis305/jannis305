@@ -3,6 +3,7 @@ import type { Card } from '../types';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
 import { cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
+import { POD } from '../analysis/weights';
 import { useAnalyses } from '../data/useAnalyses';
 import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
@@ -51,7 +52,7 @@ export function App() {
 
   const patchDeck = useCallback((id: string, patch: Partial<SavedDeck>) =>
     setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch } : d)) })), []);
-  const views = useAnalyses(state.decks, index, combos, state.settings);
+  const views = useAnalyses(state.decks, index, combos, state.settings, state.podSize);
 
   /** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
   const store = (d: SavedDeck, player: string) => setState((s) => {
@@ -60,7 +61,7 @@ export function App() {
     const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? deck : x)) : [...s.decks, deck];
     // Neue Decks setzen sich nur dazu, wenn der Spieler noch keines gewählt hat.
     const seated = playerId && s.pod.some((id) => id !== d.id && s.decks.find((x) => x.id === id)?.playerId === playerId);
-    const pod = s.pod.includes(d.id) || seated || s.pod.length >= 6 ? s.pod : [...s.pod, d.id];
+    const pod = s.pod.includes(d.id) || seated || s.pod.length >= POD.max ? s.pod : [...s.pod, d.id];
     return { ...s, players, decks, pod: cleanPod(pod, decks) };
   });
   const renamePlayer = (id: string, name: string) => setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, name } : p)) }));
@@ -96,7 +97,7 @@ export function App() {
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'pod') {
-    page = <PodPage views={views} pod={state.pod} players={state.players} settings={state.settings}
+    page = <PodPage views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })} />;
   } else if (view) {
     page = <DeckPage view={view} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}

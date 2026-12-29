@@ -3,10 +3,10 @@ import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
 import type { Player } from '../data/store';
-import { AXES, AXIS_LABELS, type Settings } from '../analysis/weights';
+import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
-import { Meter, signed } from './parts';
+import { Meter, signed, Stepper } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -30,8 +30,10 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
   );
 }
 
-export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }: {
+export function PodPage({ views, pod, players, settings, size, onSize, onPod, onOpen, onAdd }: {
   views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
+  /** Spieler am Tisch, für die Testpartien. */
+  size: number; onSize: (n: number) => void;
   onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void;
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
@@ -54,13 +56,22 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
   return (
     <>
       <header className="top"><h1>Pod</h1></header>
+      {views.length > 0 && (
+        <section className="podsize">
+          <Stepper label="Pod size" note="Players at the table, including you" value={size} min={POD.min} max={POD.max} step={1} onChange={onSize} />
+          <p className="quiet">All decks are tested for this many players. More players help decks that hit every opponent at once and slow down decks that attack.</p>
+          {chosen.length !== size && chosen.length >= 3 && (
+            <p className="row"><small>You picked {chosen.length} decks.</small><button onClick={() => onSize(chosen.length)}>Set pod size to {chosen.length}</button></p>
+          )}
+        </section>
+      )}
       {views.length === 0 ? (
         <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
           <button className="primary" onClick={onAdd}>Add deck</button></div>
       ) : (
         <fieldset className="seats">
           <legend>Which decks are playing?</legend>
-          <p className="quiet">Up to 6 decks. One player can bring several.</p>
+          <p className="quiet">Up to {POD.max} decks. One player can bring several.</p>
           {[...withDecks.map(({ p, decks }) => ({ key: p.id, name: p.name, decks })), ...(loose.length ? [{ key: '', name: withDecks.length ? 'No player' : '', decks: loose }] : [])].map((g) => (
             <div className="seat" key={g.key} role="group" aria-label={g.name || 'Decks'}>
               {g.name && <h3>{g.name}</h3>}
@@ -70,7 +81,7 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
                   const on = pod.includes(id);
                   return (
                     <label key={id} className={on ? 'on' : ''}>
-                      <input type="checkbox" checked={on} disabled={!on && chosen.length >= 6}
+                      <input type="checkbox" checked={on} disabled={!on && chosen.length >= POD.max}
                         onChange={() => onPod(on ? pod.filter((x) => x !== id) : [...pod, id])} />
                       {label(v)}
                     </label>

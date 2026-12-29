@@ -8,6 +8,7 @@ const WANTS: Record<string, { target: number; label: string; test: (c: Card) => 
   artifact: { target: 24, label: 'artifacts', test: (c) => /Artifact/.test(c.type) },
   enchantment: { target: 22, label: 'enchantments', test: (c) => /Enchantment/.test(c.type) },
   gear: { target: 14, label: 'Auras and Equipment', test: (c) => /Aura|Equipment/.test(c.type) },
+  etb: { target: 10, label: 'cards that pay off creatures entering', test: (c) => c.etbPayoff || c.doubles || c.trig?.some((t) => t.on === 'etb') },
 };
 const TRIBE_TARGET = 18;
 
@@ -72,6 +73,7 @@ export function commanderWants(text: string, tribes: Map<string, string>): Want[
   const low = t.toLowerCase();
   const wants: Want[] = [];
   if (/tap a nonland permanent for mana/.test(low)) return ['rocks'];
+  if (/a player casts a spell or a creature attacks, exile/.test(low)) return ['etb'];
   if (/noncreature spell/.test(low) && !/opponent casts a noncreature/.test(low)) wants.push('noncreature');
   if (/instant (or|and|and\/or) sorcery/.test(low)) wants.push('spells');
   if (/artifacts? (spells? )?you (control|cast)|artifact spell|sacrifice an(other)? artifact|for each artifact|artifacts? you control/.test(low)) wants.push('artifact');

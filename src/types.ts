@@ -10,7 +10,7 @@ export interface Trigger {
   /** Bei 'ping' (Gegner verliert Leben): 'exact' = genau 1, 'burn' = nur ohne Kampf. Sonst: verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
   of: string;
   /** Schaden am ganzen Tisch. */
-  hit?: number;
+  hit?: number; // für drei Gegner gerechnet, simulate.ts passt es an die Pod-Größe an
   /** Davon je getroffenem Gegner. */
   per?: number;
   /** Löst durch die Gegner aus, so oft pro Runde. Schaden trifft dann nur den Auslöser. */
@@ -24,6 +24,10 @@ export interface Trigger {
   put?: string[];
   /** So viele Token wie Kreaturen im Team. */
   swarm?: 1;
+  /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
+  might?: 1;
+  /** Lebensverlust statt Schaden, wird nicht verstärkt. */
+  drain?: 1;
 }
 
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
@@ -93,8 +97,16 @@ export interface Card {
   /** +N für alle eigenen Kreaturen. */
   anthem?: number;
   haste?: 1;
-  /** Doppelter Schaden oder zusätzlicher Angriff. */
+  /** Doppelschlag oder zusätzlicher Angriff. */
   twice?: 1;
+  /** Vervielfacht eigenen Schaden: [Faktor, auch im Kampf]. */
+  amp?: [number, 0 | 1];
+  /** Mehr Schaden je Treffer: [plus, auch im Kampf]. */
+  plus?: [number, 0 | 1];
+  /** Nicht-Kampfschaden macht je Treffer mindestens so viel. */
+  least?: number;
+  /** Verlässt das Spielfeld im Zug jedes Spielers und kehrt zurück, z. B. Norin the Wary. */
+  blink?: 1;
   /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */
   overrun?: number;
   doubleTokens?: 1;

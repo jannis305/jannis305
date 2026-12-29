@@ -41,6 +41,22 @@ export function countChanges(a: Settings, b: Settings): number {
     (['stax', 'staxWarning', 'commander', 'ok', 'far'] as const).filter((k) => a[k] !== b[k]).length;
 }
 
+/** Pod-Größe: Spieler am Tisch, dich eingeschlossen. */
+export const POD = { min: 2, max: 6, normal: 4 };
+
+/**
+ * Wie sich der Siegturn typischer Decks mit der Pod-Größe verschiebt: [Turn schneller Decks, Umrechnung darüber].
+ * Gemessen an 139 Decks. So vergleicht die Punktzahl immer mit dem, was bei dieser Pod-Größe üblich ist.
+ */
+const PACE: Record<number, [number, number]> = { 2: [6.09, 1.91], 3: [6.69, 1.25], 4: [6.96, 1], 5: [7.13, 0.87], 6: [7.26, 0.78] };
+
+/** Rechnet einen Siegturn auf einen Pod mit vier Spielern um. */
+export function asFourPlayers(turn: number, players: number): number {
+  const [fast, slope] = PACE[players] ?? PACE[POD.normal];
+  const normal = PACE[POD.normal][0];
+  return turn <= fast ? (turn * normal) / fast : normal + (turn - fast) * slope;
+}
+
 export const MAX_ADJUST = 15;
 
 /** Ab diesem Stax-Wert gilt ein Deck als Stax-Deck. */

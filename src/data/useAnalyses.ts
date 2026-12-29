@@ -19,9 +19,9 @@ worker.onmessage = (e: MessageEvent<{ id: number; sim: SimResult }>) => {
   pending.get(e.data.id)?.(e.data.sim);
   pending.delete(e.data.id);
 };
-const runSim = (deck: Deck) => new Promise<SimResult>((done) => {
+const runSim = (deck: Deck, players: number) => new Promise<SimResult>((done) => {
   pending.set(++nextId, done);
-  worker.postMessage({ id: nextId, deck });
+  worker.postMessage({ id: nextId, deck, players });
 });
 
 export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: CardIndex): Resolved {
@@ -30,27 +30,27 @@ export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: C
   return chosen.length ? { ...r, commanders: chosen, guessed: false } : r;
 }
 
-/** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste ändert. */
-export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings): DeckView[] {
+/** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste oder die Pod-Größe ändert. */
+export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {
   const [sims, setSims] = useState<Record<string, SimResult>>({});
   const started = useRef(new Set<string>());
 
   const prepared = useMemo(() => !index || !combos ? [] : decks.map((saved) => {
     const resolved = resolveSaved(saved, index);
-    const key = resolved.commanders.map((c) => c.id).join('+') + '|' +
+    const key = `${players}|` + resolved.commanders.map((c) => c.id).join('+') + '|' +
       resolved.cards.map((c) => `${c.card.id}:${c.qty}`).sort().join(',');
     const deck: Deck = {
       name: saved.name, commanders: resolved.commanders, main: resolved.cards,
       combos: combos.find(resolved.cards.map((c) => c.card), resolved.commanders),
     };
     return { saved, resolved, key, deck };
-  }), [decks, index, combos]);
+  }), [decks, index, combos, players]);
 
   useEffect(() => {
     for (const p of prepared) {
       if (!p.resolved.cards.length || started.current.has(p.key)) continue;
       started.current.add(p.key);
-      void runSim(p.deck).then((s) => setSims((x) => ({ ...x, [p.key]: s })));
+      void runSim(p.deck, players).then((s) => setSims((x) => ({ ...x, [p.key]: s })));
     }
   }, [prepared]);
 

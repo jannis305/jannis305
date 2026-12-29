@@ -35,6 +35,7 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
 function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   const out: Omit<Trigger, 'on' | 'of'> = {};
   let m = /each opponent loses (\w+(?: much)?) life/.exec(e) ?? /(\w+(?: much)?) damage to each (?:opponent|player)/.exec(e);
+  if (m && /loses/.test(m[0])) out.drain = 1;
   if (m) { out.per = Math.min(4, num(m[1])); out.hit = 3 * out.per; }
   else if ((m = /(?:target (?:opponent|player)|that player|they) loses? (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player)|that player|them)/.exec(e))) out.hit = out.per = Math.min(5, num(m[1]));
   else if (/each opponent loses life equal to|damage to each opponent equal to|deals that much damage to each opponent/.test(e)) { out.hit = 6; out.per = 2; }
@@ -59,7 +60,8 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const m = /(?:^|— |\. )(?:whenever|at the beginning of) ([^,]+(?:, [^,]*? or [^,]+)?), (.*)$/.exec(line);
     if (!m) continue;
     const when = condition(m[1], own);
-    const what = effect(m[2]);
+    const what = effect(m[2].replace(/^(?:if this artifact is untapped, )?that creature's controller creates/, 'create'));
+    if (when?.on === 'etb' && /damage equal to (?:its|that creature's) power to (?:any|target|each)/.test(m[2])) { delete what.hit; delete what.per; what.might = 1; }
     // Kosten im Effekt machen ihn unzuverlässig.
     // Von Gegnern ausgelöst zählt nur Schaden, Karten hängen meist an Bedingungen.
     if (when?.rivals) { if (what.hit && !/unless|where x|\bif (?!you control)/.test(m[2])) trig.push({ ...when, hit: what.per, per: what.per }); continue; }
@@ -78,6 +80,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const b = effect(once);
     if (b.hit) out.burn = [b.hit, b.per ?? 1];
   }
+  if (/when(?:ever)? a player casts a spell or a creature attacks, exile [^.]*\. return it to the battlefield [^.]*next end step/.test(text)) out.blink = 1;
   if (trig.length) out.trig = trig;
   const team = /(?:^|\n|\. )(?:other )?(?:\w+ )?(?:creatures|creature tokens|tokens) you control (get|have)([^."]*)/g;
   if (!isSpell) for (const m of text.matchAll(team)) {
@@ -90,7 +93,16 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   // Angriff für einen Zug, z. B. Craterhoof Behemoth oder Overrun.
   const over = /creatures you control (?:get|gain)[^."]*\+(x|\d+)\/\+(?:x|\d+)[^."]*until end of turn/.exec(text);
   if (over && !/whenever|\}:/.test(text)) out.overrun = over[1] === 'x' ? -1 : Number(over[1]);
-  if (!isSpell && /deals? (?:double|twice) that (?:much )?damage|if a [^.]*source you control would deal[^.]*(?:double|twice)/.test(text)) out.twice = 1;
+  // Schaden verstärken, z. B. Fiery Emancipation, Torbran oder Ojer Axonil.
+  const boost = isSpell ? null : /\bif (?:a|another|an) [^.]*?(?:source|creature|permanent)[^.]*? would deal ([^.]*)/.exec(text);
+  if (boost && !/opponent controls would|to you\b|to this creature|chosen|enchanted|equipped|until|this turn|instant or sorcery|giant|counter on it/.test(boost[0])) {
+    const fight = /noncombat/.test(boost[0]) ? 0 : 1;
+    const plus = /damage plus (\d+)/.exec(boost[1]);
+    if (plus) out.plus = [Number(plus[1]), fight];
+    else if (/triple/.test(boost[1])) out.amp = [3, fight];
+    else if (/double|twice/.test(boost[1])) out.amp = [2, fight];
+    else if (/noncombat damage less than/.test(boost[1])) out.least = 4;
+  }
   if (/additional combat phase/.test(text) && !isSpell && /whenever|at the beginning/.test(text)) out.twice = 1;
   if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)/.test(text) && !isSpell) out.doubleTokens = 1;
   if (!isSpell && /(?:^|\n)(?:[\w ]+ )?spells you cast (?:cost|of the chosen type cost)[^.]*less to cast/.test(text)) out.cheaper = 1;

@@ -1,4 +1,4 @@
-import { DEFAULTS, type Settings } from '../analysis/weights';
+import { DEFAULTS, POD, type Settings } from '../analysis/weights';
 import { cleanSettings, type Profile } from '../settings/profiles';
 
 export interface Player { id: string; name: string }
@@ -12,7 +12,9 @@ export interface SavedDeck {
   adjust: number;
   note: string;
 }
-export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[] }
+export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[];
+  /** Spieler am Tisch, für die Testpartien. */
+  podSize: number }
 
 const KEY = 'deckvergleich-v1';
 
@@ -25,15 +27,19 @@ export function load(): State {
       settings: cleanSettings(x.settings),
       profiles: Array.isArray(x.profiles) ? x.profiles : [],
       pod: Array.isArray(x.pod) ? x.pod : [],
+      podSize: cleanPodSize(x.podSize),
     };
   } catch {
-    return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [] };
+    return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [], podSize: POD.normal };
   }
 }
+export const cleanPodSize = (x: unknown) =>
+  typeof x === 'number' && Number.isInteger(x) && x >= POD.min && x <= POD.max ? x : POD.normal;
+
 /** Höchstens sechs vorhandene Decks, jedes nur einmal. Ein Spieler darf mehrere stellen. */
 export function cleanPod(pod: string[], decks: SavedDeck[]): string[] {
   const known = new Set(decks.map((d) => d.id));
-  return [...new Set(pod)].filter((id) => known.has(id)).slice(0, 6);
+  return [...new Set(pod)].filter((id) => known.has(id)).slice(0, POD.max);
 }
 
 /** Findet einen Spieler nach Namen oder legt ihn an. */
