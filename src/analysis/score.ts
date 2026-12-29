@@ -33,7 +33,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -80,7 +80,9 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const tutorOf = (c: Card) => (c.tutor ? c.tutor * Math.max(0.5, 1.4 - c.mv * 0.13) * f.tutor : 0);
   const drawOf = (c: Card, cmd: boolean) => (c.draw ? c.draw * Math.max(0.5, 1.3 - c.mv * 0.1) * (cmd ? 2.5 : 1) : 0);
   const mana = manaBase(deck, all, lands, avgMv);
-  const consistency = sat(sum(tutorOf), 4.5) * 0.4 + sat(sum(drawOf), 8) * 0.3 + mana.score * 0.3;
+  const consistency = sat(sum(tutorOf), 4.5) * 0.57 + mana.score * 0.43;
+  // Halb nach Karten in der Liste, halb danach, was in den Testpartien wirklich ankommt.
+  const cardFlow = sat(sum(drawOf), 8) * 0.5 + sat(sim.cards, 5) * 0.5;
 
   // Siegwege
   const cmdNames = new Set(deck.commanders.map((c) => c.name));
@@ -112,7 +114,8 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
       score: tempo, drivers: drivers(rampOf),
       note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Usually wins T${t(sim.win[0])}${sim.win[0] === sim.win[2] ? '' : `–${t(sim.win[2])}`}${sim.early < sim.win[0] ? `, fast games T${sim.early}` : ''}`,
     },
-    consistency: { score: consistency, drivers: drivers((c, cmd) => tutorOf(c) * 1.8 + drawOf(c, cmd)), note: mana.note },
+    consistency: { score: consistency, drivers: drivers(tutorOf), note: mana.note },
+    cards: { score: cardFlow, drivers: drivers(drawOf), note: `${sim.cards.toFixed(1)} extra cards by Turn 7` },
     wins: {
       score: wins,
       drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),

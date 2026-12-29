@@ -59,3 +59,26 @@ describe('Mulligan', () => {
     expect(b[worstCard(b)].land).toBe(1);
   });
 });
+
+describe('Burn', () => {
+  it.each([
+    ['Lightning Bolt', 'burn', [3, 3]], ['Gray Merchant of Asphodel', 'burn', [6, 2]], ['Exsanguinate', 'burnX', 3],
+  ])('%s', (name, key, want) => expect(card(name)[key as 'burn']).toEqual(want));
+  it('liest Auslöser durch Gegner', () => {
+    expect(card('Fate Unraveler').trig?.[0]).toMatchObject({ rivals: 3, hit: 1, per: 1 });
+    expect(card('Roiling Vortex').trig).toEqual([{ on: 'turn', of: '', rivals: 3, hit: 1, per: 1 }]);
+    expect(card('Blood Seeker').trig?.[0]).toMatchObject({ rivals: 1.5, hit: 1 });
+    expect(card('Rhystic Study').trig).toBeUndefined();
+  });
+  const ob = (extra: string) => simulate({
+    name: 'x', commanders: [card('Ob Nixilis, Captive Kingpin')], combos: [],
+    main: [{ card: card('Swamp'), qty: 38 }, { card: card(extra), qty: 12 }, { card: card('Gray Ogre'), qty: 49 }],
+  }, 500);
+  it('gibt Ob Nixilis Karten, wenn Gegner genau 1 Leben verlieren', () => {
+    const plain = ob('Gray Ogre'), pings = ob('Underworld Dreams'), bolts = ob('Lightning Bolt');
+    expect(pings.cards).toBeGreaterThan(plain.cards + 2);
+    expect(bolts.cards).toBeCloseTo(plain.cards, 0);
+    expect(pings.burnShare).toBeGreaterThan(0.1);
+    expect(plain.burnShare).toBe(0);
+  });
+});

@@ -1,4 +1,4 @@
-export type AxisKey = 'tempo' | 'consistency' | 'wins' | 'interaction' | 'power';
+export type AxisKey = 'tempo' | 'consistency' | 'cards' | 'wins' | 'interaction' | 'power';
 export type FineKey = 'removal' | 'counter' | 'wipe' | 'tutor' | 'ramp' | 'combo' | 'gameChanger';
 
 export interface Settings {
@@ -16,7 +16,7 @@ export interface Settings {
 }
 
 export const AXIS_LABELS: Record<AxisKey, string> = {
-  tempo: 'Speed', consistency: 'Consistency', wins: 'Win paths', interaction: 'Interaction', power: 'Card power',
+  tempo: 'Speed', consistency: 'Consistency', cards: 'Card advantage', wins: 'Win paths', interaction: 'Interaction', power: 'Card power',
 };
 export const AXES = Object.keys(AXIS_LABELS) as AxisKey[];
 export const FINE_LABELS: Record<FineKey, string> = {
@@ -26,7 +26,7 @@ export const FINE_LABELS: Record<FineKey, string> = {
 export const FINES = Object.keys(FINE_LABELS) as FineKey[];
 
 export const DEFAULTS: Settings = {
-  axes: { tempo: 30, consistency: 25, wins: 20, interaction: 15, power: 10 },
+  axes: { tempo: 30, consistency: 15, cards: 10, wins: 20, interaction: 15, power: 10 },
   fine: { removal: 1, counter: 1, wipe: 1, tutor: 1, ramp: 1, combo: 1, gameChanger: 1 },
   stax: 1,
   staxWarning: true,

@@ -12,8 +12,8 @@ const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a +
 
 describe('Einstellungen', () => {
   it('ergeben immer 100 %', () => {
-    expect(sum(normalizeAxes({ tempo: 100, consistency: 5, wins: 0, interaction: 70, power: 35 }))).toBeCloseTo(1);
-    expect(sum(normalizeAxes({ tempo: 0, consistency: 0, wins: 0, interaction: 0, power: 0 }))).toBeCloseTo(1);
+    expect(sum(normalizeAxes({ tempo: 100, consistency: 5, cards: 10, wins: 0, interaction: 70, power: 35 }))).toBeCloseTo(1);
+    expect(sum(normalizeAxes({ tempo: 0, consistency: 0, cards: 0, wins: 0, interaction: 0, power: 0 }))).toBeCloseTo(1);
   });
   it('fangen kaputte Werte ab', () => {
     expect(cleanSettings(null)).toEqual(DEFAULTS);
@@ -52,5 +52,13 @@ describe('Beträge eintippen', () => {
   it('zählt geänderte Werte', () => {
     expect(countChanges(DEFAULTS, structuredClone(DEFAULTS))).toBe(0);
     expect(countChanges({ ...DEFAULTS, stax: 2, axes: { ...DEFAULTS.axes, tempo: 5 } }, DEFAULTS)).toBe(2);
+  });
+});
+
+describe('Kartenvorteil als eigene Kategorie', () => {
+  it('teilt alte Einstellungen auf, ohne die Summe zu ändern', () => {
+    const old = { axes: { tempo: 30, consistency: 25, wins: 20, interaction: 15, power: 10 } };
+    expect(cleanSettings(old).axes).toEqual(DEFAULTS.axes);
+    expect(cleanSettings(DEFAULTS)).toEqual(DEFAULTS);
   });
 });

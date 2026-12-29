@@ -7,7 +7,10 @@ const within = (x: unknown, lo: number, hi: number, fallback: number) =>
 
 /** Prüft fremde oder alte Daten und ergänzt fehlende Werte mit dem Standard. */
 export function cleanSettings(input: unknown): Settings {
-  const x = (input ?? {}) as Partial<Settings>;
+  let x = (input ?? {}) as Partial<Settings>;
+  // Kartenvorteil steckte früher in der Konstanz und bekommt seinen Anteil daraus.
+  const old = x.axes?.cards === undefined ? x.axes?.consistency : undefined;
+  if (typeof old === 'number') x = { ...x, axes: { ...x.axes!, consistency: Math.round(old * 0.6), cards: Math.round(old * 0.4) } };
   const ok = within(x.ok, 1, 50, DEFAULTS.ok);
   return {
     axes: Object.fromEntries(AXES.map((k) => [k, within(x.axes?.[k], 0, 100, DEFAULTS.axes[k])])) as Settings['axes'],

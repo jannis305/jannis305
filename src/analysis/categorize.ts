@@ -182,6 +182,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell));
+  if (!/\{X\}/.test(cost)) delete c.burnX;
+  if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put)) delete c.grow;
 

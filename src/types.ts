@@ -6,11 +6,15 @@ export type Want = string;
 
 /** Auslösende Fähigkeit. „attacker“ zählt je Angreifer, „turn“ einmal pro Zug. */
 export interface Trigger {
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn';
-  /** Verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping';
+  /** Bei 'ping' (Gegner verliert Leben): 'exact' = genau 1, 'burn' = nur ohne Kampf. Sonst: verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
   of: string;
   /** Schaden am ganzen Tisch. */
   hit?: number;
+  /** Davon je getroffenem Gegner. */
+  per?: number;
+  /** Löst durch die Gegner aus, so oft pro Runde. Schaden trifft dann nur den Auslöser. */
+  rivals?: number;
   power?: number;
   bodies?: number;
   /** Marken oder Bonus für jede Kreatur. */
@@ -82,6 +86,10 @@ export interface Card {
   /** Alle Kreaturen dieses Typs (oder '') bekommen +X/+X je Kreatur dieses Typs. */
   swell?: string;
   trig?: Trigger[];
+  /** Einmaliger Direktschaden: [am ganzen Tisch, je Gegner]. */
+  burn?: [number, number];
+  /** X-Zauber: Schaden am Tisch je Mana in X. */
+  burnX?: number;
   /** +N für alle eigenen Kreaturen. */
   anthem?: number;
   haste?: 1;

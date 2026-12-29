@@ -81,8 +81,8 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
       const names = [...new Set(cards.map((c) => c.name))].slice(0, 5);
       if (names.length) suggestions.push(`Weaken ${d.name}: ${list(names)} push it up the most.`);
     } else {
-      const weakest = (['interaction', 'consistency', 'tempo'] as const).reduce((x, y) => (a.axes[y].score < a.axes[x].score ? y : x));
-      const tip = { interaction: 'more cheap removal', consistency: 'more card advantage and a better mana base', tempo: 'more cheap ramp and a lower mana curve' }[weakest];
+      const weakest = (['interaction', 'consistency', 'cards', 'tempo'] as const).reduce((x, y) => (a.axes[y].score < a.axes[x].score ? y : x));
+      const tip = { interaction: 'more cheap removal', consistency: 'more tutors and a better mana base', cards: 'more card advantage', tempo: 'more cheap ramp and a lower mana curve' }[weakest];
       suggestions.push(`Strengthen ${d.name}: it needs ${tip} most.`);
     }
   }

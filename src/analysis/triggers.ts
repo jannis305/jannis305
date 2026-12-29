@@ -5,7 +5,14 @@ const num = (w: string | undefined) => NUM[w ?? ''] ?? (Number(w) || 1);
 const cap = (x: string) => x.replace(/^\w/, (y) => y.toUpperCase());
 
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'> | null {
+  // Angenommen wird je Gegner und Runde: eine Karte, ein Zauber, ein Mana-Land, alle zwei Runden eine Kreatur.
+  if (/(opponent|player)('s)? (draws|casts|taps a land)|(each|an) (opponent|player)'s (upkeep|draw step|end step)|each upkeep/.test(c)) return { on: 'turn', of: '', rivals: 3 };
+  if (/enters? under an opponent|opponents? controls? enters?/.test(c)) return { on: 'turn', of: '', rivals: 1.5 };
+  if (/opponents?\b[^,]*\bloses? [^,]*life|opponent loses|source you control[^,]*deals? [^,]*damage to an? (opponent|player)|opponents? (is|are) dealt (noncombat )?damage/.test(c)) {
+    if (/first time/.test(c)) return { on: 'turn', of: '' };
+    return { on: 'ping', of: /exactly 1 life/.test(c) ? 'exact' : /noncombat/.test(c) ? 'burn' : '' };
+  }
   if (/^(an|each|one or more|your)? ?opponents?\b|opponent (casts|draws|controls|discards|sacrifices)|enchanted player|you're dealt|becomes the target/.test(c) && !/damage to an? (player|opponent)|damage to one or more/.test(c)) return null;
   let m = /you cast (?:a |an |your (?:first|second|third) |another |one or more )?(.*?)\s?spells?/.exec(c);
   if (m) {
@@ -28,15 +35,16 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of'> | null {
 function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   const out: Omit<Trigger, 'on' | 'of'> = {};
   let m = /each opponent loses (\w+(?: much)?) life/.exec(e) ?? /(\w+(?: much)?) damage to each (?:opponent|player)/.exec(e);
-  if (m) out.hit = 3 * Math.min(4, num(m[1]));
-  else if ((m = /(?:target (?:opponent|player)|that player) loses (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player))/.exec(e))) out.hit = Math.min(4, num(m[1]));
-  else if (/each opponent loses life equal to|damage to each opponent equal to|deals that much damage to each opponent/.test(e)) out.hit = 6;
+  if (m) { out.per = Math.min(4, num(m[1])); out.hit = 3 * out.per; }
+  else if ((m = /(?:target (?:opponent|player)|that player|they) loses? (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player)|that player|them)/.exec(e))) out.hit = out.per = Math.min(5, num(m[1]));
+  else if (/each opponent loses life equal to|damage to each opponent equal to|deals that much damage to each opponent/.test(e)) { out.hit = 6; out.per = 2; }
   m = /create (a number of|that many|\w+) (?:tapped )?(?:and attacking )?(\d+|x)\/(?:\d+|x)/.exec(e);
   if (m) { out.bodies = Math.min(4, num(m[1])); out.power = out.bodies * Math.min(6, m[2] === 'x' ? 2 : Number(m[2])); }
   m = /put (a|an|one|two|three|x|that many) \+1\/\+1 counters? on (each|all)?/.exec(e);
   if (m) { if (m[2]) out.each = Math.min(3, num(m[1])); else out.power = (out.power ?? 0) + Math.min(4, num(m[1])); }
   if ((m = /creatures you control get \+(\d+|x)\/\+(?:\d+|x)/.exec(e))) out.each = (out.each ?? 0) + (m[1] === 'x' ? 2 : Math.min(4, Number(m[1])));
   if ((m = /\bdraws? (a|an|one|two|three|x|that many) (?:additional )?cards?/.exec(e)) && !/discard|unless|pay \{/.test(e)) out.cards = Math.min(3, num(m[1]));
+  if ((m = /exile the top (card|two|three|four|x) ?(?:cards )?of your library[^]*?you may (?:play|cast)/.exec(e))) out.cards = m[1] === 'card' ? 1 : Math.min(3, num(m[1]));
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
@@ -53,11 +61,23 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const when = condition(m[1], own);
     const what = effect(m[2]);
     // Kosten im Effekt machen ihn unzuverlässig.
+    // Von Gegnern ausgelöst zählt nur Schaden, Karten hängen meist an Bedingungen.
+    if (when?.rivals) { if (what.hit && !/unless|where x|\bif (?!you control)/.test(m[2])) trig.push({ ...when, hit: what.per, per: what.per }); continue; }
     if (when && Object.keys(what).length && !/^(you may )?(pay|sacrifice)/.test(m[2])) trig.push({ ...when, ...what });
   }
-  // Tippen für Token, z. B. Krenko.
-  const tap = isSpell ? null : /(?:^|\n)(?:\{\d\}, )?\{t\}: (create [^\n]*tokens?[^\n]*)/.exec(text);
-  if (tap) trig.push({ on: 'turn', of: '', ...effect(tap[1]), ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
+  // Tippen für Token, Schaden oder Karten, z. B. Krenko.
+  const tap = isSpell ? null : /(?:^|\n)(?:\{\d\}, )?\{t\}: ([^\n]*)/.exec(text);
+  const tapped = tap ? effect(tap[1]) : {};
+  if (tap && (tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
+  // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
+  const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
+  const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
+    : isSpell && /\bx damage to (?:any target|target (?:player|opponent))|target (?:player|opponent) loses x life/.test(text) ? 1 : 0;
+  if (x) out.burnX = x;
+  else if (once) {
+    const b = effect(once);
+    if (b.hit) out.burn = [b.hit, b.per ?? 1];
+  }
   if (trig.length) out.trig = trig;
   const team = /(?:^|\n|\. )(?:other )?(?:\w+ )?(?:creatures|creature tokens|tokens) you control (get|have)([^."]*)/g;
   if (!isSpell) for (const m of text.matchAll(team)) {
