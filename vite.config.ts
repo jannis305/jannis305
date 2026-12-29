@@ -11,9 +11,9 @@ export default defineConfig({
       includeAssets: ['icon.svg', 'icon-192.png'],
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,json}'], maximumFileSizeToCacheInBytes: 20_000_000 },
       manifest: {
-        name: 'Rundencheck: Commander-Decks vergleichen',
-        short_name: 'Rundencheck',
-        lang: 'de',
+        name: 'Pod Check: compare Commander decks',
+        short_name: 'Pod Check',
+        lang: 'en',
         display: 'standalone',
         start_url: './',
         background_color: '#f3f5f1',

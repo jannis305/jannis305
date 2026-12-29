@@ -1,4 +1,4 @@
-# Rundencheck
+# Pod Check
 
 Web-App, die Commander-Decks vergleicht: Punkte, Profil, Bracket und ob die Runde zusammenpasst.
 

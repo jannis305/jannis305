@@ -12,7 +12,7 @@ import { PodPage } from './PodPage';
 import { SettingsPage } from './SettingsPage';
 
 type Tab = 'decks' | 'pod' | 'settings';
-const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Runde'], ['settings', 'Einstellungen']];
+const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['settings', 'Settings']];
 
 export function App() {
   const [state, setState] = useState<State>(load);
@@ -30,7 +30,7 @@ export function App() {
     const get = (file: string) => fetch(file).then((r) => { if (!r.ok) throw new Error(file); return r.json(); });
     Promise.all([get('./cards.json') as Promise<{ date: string; cards: Card[] }>, get('./combos.json') as Promise<ComboFile>])
       .then(([d, c]) => { setCombos(new ComboIndex(c)); setIndex(new CardIndex(d.cards)); setDataDate(d.date); })
-      .catch(() => setError('Die Kartendaten konnten nicht geladen werden. Prüfe deine Verbindung und lade die Seite neu.'));
+      .catch(() => setError('Card data could not be loaded. Check your connection and reload the page.'));
   }, []);
 
   useEffect(() => { setStorageFull(!save(state)); }, [state]);
@@ -40,7 +40,7 @@ export function App() {
     const read = () => {
       readShared(location.hash)
         .then((s) => { if (s) setIncoming(s); })
-        .catch(() => setError('Der geteilte Link ist unvollständig oder beschädigt.'))
+        .catch(() => setError('The shared link is incomplete or damaged.'))
         .finally(() => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); });
     };
     read();
@@ -109,21 +109,21 @@ export function App() {
     <div className="shell">
       <main>
         {error && <p className="banner bad" role="alert">{error}</p>}
-        {storageFull && <p className="banner bad" role="alert">Dein Browser speichert nichts. Nach dem Schließen sind die Decks weg.</p>}
+        {storageFull && <p className="banner bad" role="alert">Your browser is not saving anything. Your decks will be gone once you close this page.</p>}
         {incoming && (
           <div className="banner" role="alert">
             <p>{incoming.kind === 'deck'
-              ? `Geteiltes Deck „${incoming.deck.name}“${incoming.deck.player ? ` von ${incoming.deck.player}` : ''} zu deinen Decks hinzufügen?`
-              : `Geteiltes Profil „${incoming.profile.name}“ übernehmen? Deine aktuellen Regler werden ersetzt.`}</p>
+              ? `Add shared deck “${incoming.deck.name}”${incoming.deck.player ? ` by ${incoming.deck.player}` : ''} to your decks?`
+              : `Use shared preset “${incoming.profile.name}”? It replaces your current weights.`}</p>
             <div className="row">
-              <button className="primary" onClick={accept}>{incoming.kind === 'deck' ? 'Hinzufügen' : 'Übernehmen'}</button>
-              <button onClick={() => setIncoming(null)}>Verwerfen</button>
+              <button className="primary" onClick={accept}>{incoming.kind === 'deck' ? 'Add' : 'Use'}</button>
+              <button onClick={() => setIncoming(null)}>Discard</button>
             </div>
           </div>
         )}
         {page}
       </main>
-      <nav aria-label="Bereiche">
+      <nav aria-label="Sections">
         {TABS.map(([key, label]) => (
           <button key={key} aria-current={tab === key && !editing ? 'page' : undefined}
             onClick={() => { setTab(key); setOpen(null); setEditing(null); }}>{label}</button>

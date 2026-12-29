@@ -14,7 +14,7 @@ async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionS
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_SIZE) throw new Error('Link ist zu groß');
+    if (size > MAX_SIZE) throw new Error('Link is too large');
     parts.push(value);
   }
   const out = new Uint8Array(size);
@@ -34,23 +34,23 @@ async function decode(code: string): Promise<unknown> {
 }
 
 export const shareDeck = async (d: SharedDeck) => `#deck=${await encode([d.name, d.text, d.commanders, d.adjust, d.note, d.player ?? ''])}`;
-export const shareProfile = async (p: Profile) => `#profil=${await encode(p)}`;
+export const shareProfile = async (p: Profile) => `#profile=${await encode(p)}`;
 
 /** Liest einen geteilten Link. Inhalte sind fremd und werden deshalb geprüft. */
 export async function readShared(hash: string): Promise<Shared | null> {
-  const m = /^#(deck|profil)=([\w-]+)$/.exec(hash);
+  const m = /^#(deck|profile)=([\w-]+)$/.exec(hash);
   if (!m) return null;
   const x = await decode(m[2]);
-  if (m[1] === 'profil') {
+  if (m[1] === 'profile') {
     const p = x as Partial<Profile>;
-    return { kind: 'profile', profile: { name: String(p?.name ?? 'Geteiltes Profil').slice(0, 40), settings: cleanSettings(p?.settings) } };
+    return { kind: 'profile', profile: { name: String(p?.name ?? 'Shared profile').slice(0, 40), settings: cleanSettings(p?.settings) } };
   }
-  if (!Array.isArray(x) || typeof x[1] !== 'string') throw new Error('Link ist beschädigt');
+  if (!Array.isArray(x) || typeof x[1] !== 'string') throw new Error('Link is damaged');
   const adjust = Number(x[3]) || 0;
   return {
     kind: 'deck',
     deck: {
-      name: String(x[0] ?? 'Geteiltes Deck').slice(0, 60),
+      name: String(x[0] ?? 'Shared deck').slice(0, 60),
       text: x[1],
       commanders: Array.isArray(x[2]) ? x[2].map(String).slice(0, 2) : [],
       adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, adjust)),

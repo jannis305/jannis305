@@ -18,7 +18,7 @@ export interface PodResult {
 
 const verdictOf = (spread: number, s: Settings): Verdict => (spread <= s.ok ? 'ok' : spread <= s.far ? 'near' : 'far');
 const spreadOf = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
-const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} und ${xs[xs.length - 1]}`);
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 export function comparePod(decks: PodDeck[], s: Settings): PodResult {
   const points = decks.map((d) => adjusted(d.analysis.raw, d.adjust));
@@ -44,8 +44,8 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     const weak = others.filter((d) => d.analysis.axes.interaction.score < 60);
     notes.push({
       level: 'warn',
-      text: `${decks[fast.i].name} gewinnt solo etwa ab T${fast.turn}, das langsamste Deck erst um T${slowest.turn >= 16 ? '15+' : slowest.turn}.` +
-        (weak.length ? ` ${list(weak.map((d) => d.name))} ${weak.length > 1 ? 'haben' : 'hat'} wenig Antworten.` : ' Die anderen haben aber genug Interaktion, um mitzureden.'),
+      text: `${decks[fast.i].name} wins solo from about T${fast.turn}, the slowest deck only around T${slowest.turn >= 16 ? '15+' : slowest.turn}.` +
+        (weak.length ? ` ${list(weak.map((d) => d.name))} ${weak.length > 1 ? 'have' : 'has'} few answers.` : ' But the others have enough interaction to keep up.'),
     });
   }
 
@@ -57,17 +57,17 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
       const answers = others.map((o) => o.analysis.counts.staxAnswers);
       const prepared = others.every((o, k) => answers[k] >= 7 && o.analysis.raw >= d.analysis.raw - s.ok);
       const lock = d.analysis.sim.lock;
-      const what = lock ? `schränkt den Tisch ab etwa T${lock} stark ein` : 'bremst den Tisch mit vielen Stax-Karten';
+      const what = lock ? `heavily restricts the table from about T${lock}` : 'slows the table down with many stax cards';
       notes.push(prepared
-        ? { level: 'info', text: `${d.name} ist ein Stax-Deck und ${what}. Die anderen sind stark genug und haben Antworten.` }
-        : { level: 'warn', text: `${d.name} ist ein Stax-Deck und ${what}. Die Spielweise passt evtl. nicht zur Runde, auch wenn die Punkte passen. Passende Antworten: ${others.map((o, k) => `${o.name} ${answers[k]}`).join(', ')}.` });
+        ? { level: 'info', text: `${d.name} is a stax deck and ${what}. The others are strong enough and have answers.` }
+        : { level: 'warn', text: `${d.name} is a stax deck and ${what}. The play style may not suit this pod, even if the scores match. Answers available: ${others.map((o, k) => `${o.name} ${answers[k]}`).join(', ')}.` });
     });
   }
 
   // Regeln gegen Spielstärke
   const mins = decks.map((d) => d.analysis.bracket.min);
-  if (spreadOf(mins) >= 2) notes.push({ level: 'warn', text: `Die offiziellen Brackets liegen auseinander (${mins.join(', ')}).` });
-  if (flippedByAdjust) notes.push({ level: 'info', text: 'Erst eure Handkorrekturen führen zu diesem Ergebnis.' });
+  if (spreadOf(mins) >= 2) notes.push({ level: 'warn', text: `The official brackets are far apart (${mins.join(', ')}).` });
+  if (flippedByAdjust) notes.push({ level: 'info', text: 'This result only comes from your manual adjustments.' });
 
   // Vorschläge
   if (verdict !== 'ok') {
@@ -79,11 +79,11 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     if (strong) {
       const cards = [...a.axes.power.drivers.slice(0, 3), ...(a.stax.plan ? a.stax.drivers.slice(0, 2) : []), ...a.axes.wins.drivers.slice(0, 1)];
       const names = [...new Set(cards.map((c) => c.name))].slice(0, 5);
-      if (names.length) suggestions.push(`${d.name} abschwächen: Am meisten ziehen ${list(names)} das Deck hoch.`);
+      if (names.length) suggestions.push(`Weaken ${d.name}: ${list(names)} push it up the most.`);
     } else {
       const weakest = (['interaction', 'consistency', 'tempo'] as const).reduce((x, y) => (a.axes[y].score < a.axes[x].score ? y : x));
-      const tip = { interaction: 'mehr günstiges Removal', consistency: 'mehr Kartenvorteil und eine bessere Manabasis', tempo: 'mehr günstiger Ramp und eine flachere Manakurve' }[weakest];
-      suggestions.push(`${d.name} stärken: Am meisten bringt: ${tip}.`);
+      const tip = { interaction: 'more cheap removal', consistency: 'more card advantage and a better mana base', tempo: 'more cheap ramp and a lower mana curve' }[weakest];
+      suggestions.push(`Strengthen ${d.name}: it needs ${tip} most.`);
     }
   }
   return { verdict, spread, ranking, flippedByAdjust, notes, suggestions };

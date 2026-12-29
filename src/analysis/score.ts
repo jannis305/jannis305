@@ -22,6 +22,7 @@ export interface Analysis {
 }
 
 const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** Abnehmender Nutzen: bei `half` ist die Hälfte erreicht. */
 const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / half)));
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
@@ -102,16 +103,16 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const axes: Record<AxisKey, AxisResult> = {
     tempo: {
       score: tempo, drivers: drivers(rampOf),
-      note: lead > 0 ? `Lock ab etwa T${sim.lock}, Gewinn um T${t(sim.win[1])}` : `Gewinnt solo etwa T${t(sim.win[0])}–${t(sim.win[2])}`,
+      note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Wins solo around T${t(sim.win[0])}–${t(sim.win[2])}`,
     },
     consistency: { score: consistency, drivers: drivers((c, cmd) => tutorOf(c) * 1.8 + drawOf(c, cmd)), note: mana.note },
     wins: {
       score: wins,
       drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),
-      note: winCombos.length ? `${winCombos.length} Combo${winCombos.length > 1 ? 's' : ''} gefunden` : 'Keine Sieg-Combo gefunden',
+      note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : 'No winning combo found',
     },
-    interaction: { score: interaction, drivers: drivers(interOf), note: `${count((c) => c.removal)} Removal, ${count((c) => c.counter)} Counter, ${count((c) => c.wipe)} Boardwipes` },
-    power: { score: power, drivers: drivers(powerOf), note: `${count((c) => c.gc)} Game Changer` },
+    interaction: { score: interaction, drivers: drivers(interOf), note: `${count((c) => c.removal)} removal, ${plural(count((c) => c.counter), 'counterspell')}, ${plural(count((c) => c.wipe), 'board wipe')}` },
+    power: { score: power, drivers: drivers(powerOf), note: `${plural(count((c) => c.gc), 'Game Changer')}` },
   };
   for (const k of AXES) axes[k].score = Math.round(clamp(axes[k].score));
 
@@ -174,8 +175,8 @@ function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number,
   }
   const tapped = all.reduce((s, d) => s + (d.card.tapped ?? 0) * d.qty, 0);
   const tappedScore = clamp(100 - (tapped / Math.max(1, lands)) * 130);
-  const name: Record<string, string> = { W: 'Weiß', U: 'Blau', B: 'Schwarz', R: 'Rot', G: 'Grün' };
-  const note = missing > 3 ? `${lands} Länder, eher ${Math.round(want)} wären passend`
-    : colorScore < 75 ? `Wenig Quellen für ${name[worst]}` : `${lands} Länder, Manabasis solide`;
+  const name: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
+  const note = missing > 3 ? `${lands} lands, about ${Math.round(want)} would fit better`
+    : colorScore < 75 ? `Few sources for ${name[worst]}` : `${lands} lands, solid mana base`;
   return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note };
 }

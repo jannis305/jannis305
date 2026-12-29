@@ -15,14 +15,14 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const [confirm, setConfirm] = useState(false);
   const head = (
     <>
-      <button className="back" onClick={onBack}>Alle Decks</button>
+      <button className="back" onClick={onBack}>All decks</button>
       <header className="top"><div>
         <h1>{saved.name}</h1>
-        <p className="quiet">{resolved.commanders.map((c) => c.name).join(' / ') || 'Commander fehlt'}{player && ` · Deck von ${player}`}</p>
+        <p className="quiet">{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}{player && ` · ${player}`}</p>
       </div></header>
     </>
   );
-  if (!a) return <>{head}<p className="quiet">Deck wird durchgespielt …</p></>;
+  if (!a) return <>{head}<p className="quiet">Playtesting deck…</p></>;
 
   const points = adjusted(a.raw, saved.adjust);
   const min = a.bracket.min;
@@ -33,18 +33,18 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
       <section className="result">
         <div>
           <p className="big">{points}<small>/100</small></p>
-          {saved.adjust !== 0 && <p className="quiet">{a.raw} berechnet, {signed(saved.adjust)} angepasst</p>}
+          {saved.adjust !== 0 && <p className="quiet">{a.raw} calculated, {signed(saved.adjust)} adjusted</p>}
         </div>
         <div>
           <p className="bracket">Bracket {fine}</p>
-          <p className="quiet">{BRACKET_NAMES[min]}{min === 2 ? ' oder Exhibition' : ''}</p>
-          {playsLike !== min && <p className="hint">Spielt sich eher wie Bracket {playsLike}</p>}
+          <p className="quiet">{BRACKET_NAMES[min]}{min === 2 ? ' or Exhibition' : ''}</p>
+          {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
         </div>
       </section>
-      {a.cardCount !== 100 && <p className="hint">Bewertet wurden {a.cardCount} statt 100 Karten.</p>}
+      {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
 
       <section>
-        <h2>Profil</h2>
+        <h2>Profile</h2>
         {AXES.map((k) => (
           <details key={k} className="axis">
             <summary>
@@ -53,36 +53,36 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
               <span className="axisnote">{a.axes[k].note}</span>
             </summary>
             {a.axes[k].drivers.length
-              ? <p>Trägt am meisten bei: {a.axes[k].drivers.map((d) => d.name).join(' · ')}</p>
-              : <p>Keine Karten gefunden, die diesen Wert erhöhen.</p>}
+              ? <p>Biggest contributors: {a.axes[k].drivers.map((d) => d.name).join(' · ')}</p>
+              : <p>No cards found that raise this score.</p>}
           </details>
         ))}
         <details className="axis">
           <summary>
             <span className="axisname">Stax</span><span className="axisval">{a.stax.score}</span>
             <Meter value={a.stax.score} tone="stax" />
-            <span className="axisnote">{a.stax.plan ? 'Stax ist der Spielplan' : a.stax.drivers.length ? 'Einzelne Stax-Karten, kein Spielplan' : 'Kein Stax'}</span>
+            <span className="axisnote">{a.stax.plan ? 'Stax is the game plan' : a.stax.drivers.length ? 'A few stax cards, not the game plan' : 'No stax'}</span>
           </summary>
-          <p>{a.stax.drivers.length ? a.stax.drivers.map((d) => d.name).join(' · ') : 'Keine Stax-Karten gefunden.'}</p>
-          <p className="quiet">Zählt nur über Tempo und Siegwege in die Punkte, und erst wenn es der Spielplan ist.</p>
+          <p>{a.stax.drivers.length ? a.stax.drivers.map((d) => d.name).join(' · ') : 'No stax cards found.'}</p>
+          <p className="quiet">Counts toward the score only through Speed and Win paths, and only when it is the game plan.</p>
         </details>
       </section>
 
       <section>
-        <h2>Anpassung</h2>
+        <h2>Adjustment</h2>
         <label className="slider">
-          <span>Spielt sich stärker oder schwächer?</span><output>{signed(saved.adjust)}</output>
+          <span>Plays stronger or weaker?</span><output>{signed(saved.adjust)}</output>
           <input type="range" min={-MAX_ADJUST} max={MAX_ADJUST} value={saved.adjust} onChange={(e) => onPatch({ adjust: Number(e.target.value) })} />
         </label>
-        <label className="field"><span>Notiz</span>
-          <input value={saved.note} maxLength={140} placeholder="z. B. spielt sich langsamer als gedacht" onChange={(e) => onPatch({ note: e.target.value })} />
+        <label className="field"><span>Note</span>
+          <input value={saved.note} maxLength={140} placeholder="e.g. plays slower than expected" onChange={(e) => onPatch({ note: e.target.value })} />
         </label>
       </section>
 
       <section>
-        <h2>Warum Bracket {min}?</h2>
+        <h2>Why Bracket {min}?</h2>
         <ul className="plain">{a.bracket.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-        {min === 2 && <p className="quiet">Bracket 1 hängt von der Absicht ab und lässt sich aus einer Liste nicht erkennen.</p>}
+        {min === 2 && <p className="quiet">Bracket 1 depends on intent and can't be detected from a list.</p>}
       </section>
 
       {a.combos.length > 0 && (
@@ -93,30 +93,30 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
               <li key={c.cards.join()}><strong>{c.cards.join(' + ')}</strong><br /><span className="quiet">{c.result}</span></li>
             ))}
           </ul>
-          {a.combos.length > 12 && <p className="quiet">und {a.combos.length - 12} weitere</p>}
+          {a.combos.length > 12 && <p className="quiet">and {a.combos.length - 12} more</p>}
         </section>
       )}
 
       <section>
-        <h2>Zahlen</h2>
+        <h2>Numbers</h2>
         <dl className="counts">
-          {([['Länder', a.counts.lands], ['Ramp', a.counts.ramp], ['Kartenvorteil', a.counts.draw], ['Tutoren', a.counts.tutors],
-            ['Removal', a.counts.removal], ['Counter', a.counts.counters], ['Boardwipes', a.counts.wipes],
-            ['Ø Manawert', a.counts.avgMv.toFixed(2).replace('.', ',')]] as [string, string | number][]).map(([k, v]) =>
+          {([['Lands', a.counts.lands], ['Ramp', a.counts.ramp], ['Card advantage', a.counts.draw], ['Tutors', a.counts.tutors],
+            ['Removal', a.counts.removal], ['Counterspells', a.counts.counters], ['Board wipes', a.counts.wipes],
+            ['Avg. mana value', a.counts.avgMv.toFixed(2)]] as [string, string | number][]).map(([k, v]) =>
             <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
-        <p className="quiet">Der Gewinn-Turn kommt aus 1.500 vereinfachten Solo-Partien ohne Gegenwehr. Nutze ihn zum Vergleichen, nicht als Vorhersage.</p>
+        <p className="quiet">The win turn comes from 1,500 simplified solo games with no opposition. Use it to compare decks, not as a prediction.</p>
       </section>
 
       <div className="row">
-        <button onClick={onEdit}>Liste bearbeiten</button>
-        <ShareButton label="Deck teilen" title={saved.name} link={() => shareDeck({ ...saved, player })} />
+        <button onClick={onEdit}>Edit list</button>
+        <ShareButton label="Share deck" title={saved.name} link={() => shareDeck({ ...saved, player })} />
         {confirm
-          ? <><button className="danger" onClick={onDelete}>Wirklich löschen</button><button onClick={() => setConfirm(false)}>Behalten</button></>
-          : <button onClick={() => setConfirm(true)}>Löschen</button>}
+          ? <><button className="danger" onClick={onDelete}>Delete for good</button><button onClick={() => setConfirm(false)}>Keep</button></>
+          : <button onClick={() => setConfirm(true)}>Delete</button>}
       </div>
       {JSON.stringify(settings) !== JSON.stringify(DEFAULTS) &&
-        <p className="quiet">Bewertet mit deinen eigenen Gewichten.</p>}
+        <p className="quiet">Rated with your custom weights.</p>}
     </>
   );
 }

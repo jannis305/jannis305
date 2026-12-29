@@ -32,11 +32,11 @@ export function minBracket(cards: Card[], combos: Combo[]): BracketResult {
 
   const reasons: string[] = [];
   const names = (cs: Card[]) => cs.map((c) => c.name).join(', ');
-  if (gc.length) reasons.push(`${gc.length} Game Changer: ${names(gc)}`);
-  if (fast.length) reasons.push(`davon ${fast.length} Fast Mana: ${names(fast)}`);
-  if (two.length) reasons.push(`${two.length} Zwei-Karten-Combo${two.length > 1 ? 's' : ''}, z. B. ${two[0].cards.join(' + ')}`);
-  if (turns.length > 1) reasons.push(`${turns.length} Extrazug-Karten: ${names(turns)}`);
-  if (mld.length) reasons.push(`Mass Land Denial: ${names(mld)}`);
-  if (!reasons.length) reasons.push('Keine Game Changer, keine Zwei-Karten-Combos, kein Mass Land Denial');
+  if (gc.length) reasons.push(`${gc.length} Game Changer${gc.length > 1 ? 's' : ''}: ${names(gc)}`);
+  if (fast.length) reasons.push(`${fast.length} of them fast mana: ${names(fast)}`);
+  if (two.length) reasons.push(`${two.length} two-card combo${two.length > 1 ? 's' : ''}, e.g. ${two[0].cards.join(' + ')}`);
+  if (turns.length > 1) reasons.push(`${turns.length} extra-turn cards: ${names(turns)}`);
+  if (mld.length) reasons.push(`Mass land denial: ${names(mld)}`);
+  if (!reasons.length) reasons.push('No Game Changers, no two-card combos, no mass land denial');
   return { min, reasons };
 }

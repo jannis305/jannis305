@@ -51,7 +51,7 @@ describe('Referenzdecks', () => {
       const a = get(r.commander, 'stax');
       expect(a.raw).toBeGreaterThan(mean(precons.map((p) => p.raw)) + 15);
       const pod = comparePod([{ name: 'S', analysis: a, adjust: 0 }, { name: 'P', analysis: precons[0], adjust: 0 }], DEFAULTS);
-      expect(pod.notes.some((n) => n.level === 'warn' && n.text.includes('Stax-Deck'))).toBe(true);
+      expect(pod.notes.some((n) => n.level === 'warn' && n.text.includes('stax deck'))).toBe(true);
     }
     expect(ref.filter((r) => r.level === 'stax' && get(r.commander, 'stax').stax.plan).length).toBeGreaterThanOrEqual(6);
     expect(precons.some((p) => p.stax.plan)).toBe(false);
@@ -102,6 +102,6 @@ describe('Rundenvergleich', () => {
   });
   it('lässt die Stax-Warnung abschalten', () => {
     const list: [string, string][] = [['grand-arbiter-augustin-iv', 'stax'], ['krenko-mob-boss', 'core']];
-    expect(pod(list, { ...DEFAULTS, staxWarning: false }).notes.some((n) => n.text.includes('Stax-Deck'))).toBe(false);
+    expect(pod(list, { ...DEFAULTS, staxWarning: false }).notes.some((n) => n.text.includes('stax deck'))).toBe(false);
   });
 });

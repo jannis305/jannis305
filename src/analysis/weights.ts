@@ -14,12 +14,12 @@ export interface Settings {
 }
 
 export const AXIS_LABELS: Record<AxisKey, string> = {
-  tempo: 'Tempo', consistency: 'Konstanz', wins: 'Siegwege', interaction: 'Interaktion', power: 'Kartenstärke',
+  tempo: 'Speed', consistency: 'Consistency', wins: 'Win paths', interaction: 'Interaction', power: 'Card power',
 };
 export const AXES = Object.keys(AXIS_LABELS) as AxisKey[];
 export const FINE_LABELS: Record<FineKey, string> = {
-  removal: 'Removal', counter: 'Counter', wipe: 'Boardwipes', tutor: 'Tutoren', ramp: 'Ramp',
-  combo: 'Combos', gameChanger: 'Game Changer',
+  removal: 'Removal', counter: 'Counterspells', wipe: 'Board wipes', tutor: 'Tutors', ramp: 'Ramp',
+  combo: 'Combos', gameChanger: 'Game Changers',
 };
 export const FINES = Object.keys(FINE_LABELS) as FineKey[];
 

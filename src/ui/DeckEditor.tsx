@@ -27,44 +27,44 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
 
   return (
     <>
-      <header className="top"><h1>{deck ? 'Liste bearbeiten' : 'Deck hinzufügen'}</h1></header>
+      <header className="top"><h1>{deck ? 'Edit list' : 'Add deck'}</h1></header>
       <label className="field">
-        <span>Spieler</span>
-        <input value={player} maxLength={40} placeholder="z. B. Lena" autoComplete="off" onChange={(e) => setPlayer(e.target.value)} />
+        <span>Player</span>
+        <input value={player} maxLength={40} placeholder="e.g. Alex" autoComplete="off" onChange={(e) => setPlayer(e.target.value)} />
       </label>
       {players.length > 0 && (
-        <div className="row picks" role="group" aria-label="Vorhandene Spieler">
+        <div className="row picks" role="group" aria-label="Existing players">
           {players.map((p) => <button key={p.id} aria-pressed={p.name === player} onClick={() => setPlayer(p.name)}>{p.name}</button>)}
         </div>
       )}
       <label className="field">
-        <span>Name des Decks</span>
+        <span>Deck name</span>
         <input value={name} maxLength={60} placeholder={first?.name.split(',')[0] ?? `Deck ${count + 1}`} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="field">
-        <span>Deckliste</span>
+        <span>Deck list</span>
         <textarea value={text} rows={12} spellCheck={false} placeholder={EXAMPLE} onChange={(e) => setText(e.target.value)} />
-        <small>Aus Moxfield: „More“, dann „Export“, dann kopieren. Reine Kartennamen, einer pro Zeile, gehen auch.</small>
+        <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too.</small>
       </label>
 
-      {isLink && <p className="banner">Links können noch nicht geladen werden. Kopiere bitte die Liste über den Export und füge sie hier ein.</p>}
+      {isLink && <p className="banner">Links can't be loaded yet. Please copy the list from the export and paste it here.</p>}
       {total > 0 && (
         <section>
-          <p className={total === 100 ? 'quiet' : 'hint'}>{total} Karten erkannt{total === 100 ? '' : ', ein Commander-Deck hat 100'}.</p>
-          {banned.length > 0 && <p className="hint">In Commander gebannt: {banned.join(', ')}</p>}
+          <p className={total === 100 ? 'quiet' : 'hint'}>{total} cards recognized{total === 100 ? '' : ', a Commander deck has 100'}.</p>
+          {banned.length > 0 && <p className="hint">Banned in Commander: {banned.join(', ')}</p>}
           {r.candidates.length > 0 ? (
             <label className="field">
-              <span>Commander{r.guessed ? ' (vermutet, bitte prüfen)' : ''}</span>
+              <span>Commander{r.guessed ? ' (guessed, please check)' : ''}</span>
               <select value={first?.name ?? ''} onChange={(e) => setChosen([e.target.value])}>
                 {[...new Set([...r.commanders, ...r.candidates])].map((c) => <option key={c.id}>{c.name}</option>)}
               </select>
             </label>
-          ) : <p className="hint">Kein möglicher Commander in der Liste gefunden.</p>}
+          ) : <p className="hint">No possible commander found in the list.</p>}
           {first?.partner && partners.length > 0 && (
             <label className="field">
-              <span>Zweiter Commander</span>
+              <span>Second commander</span>
               <select value={second?.name ?? ''} onChange={(e) => setChosen(e.target.value ? [first.name, e.target.value] : [first.name])}>
-                <option value="">Keiner</option>
+                <option value="">None</option>
                 {partners.map((c) => <option key={c.id}>{c.name}</option>)}
               </select>
             </label>
@@ -73,14 +73,14 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
       )}
       {r.unknown.length > 0 && !isLink && (
         <section>
-          <h2>{r.unknown.length === 1 ? '1 Karte nicht erkannt' : `${r.unknown.length} Karten nicht erkannt`}</h2>
+          <h2>{r.unknown.length === 1 ? '1 card not recognized' : `${r.unknown.length} cards not recognized`}</h2>
           <ul className="unknown">
             {r.unknown.slice(0, 30).map((u, i) => (
               <li key={i}>
                 <span>{u.name}</span>
                 <span className="row">
                   {u.suggestions.map((s) => <button key={s.id} onClick={() => fix(u.name, s.name)}>{s.name}</button>)}
-                  {!u.suggestions.length && <small>Kein Vorschlag. Sie wird nicht mitgezählt.</small>}
+                  {!u.suggestions.length && <small>No suggestion. It won't be counted.</small>}
                 </span>
               </li>
             ))}
@@ -88,12 +88,12 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
         </section>
       )}
       <div className="row end">
-        <button onClick={onCancel}>Abbrechen</button>
+        <button onClick={onCancel}>Cancel</button>
         <button className="primary" disabled={!total} onClick={() => onSave({
           id: deck?.id ?? crypto.randomUUID(), text, adjust: deck?.adjust ?? 0, note: deck?.note ?? '',
           name: name.trim() || first?.name.split(',')[0] || `Deck ${count + 1}`,
           commanders: chosen.length ? chosen : r.commanders.map((c) => c.name),
-        }, player)}>Deck speichern</button>
+        }, player)}>Save deck</button>
       </div>
     </>
   );

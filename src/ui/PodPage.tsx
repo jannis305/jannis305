@@ -8,9 +8,9 @@ import type { DeckView } from '../data/useAnalyses';
 import { Meter, signed } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
-  ok: ['Passt zusammen', 'Die Decks sind ähnlich stark.'],
-  near: ['Spürbarer Unterschied', 'Spielbar, aber nicht alle starten mit gleichen Chancen.'],
-  far: ['Unausgewogen', 'Mindestens ein Deck fällt deutlich aus der Runde.'],
+  ok: ['Good match', 'These decks are about equally strong.'],
+  near: ['Noticeable gap', 'Playable, but not everyone starts with the same chances.'],
+  far: ['Unbalanced', "At least one deck clearly doesn't fit this pod."],
 };
 
 function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; onUse: () => void }) {
@@ -19,11 +19,11 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
     <div className="lineup">
       <h3>{title}</h3>
       <ul>{lineup.swaps.map((x) => (
-        <li key={x.to.id}><strong>{x.to.owner}</strong>: {x.to.name} ({pts(x.to)}) statt {x.from.name} ({pts(x.from)})</li>
+        <li key={x.to.id}><strong>{x.to.owner}</strong>: {x.to.name} ({pts(x.to)}) instead of {x.from.name} ({pts(x.from)})</li>
       ))}</ul>
       <div className="row">
-        <small>{VERDICT[lineup.result.verdict][0]}, {lineup.result.spread} Punkte Abstand, im Schnitt {lineup.average}</small>
-        <button aria-label={`${title}: übernehmen`} onClick={onUse}>Übernehmen</button>
+        <small>{VERDICT[lineup.result.verdict][0]}, {lineup.result.spread} points apart, average {lineup.average}</small>
+        <button aria-label={`${title}: use this pod`} onClick={onUse}>Use this pod</button>
       </div>
     </div>
   );
@@ -52,20 +52,20 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
 
   return (
     <>
-      <header className="top"><h1>Runde</h1></header>
+      <header className="top"><h1>Pod</h1></header>
       {views.length === 0 ? (
-        <div className="empty"><h2>Noch keine Decks</h2><p>Für einen Vergleich brauchst du mindestens zwei.</p>
-          <button className="primary" onClick={onAdd}>Deck hinzufügen</button></div>
+        <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
+          <button className="primary" onClick={onAdd}>Add deck</button></div>
       ) : (
         <fieldset className="seats">
-          <legend>Wer spielt was?</legend>
+          <legend>Who plays what?</legend>
           {withDecks.map(({ p, decks }) => {
             const current = decks.find((v) => pod.includes(v.saved.id))?.saved.id ?? '';
             return (
               <label key={p.id} className={current ? 'on' : ''}><span>{p.name}</span>
                 <select value={current} disabled={!current && chosen.length >= 6}
                   onChange={(e) => onPod([...pod.filter((id) => !decks.some((v) => v.saved.id === id)), ...(e.target.value ? [e.target.value] : [])])}>
-                  <option value="">Spielt nicht mit</option>
+                  <option value="">Not playing</option>
                   {decks.map((v) => <option key={v.saved.id} value={v.saved.id}>{label(v)}</option>)}
                 </select>
               </label>
@@ -86,13 +86,13 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
           </div>}
         </fieldset>
       )}
-      {views.length > 0 && chosen.length < 2 && <p className="quiet">Wähle mindestens zwei Decks aus.</p>}
-      {chosen.length >= 2 && !result && <p className="quiet">Decks werden durchgespielt …</p>}
+      {views.length > 0 && chosen.length < 2 && <p className="quiet">Choose at least two decks.</p>}
+      {chosen.length >= 2 && !result && <p className="quiet">Playtesting decks…</p>}
       {result && (
         <>
           <section className={`verdict ${result.verdict}`} aria-live="polite">
             <h2>{VERDICT[result.verdict][0]}</h2>
-            <p>{VERDICT[result.verdict][1]} Zwischen dem stärksten und dem schwächsten liegen {result.spread} Punkte.</p>
+            <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
           </section>
 
           <ol className="ranking">
@@ -103,7 +103,7 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
                   <button onClick={() => onOpen(v.saved.id)}>
                     <span className="points">{r.points}</span>
                     <span className="who"><strong>{v.saved.name}</strong>
-                      <small>{options.find((o) => o.id === v.saved.id)?.owner && `${options.find((o) => o.id === v.saved.id)!.owner} · `}Bracket {graded(v.analysis!, v.saved.adjust).fine} · {signed(r.delta)} zu den anderen</small></span>
+                      <small>{options.find((o) => o.id === v.saved.id)?.owner && `${options.find((o) => o.id === v.saved.id)!.owner} · `}Bracket {graded(v.analysis!, v.saved.adjust).fine} · {signed(r.delta)} vs. the others</small></span>
                     <Meter value={r.points} />
                   </button>
                 </li>
@@ -112,28 +112,28 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
           </ol>
 
           {(swaps.length > 0 || levels.weaker || levels.stronger) && (
-            <section><h2>Andere Decks probieren</h2>
-              {swaps.map((l, i) => <LineupCard key={l.ids.join()} title={i ? 'Oder so' : l.result.verdict === 'ok' ? 'So passt die Runde' : 'So wird es besser'} lineup={l} onUse={() => onPod(l.ids)} />)}
-              {levels.weaker && <LineupCard title="Schwächere Runde" lineup={levels.weaker} onUse={() => onPod(levels.weaker!.ids)} />}
-              {levels.stronger && <LineupCard title="Stärkere Runde" lineup={levels.stronger} onUse={() => onPod(levels.stronger!.ids)} />}
+            <section><h2>Try other decks</h2>
+              {swaps.map((l, i) => <LineupCard key={l.ids.join()} title={i ? 'Or this' : l.result.verdict === 'ok' ? 'This makes a good match' : 'This helps'} lineup={l} onUse={() => onPod(l.ids)} />)}
+              {levels.weaker && <LineupCard title="Weaker pod" lineup={levels.weaker} onUse={() => onPod(levels.weaker!.ids)} />}
+              {levels.stronger && <LineupCard title="Stronger pod" lineup={levels.stronger} onUse={() => onPod(levels.stronger!.ids)} />}
             </section>
           )}
           {result.verdict !== 'ok' && !swaps.length && !levels.weaker && !levels.stronger && (
-            <p className="quiet">{several ? 'Mit den gespeicherten Decks dieser Spieler findet sich keine deutlich bessere Runde.'
-              : 'Speichere mehrere Decks pro Spieler, dann schlägt dir die App passende Wechsel vor.'}</p>
+            <p className="quiet">{several ? "No clearly better pod is possible with these players' saved decks."
+              : 'Save more than one deck per player to get swap suggestions.'}</p>
           )}
 
           {result.notes.length > 0 && (
-            <section><h2>Worauf achten?</h2>
+            <section><h2>What to watch for</h2>
               <ul className="notes">{result.notes.map((n) => <li key={n.text} className={n.level}>{n.text}</li>)}</ul>
             </section>
           )}
           {result.suggestions.length > 0 && (
-            <section><h2>Oder die Liste ändern</h2>{result.suggestions.map((s) => <p key={s}>{s}</p>)}</section>
+            <section><h2>Or change the list</h2>{result.suggestions.map((s) => <p key={s}>{s}</p>)}</section>
           )}
 
           <section>
-            <h2>Im Vergleich</h2>
+            <h2>Side by side</h2>
             <div className="scroll"><table>
               <thead><tr><td />{ready.map((v) => <th key={v.saved.id} scope="col">{v.saved.name}</th>)}</tr></thead>
               <tbody>
@@ -145,9 +145,9 @@ export function PodPage({ views, pod, players, settings, onPod, onOpen, onAdd }:
                   })}</tr>;
                 })}
                 <tr><th scope="row">Stax</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
-                <tr><th scope="row">Gewinn solo</th>{ready.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
-                <tr><th scope="row">Removal, Counter</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
-                <tr><th scope="row">Game Changer</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
+                <tr><th scope="row">Solo win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
+                <tr><th scope="row">Answers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
+                <tr><th scope="row">Game Changers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
               </tbody>
             </table></div>
           </section>

@@ -13,7 +13,7 @@ function Rows({ views, onOpen }: { views: DeckView[]; onOpen: (id: string) => vo
             <span className="points">{a ? adjusted(a.raw, saved.adjust) : '…'}</span>
             <span className="who">
               <strong>{saved.name}</strong>
-              <small>{resolved.commanders.map((c) => c.name).join(' / ') || 'Commander fehlt'}</small>
+              <small>{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</small>
               {a && <small>Bracket {graded(a, saved.adjust).fine}{a.stax.plan ? ' · Stax' : ''}</small>}
             </span>
             {a && <MiniProfile a={a} />}
@@ -36,19 +36,19 @@ function PlayerGroup({ player, views, taken, onOpen, onAdd, onRename, onRemove }
       <div className="top">
         <h2>{player.name}</h2>
         <span className="row">
-          <button aria-expanded={edit} onClick={() => { setEdit(!edit); setName(player.name); }}>{edit ? 'Schließen' : 'Bearbeiten'}</button>
-          <button aria-label={`Deck für ${player.name} hinzufügen`} onClick={onAdd}>Deck dazu</button>
+          <button aria-expanded={edit} onClick={() => { setEdit(!edit); setName(player.name); }}>{edit ? 'Close' : 'Edit'}</button>
+          <button aria-label={`Add deck for ${player.name}`} onClick={onAdd}>Add deck</button>
         </span>
       </div>
       {edit && (
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (clean && !taken(clean)) { onRename(clean); setEdit(false); } }}>
           <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-          <button disabled={!clean || taken(clean)}>Umbenennen</button>
-          <button type="button" className="danger" onClick={onRemove}>Spieler entfernen</button>
-          <small>{taken(clean) ? 'Diesen Namen gibt es schon.' : 'Beim Entfernen bleiben die Decks erhalten.'}</small>
+          <button disabled={!clean || taken(clean)}>Rename</button>
+          <button type="button" className="danger" onClick={onRemove}>Remove player</button>
+          <small>{taken(clean) ? 'This name already exists.' : 'Removing a player keeps their decks.'}</small>
         </form>
       )}
-      {views.length ? <Rows views={views} onOpen={onOpen} /> : <p className="quiet">Noch kein Deck.</p>}
+      {views.length ? <Rows views={views} onOpen={onOpen} /> : <p className="quiet">No decks yet.</p>}
     </section>
   );
 }
@@ -62,13 +62,13 @@ export function DeckList({ views, players, ready, hasDecks, onOpen, onAdd, onRen
     <>
       <header className="top">
         <h1>Decks</h1>
-        <button className="primary" disabled={!ready} onClick={() => onAdd()}>Deck hinzufügen</button>
+        <button className="primary" disabled={!ready} onClick={() => onAdd()}>Add deck</button>
       </header>
-      {!ready && <p className="quiet">Kartendaten werden geladen …</p>}
+      {!ready && <p className="quiet">Loading card data…</p>}
       {ready && !hasDecks && (
         <div className="empty">
-          <h2>Noch keine Decks</h2>
-          <p>Füge deine Liste und die deiner Freunde ein. Hat jemand mehrere Decks, schlägt dir „Runde“ vor, welches am besten passt.</p>
+          <h2>No decks yet</h2>
+          <p>Paste your list and your friends' lists. If someone has several decks, “Pod” suggests which one fits best.</p>
         </div>
       )}
       {ready && players.map((p) => (
@@ -78,7 +78,7 @@ export function DeckList({ views, players, ready, hasDecks, onOpen, onAdd, onRen
       ))}
       {loose.length > 0 && (
         <section className="player">
-          {players.length > 0 && <div className="top"><h2>Ohne Spieler</h2></div>}
+          {players.length > 0 && <div className="top"><h2>No player</h2></div>}
           <Rows views={loose} onOpen={onOpen} />
         </section>
       )}

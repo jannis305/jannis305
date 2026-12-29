@@ -25,7 +25,7 @@ export function ShareButton({ label, title, link }: { label: string; title: stri
     try {
       if (navigator.share) { await navigator.share({ title, url: full }); return; }
       await navigator.clipboard.writeText(full);
-      setMsg('Link kopiert');
+      setMsg('Link copied');
       setTimeout(() => setMsg(''), 2500);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setUrl(full);
@@ -34,7 +34,7 @@ export function ShareButton({ label, title, link }: { label: string; title: stri
   return (
     <>
       <button onClick={() => void share()}>{msg || label}</button>
-      {url && <input readOnly value={url} aria-label="Link zum Kopieren" onFocus={(e) => e.target.select()} />}
+      {url && <input readOnly value={url} aria-label="Link to copy" onFocus={(e) => e.target.select()} />}
     </>
   );
 }
