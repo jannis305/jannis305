@@ -1,6 +1,6 @@
-import type { Card, Trigger } from '../types';
+import type { Card, Raise, Trigger } from '../types';
 
-const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, x: 2, 'that many': 2, 'that much': 2, 'a number of': 2 };
+const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ten: 10, twelve: 12, x: 2, 'that many': 2, 'that much': 2, 'a number of': 2 };
 const num = (w: string | undefined) => NUM[w ?? ''] ?? (Number(w) || 1);
 const cap = (x: string) => x.replace(/^\w/, (y) => y.toUpperCase());
 
@@ -28,9 +28,33 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   m = /\b(?:a|another|an) (?:(\w+) )?(?:creature |token )?you control (?:attacks|deals combat damage)/.exec(c);
   if (m) return { on: 'attacker', of: m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '' };
   if (/attacks|deals combat damage|deals damage to a/.test(c)) return { on: 'turn', of: '' };
+  if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '' };
   if (/\bdies\b|sacrifice/.test(c)) return { on: 'turn', of: '' };
   if (/your (upkeep|end step|draw step|precombat|first main)|combat on your turn|each (upkeep|end step|combat)|the end step/.test(c)) return { on: 'turn', of: '' };
   return null;
+}
+
+/** Karten, die aus der eigenen Bibliothek in den Graveyard gehen. */
+function milled(e: string): number {
+  let m = /(?<!player |opponent )\bmill (\w+) cards?/.exec(e);
+  if (m) return Math.min(12, num(m[1]));
+  m = /(?:reveal|look at) the top (\w+) cards of your library[^]*?rest into your graveyard/.exec(e);
+  if (m) return Math.max(1, num(m[1]) - 1);
+  m = /\bsurveil (\d+)/.exec(e);
+  return m ? Math.ceil(Number(m[1]) / 2) : 0;
+}
+
+/** Bringt Kreaturen aus dem eigenen Graveyard ins Spiel. */
+function raised(e: string): Raise | undefined {
+  const m = /(?:return|put) (any number of|all|each|up to \w+|target|an?|one|two|three)\b[^.]*?(?:creature|permanent) cards?[^.]*?(?:in|from) (?:your|a) graveyard[^.]*?(?:to|onto) the battlefield/.exec(e);
+  if (m) {
+    if (/land permanent|enchanted/.test(m[0])) return undefined;
+    const many = /any number|all|each/.test(m[1]) ? 99 : num(m[1].replace('up to ', ''));
+    return [many, Number(/total power (\d+)/.exec(e)?.[1] ?? 99), Number(/mana value (\d+) or less/.exec(m[0])?.[1] ?? 99)];
+  }
+  const pick = /choose (?:up to )?(\w+) target creature cards? in your graveyard[^]*return the chosen/.exec(e);
+  if (pick) return [num(pick[1]), 99, 99];
+  return /exiles all creature cards from their graveyard[^]*puts all cards they exiled this way onto the battlefield/.test(e) ? [99, 99, 99] : undefined;
 }
 
 /** Was passiert? Schaden gilt für den ganzen Tisch mit drei Gegnern. */
@@ -48,6 +72,10 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   if ((m = /creatures you control get \+(\d+|x)\/\+(?:\d+|x)/.exec(e))) out.each = (out.each ?? 0) + (m[1] === 'x' ? 2 : Math.min(4, Number(m[1])));
   if ((m = /\bdraws? (a|an|one|two|three|x|that many) (?:additional )?cards?/.exec(e)) && !/discard|unless|pay \{/.test(e)) out.cards = Math.min(3, num(m[1]));
   if ((m = /exile the top (card|two|three|four|x) ?(?:cards )?of your library[^]*?you may (?:play|cast)/.exec(e))) out.cards = m[1] === 'card' ? 1 : Math.min(3, num(m[1]));
+  const n = milled(e);
+  if (n) out.mill = n;
+  const back = raised(e);
+  if (back) out.raise = back;
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
@@ -78,6 +106,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     // Kosten im Effekt machen ihn unzuverlässig.
     const free = loot(m[2]);
     if (free) what.loot = free;
+    if (when?.on === 'dies' && /creature card is put into a graveyard/.test(line)) what.churn = 1;
     if (/for each opponent(?! who)/.test(m[2]) && (what.bodies || what.power || what.cards)) what.perRival = 1;
     if (when?.rivals) {
       if (/\bif\b/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(m[2])) continue;
@@ -99,11 +128,33 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
   const tap = isSpell ? null : /(?:^|\n)(?:\{\d\}, )?\{t\}: ([^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
-  if (tap && (tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
+  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
     : isSpell && /\bx damage to (?:any target|target (?:player|opponent))|target (?:player|opponent) loses x life/.test(text) ? 1 : 0;
+  if (once && milled(once)) out.mill = milled(once);
+  if (once && raised(once)) out.raise = raised(once);
+  const dredge = /(?:^|\n)dredge (\d+)/.exec(text);
+  if (dredge) out.dredge = Number(dredge[1]);
+  const bury = /search your library for (?:up to )?(\w+)[^.]*cards?[^.]*put (?:that card|them|it|those cards) into your graveyard/.exec(text);
+  if (bury && isSpell) out.bury = num(bury[1]);
+  const mutate = /(?:^|\n)mutate ((?:\{[^}]+\})+)/.exec(text);
+  if (mutate) {
+    out.mutate = [...mutate[1].matchAll(/\{([^}]+)\}/g)].reduce((s, x) => s + (Number(x[1]) || 1), 0);
+    const back = raised(/whenever this creature mutates, ([^\n]*)/.exec(text)?.[1] ?? '');
+    if (back) out.mutRaise = back;
+  }
+  const sac = isSpell ? null : /(?:^|\n)sacrifice (?:a|another) (?:creature|permanent)[^:\n]*: ([^\n]*)/.exec(text);
+  if (sac && !/activate only (?:once|as)/.test(sac[1])) {
+    const add = /^add ((?:\{\w\})+)/.exec(sac[1]);
+    out.outlet = add ? add[1].length / 3 : /player mills cards equal to/.test(sac[1]) ? 'mill' : 'free';
+  }
+  if (/whenever a (?:nontoken )?creature you control[^,.]* dies, return it to the battlefield/.test(text)) out.again = 1;
+  const marks = /enters with (\w+) \+1\/\+1 counters? on it( for each creature card in your graveyard)?/.exec(text);
+  if (marks && /^(a|two|three|four|five|six|seven|eight|ten)$/.test(marks[1]) && (marks[2] || !/for each|if /.test(text.slice(marks.index, marks.index + 120).split('.')[0]))) out.marks = marks[2] ? -1 : num(marks[1]);
+  // Ersetzt jedes Ziehen (Underrealm Lich).
+  if (/if you would draw a card, instead look at the top three[^]*rest into your graveyard/.test(text)) trig.push({ on: 'turn', of: '', mill: 2 });
   const free = once && loot(once);
   if (free) out.loot = free;
   if (x) out.burnX = x;
@@ -137,6 +188,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   if (/additional combat phase/.test(text) && !isSpell && /whenever|at the beginning/.test(text)) out.twice = 1;
   if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)/.test(text) && !isSpell) out.doubleTokens = 1;
   if (!isSpell && /(?:^|\n)(?:[\w ]+ )?spells you cast (?:cost|of the chosen type cost)[^.]*less to cast/.test(text)) out.cheaper = 1;
+  if (/when this aura enters[^]*return enchanted creature card to the battlefield/.test(text)) out.cheat = 1;
   if (/(?:return|put) (?:target |up to one target |a |enchanted )?[^.]*creature card[^.]*(?:onto|to) the battlefield/.test(text) && isSpell && !/library|mana value [1-3] or less/.test(text)) out.cheat = 1;
   return out;
 }

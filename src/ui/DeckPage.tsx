@@ -141,7 +141,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
 
       <section>
         <h2>How this deck was tested</h2>
-        <p>The app shuffles your real list and plays 1,500 games against nobody. It mulligans hands with too few or too many lands or nothing to play early: the first one is free, then one card less each time. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, and checks whether a combo is ready. A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for each {a.sim.players === 2 ? 'opponent' : `of ${a.sim.players - 1} opponents`}. You can change the pod size under Pod. Combat and burn both count, and so do cards that trigger on burn.</p>
+        <p>The app shuffles your real list and plays 1,500 games against nobody. It mulligans hands with too few or too many lands or nothing to play early: the first one is free, then one card less each time. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses and extra damage, uses the graveyard (mill, sacrifice, death triggers, reanimation), and checks whether a combo is ready. A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for each {a.sim.players === 2 ? 'opponent' : `of ${a.sim.players - 1} opponents`}. You can change the pod size under Pod. Combat and burn both count, and so do cards that trigger on burn.</p>
         <WinChart wonBy={a.sim.wonBy} />
         {a.sim.burnShare >= 0.05 && <p>Burn: {Math.round(a.sim.burnShare * 100)}% of all damage</p>}
         {a.scaling.length > 0 && <p>Stronger with more players: {a.scaling.join(', ')}</p>}

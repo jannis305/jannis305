@@ -6,7 +6,7 @@ export type Want = string;
 
 /** Auslösende Fähigkeit. „attacker“ zählt je Angreifer, „turn“ einmal pro Zug. */
 export interface Trigger {
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies';
   /** Bei 'ping' (Gegner verliert Leben): 'exact' = genau 1, 'burn' = nur ohne Kampf. Sonst: verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
   of: string;
   /** Schaden am ganzen Tisch. */
@@ -26,6 +26,11 @@ export interface Trigger {
   swarm?: 1;
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
   might?: 1;
+  /** Karten aus der eigenen Bibliothek in den Graveyard. */
+  mill?: number;
+  raise?: Raise;
+  /** Löst auch aus, wenn Kreaturenkarten sonst in den Graveyard kommen oder ihn verlassen. */
+  churn?: 1;
   /** Tokens, Marken und Karten gibt es je Gegner. */
   perRival?: 1;
   /** Gratis-Zauber aus fremden Bibliotheken, siehe Card.loot. */
@@ -33,6 +38,9 @@ export interface Trigger {
   /** Lebensverlust statt Schaden, wird nicht verstärkt. */
   drain?: 1;
 }
+
+/** Kreaturen aus dem Graveyard ins Spiel: [höchstens so viele, Gesamtstärke, Manawert je Karte]. 99 = egal. */
+export type Raise = [number, number, number];
 
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
 export interface Card {
@@ -111,6 +119,21 @@ export interface Card {
   least?: number;
   /** Beim Eintritt Gratis-Zauber aus jeder Bibliothek, z. B. Etali: [Zauber je Spieler, auch die eigene]. */
   loot?: [number, 0 | 1];
+  /** Karten in den eigenen Graveyard beim Ausspielen. */
+  mill?: number;
+  dredge?: number;
+  /** Sucht so viele Karten in den Graveyard (Entomb, Buried Alive). */
+  bury?: number;
+  raise?: Raise;
+  /** Mutate-Kosten und was beim Mutieren zurückkommt. */
+  mutate?: number;
+  mutRaise?: Raise;
+  /** Opfert beliebig viele Kreaturen ohne Kosten. Zahl = Mana je Opfer, 'mill' = Karten nach Stärke. */
+  outlet?: 'free' | 'mill' | number;
+  /** Eigene Kreaturen kehren nach dem Tod einmal zurück (Luminous Broodmoth). */
+  again?: 1;
+  /** Kommt mit so vielen +1/+1-Marken, -1 = Kreaturen im Graveyard. */
+  marks?: number;
   /** Verlässt das Spielfeld im Zug jedes Spielers und kehrt zurück, z. B. Norin the Wary. */
   blink?: 1;
   /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */

@@ -132,3 +132,41 @@ describe('Commander, die mit der Spielerzahl skalieren', () => {
     expect([best(3), best(5)]).toEqual([3, 5]);
   });
 });
+
+describe('Graveyard', () => {
+  it('liest Mill, Opfern, Reanimation und Mutate', () => {
+    expect(card("Stitcher's Supplier").mill).toBe(3);
+    expect(card('Satyr Wayfinder').mill).toBe(3);
+    expect(card('Golgari Grave-Troll')).toMatchObject({ dredge: 6, marks: -1 });
+    expect(card('Buried Alive').bury).toBe(3);
+    expect(card('Viscera Seer').outlet).toBe('free');
+    expect(card("Ashnod's Altar").outlet).toBe(2);
+    expect(card('Luminous Broodmoth').again).toBe(1);
+    expect(card('Living Death').raise).toEqual([99, 99, 99]);
+    expect(card('Victimize').raise).toEqual([2, 99, 99]);
+    expect(card('Nethroi, Apex of Death')).toMatchObject({ mutate: 7, mutRaise: [99, 10, 99] });
+    expect(card('Blood Artist').trig).toEqual([{ on: 'dies', of: '', per: 1, hit: 1 }]);
+    expect(card('Altar of Dementia').mill).toBeUndefined();
+    expect(card('Maddening Cacophony').mill).toBeUndefined();
+  });
+  const run = (cards: string[], commander = 'Nethroi, Apex of Death') => {
+    const main = [{ card: card('Forest'), qty: 38 }, ...cards.map((n) => ({ card: card(n), qty: 5 }))];
+    main.push({ card: card('Gray Ogre'), qty: 99 - 38 - 5 * cards.length });
+    return simulate({ name: 'x', commanders: [card(commander)], main, combos: [] }, 400);
+  };
+  const base = ['Zulaport Cutthroat', "Stitcher's Supplier", 'Llanowar Elves', 'Cubwarden'];
+  it('macht Nethroi mit Mill, Sac Outlet und Broodmoth schneller', () => {
+    const plain = run([...base]);
+    const outlet = run([...base, 'Viscera Seer']);
+    const full = run([...base, 'Viscera Seer', 'Luminous Broodmoth']);
+    expect(outlet.typical).toBeLessThan(plain.typical);
+    expect(full.typical).toBeLessThan(outlet.typical);
+  });
+  it('nutzt Nethrois Mutate', () => {
+    const cards = [...base, 'Viscera Seer', 'Grisly Salvage', 'Sol Ring'];
+    const log = run(cards).example.flatMap((t) => t.events);
+    expect(log.some((x) => /Mutate .*Nethroi/.test(x))).toBe(true);
+    expect(log.some((x) => x.startsWith('Back from the graveyard'))).toBe(true);
+    expect(run(cards).typical).toBeLessThan(run(cards, 'Jedit Ojanen').typical - 0.3);
+  });
+});
