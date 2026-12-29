@@ -32,7 +32,7 @@ Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens ein
 
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
-- Synergien erkennt die App nur über Combos, Tokens und Marken. Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Synergien erkennt die App nur über Combos, Tokens, Marken, Klone und Blinken mit Commandern wie Aang. Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

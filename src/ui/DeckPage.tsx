@@ -34,6 +34,8 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const min = a.bracket.min;
   const { fine, playsLike } = graded(a, saved.adjust);
   const c = a.commander;
+  // Die Angabe gilt für einzelne Commander, nicht für Paare.
+  const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   return (
     <>
       {head}
@@ -78,8 +80,14 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
       {c && (
         <section>
           <h2>Commander</h2>
-          <p><strong>{c.name}</strong> adds {c.points} {c.points === 1 ? 'point' : 'points'}. {strengthText(c.strength)}</p>
-          {c.support !== null && c.strength !== null && c.strength >= 0.3 && (
+          <p><strong>{c.name.split(' // ')[0]}</strong> adds {c.points} {c.points === 1 ? 'point' : 'points'}. {strengthText(c.strength)}</p>
+    {label !== undefined && (
+            <p className={Math.abs(label - playsLike) >= 1.2 ? 'hint' : 'quiet'}>
+              Players on EDHREC label decks with this commander Bracket {label.toFixed(1)} on average.
+              {Math.abs(label - playsLike) >= 1.2 && ' That is far from this rating, so check it against your own experience.'}
+            </p>
+          )}
+                {c.support !== null && c.strength !== null && c.strength >= 0.3 && (
             <p className={c.support < 0.6 ? 'hint' : 'quiet'}>
               {c.support < 0.6 ? 'Not enough support' : c.support < 0.9 ? 'Decent support' : 'Well supported'}: {c.have} {c.label}{c.have < c.target && `, ${c.target} or more would be ideal`}.
             </p>
@@ -125,6 +133,25 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
             <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
         <p className="quiet">The win turn comes from 1,500 simplified solo games with no opposition. Use it to compare decks, not as a prediction.</p>
+      </section>
+
+      <section>
+        <h2>How this deck was tested</h2>
+        <p>The app shuffles your real list and plays 1,500 games against nobody. Each turn it plays a land, then mana, the commander, tutors, card draw, clones and creatures, and checks whether a combo is ready. A game is won with a combo or 120 combat damage.</p>
+        <details>
+          <summary>A typical test game</summary>
+          <ol className="plain">
+            {a.sim.example.map((t) => <li key={t.turn}><strong>Turn {t.turn}</strong><br />{t.events.join('. ') || 'Nothing'}</li>)}
+          </ol>
+        </details>
+        <details>
+          <summary>What the tests ignore</summary>
+          <ul className="plain">
+            <li>Opponents, colors of mana, and most card-specific synergies.</li>
+            {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: {a.unread.join(', ')}</li>}
+          </ul>
+        </details>
+        <p className="quiet">Does your deck win much faster than this? Then use Adjustment above.</p>
       </section>
 
       <div className="row">

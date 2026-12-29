@@ -1,6 +1,6 @@
 /**
  * Holt von EDHREC, in welche Brackets Spieler ihre Decks je Commander einordnen,
- * und schreibt daraus eine Stärke von 0 bis 1 nach scripts/commander-strength.json.
+ * und schreibt daraus eine Stärke von 0 bis 1 und das mittlere Bracket nach scripts/commander-strength.json.
  */
 import { writeFile } from 'node:fs/promises';
 
@@ -20,7 +20,8 @@ for (let i = 1; i < PAGES; i++) {
   views.push(...(page?.cardviews ?? []));
 }
 
-const out: Record<string, number> = {};
+/** Je Commander [Stärke, mittleres Bracket]. */
+const out: Record<string, [number, number]> = {};
 const queue = [...views];
 await Promise.all(Array.from({ length: 6 }, async () => {
   for (let v = queue.shift(); v; v = queue.shift()) {
@@ -30,9 +31,9 @@ await Promise.all(Array.from({ length: 6 }, async () => {
     for (const [level, c] of Object.entries(counts)) { n += c; sum += Number(level) * c; }
     // Wenige Decks ziehen den Wert Richtung Durchschnitt.
     const mean = (sum + 3.2 * 200) / (n + 200);
-    out[v.name] = Math.round(Math.max(0, Math.min(1, (mean - 3) / 1.5)) * 100) / 100;
+    out[v.name] = [Math.round(Math.max(0, Math.min(1, (mean - 3) / 1.5)) * 100) / 100, Math.round(mean * 10) / 10];
   }
 }));
 if (Object.keys(out).length < 300) throw new Error(`Nur ${Object.keys(out).length} Commander gelesen`);
-await writeFile('scripts/commander-strength.json', JSON.stringify(Object.fromEntries(Object.entries(out).sort()), null, 1));
+await writeFile('scripts/commander-strength.json', `{\n${Object.entries(out).sort().map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
 console.log(`${Object.keys(out).length} Commander`);

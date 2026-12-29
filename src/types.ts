@@ -51,6 +51,18 @@ export interface Card {
   /** Geschätzte zusätzliche Kampfkraft pro Zug (Tokens, Marken, Drain). */
   grow?: number;
   gc?: GcKind;
+  /** Legt beim Eintritt eine Kreatur aus den obersten n Karten ins Spiel: [n, höchster Manawert, Typ oder '']. */
+  dig?: [number, number, string];
+  /** Kommt als Kopie einer Kreatur ins Spiel. */
+  clone?: 1;
+  /** Lässt eine Kreatur neu eintreten: 1 = einmal, 2 = jeden Zug. */
+  flicker?: 1 | 2;
+  /** Eintrittsfähigkeiten lösen ein weiteres Mal aus. */
+  doubles?: 1;
+  /** Macht aus endlos eintretenden Kreaturen einen Sieg (z. B. Impact Tremors). */
+  etbPayoff?: 1;
+  /** Mittleres Bracket, das Spieler auf EDHREC Decks mit diesem Commander geben. */
+  label?: number;
   banned?: 1;
 }
 
@@ -62,6 +74,10 @@ export interface Combo {
   mana: number;
   twoCard: boolean;
   wins: boolean;
+  /** Endlos eintretende Kreaturen, gewinnt nur mit passender Karte. */
+  etb?: boolean;
+  /** Gewinnt erst im nächsten Zug, weil die Schleife nur das Spielfeld füllt. */
+  slow?: boolean;
   /** Karte, die Commander sein muss. */
   commander?: string;
   result: string;

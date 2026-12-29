@@ -70,3 +70,27 @@ describe('Zusatzbedingungen von Combos', () => {
     expect(found([card('Bloom Tender')])).toBe(true);
   });
 });
+
+describe('Klon-Ketten', () => {
+  const aang = card('Aang, at the Crossroads');
+  const fill = (names: string[]): Deck => {
+    const main = [...names.map((n) => ({ card: card(n), qty: 1 })), { card: card('Forest'), qty: 38 }, { card: card('Grizzly Bears'), qty: 61 - names.length }];
+    return { name: 'x', commanders: [aang], main, combos: data.combos.find([aang, ...main.map((d) => d.card)], [aang]) };
+  };
+  const clones = ['Clone', 'Spark Double', 'Stunt Double', 'Mirror Image', 'Phyrexian Metamorph', 'Altered Ego', 'Glasspool Mimic', 'Jwari Shapeshifter', 'Flesh Duplicate', 'Vizier of Many Faces'];
+  it('erkennt Klon + Felidar Guardian mit Aang als Siegweg', () => {
+    const deck = fill([...clones, 'Felidar Guardian']);
+    expect(deck.combos.some((c) => c.wins && c.cards.includes('Felidar Guardian') && c.cards.includes(aang.name))).toBe(true);
+    const without = analyze(fill(clones), DEFAULTS), withCombo = analyze(deck, DEFAULTS);
+    expect(without.sim.comboShare).toBe(0);
+    expect(withCombo.sim.comboShare).toBeGreaterThan(0.2);
+    expect(withCombo.sim.win[0]).toBeLessThanOrEqual(without.sim.win[0]);
+    expect(withCombo.raw).toBeGreaterThan(without.raw);
+    expect(withCombo.sim.example.length).toBe(withCombo.sim.win[1] - (withCombo.sim.example.at(-1)!.events.some((e) => e.includes('next turn')) ? 1 : 0));
+  });
+  it('zählt dieselbe Combo ohne passende Karte nicht als Sieg', () => {
+    const cards = [card('Clone'), card('Felidar Guardian'), card('Grizzly Bears')];
+    expect(data.combos.find(cards, []).some((c) => c.wins)).toBe(false);
+  });
+  it('hält Path to Exile nicht für Ramp', () => expect(card('Path to Exile').ramp).toBeUndefined());
+});

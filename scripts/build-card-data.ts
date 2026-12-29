@@ -135,9 +135,9 @@ for (const t of tagFile) {
 }
 if (!tagById.size) throw new Error('Keine Tags gelesen. Hat sich das Format von oracle-tags geändert?');
 
-const strength = JSON.parse(await readFile('scripts/commander-strength.json', 'utf8')) as Record<string, number>;
+const strength = JSON.parse(await readFile('scripts/commander-strength.json', 'utf8')) as Record<string, [number, number]>;
 const pairs = new Map<string, [string, number][]>();
-for (const [name, x] of Object.entries(strength)) {
+for (const [name, [x]] of Object.entries(strength)) {
   const [a, b] = name.split(' // ');
   if (!b) continue;
   pairs.set(a, [...(pairs.get(a) ?? []), [b, x]]);
@@ -155,7 +155,7 @@ const out = cards
       const wants = commanderWants(c.oracle_text ?? (c.card_faces ?? []).map((f) => f.oracle_text ?? '').join('\n'), tribes);
       if (wants.length) card.wants = wants;
       const own = strength[card.name] ?? strength[card.name.split(' // ')[0]];
-      if (own !== undefined) card.strength = own;
+      if (own) [card.strength, card.label] = own;
       if (pairs.has(card.name)) card.pairs = pairs.get(card.name);
     }
     const more = flavor.get(card.id);

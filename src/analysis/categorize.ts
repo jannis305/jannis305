@@ -40,7 +40,7 @@ const NOT_MLD = new Set(['Break the Ice', 'Destructive Flow', 'Drought', 'Earthl
   'Stoneshaker Shaman', 'Tainted Aether', "Tsabo's Web", 'Whims of the Fates', 'Curse of the Cabal', 'Storm Cauldron', 'Pox', 'Pox Plague']);
 
 const num = (w: string | undefined) =>
-  ({ x: 3, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 } as Record<string, number>)[w ?? ''] ??
+  ({ x: 3, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 } as Record<string, number>)[w ?? ''] ??
   (Number(w) || 1);
 
 function gcKind(name: string, c: Partial<Card>): GcKind {
@@ -141,6 +141,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (has('removal') && !isLand && !c.wipe && !c.counter) c.removal = isSpell ? speed : speed * 0.7;
   const hits = has('removal-artifact', 'removal-enchantment', 'removal-permanent', 'removal-nonland', 'removal-noncreature') ||
     /(destroy|exile|return) [^.]*(artifact|enchantment|permanent)/.test(text);
+  // Path to Exile und Ähnliches gibt dem Gegner Länder.
+  if (isSpell && c.removal) delete c.ramp;
   if ((c.removal || c.wipe) && hits) c.hitsStax = 1;
   if (!isLand && isInstant && has('protection') && !c.removal && !c.counter) c.protect = speed;
 
@@ -163,6 +165,14 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     else c.power = (c.power ?? 0) + Math.min(6, made);
   } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
   else if (repeats && /each opponent loses/.test(text)) c.grow = 1.5;
+
+  // Eintrittsfähigkeiten
+  const dig = /when(?:ever)? [^.]*?\benters\b[^.]*, (?:look at|reveal) the top (\w+) cards of your library\. (?:you may )?put (?:a|an|all|any number of) (?:([a-z]+) )?(?:creature|permanent) cards?(?: with mana value (\d+) or less)?[^.]*onto the battlefield/.exec(text);
+  if (dig) c.dig = [num(dig[1]), dig[3] ? Number(dig[3]) : 99, (dig[2] ?? '').replace(/^\w/, (x) => x.toUpperCase())];
+  if (isCreature && /enters? (?:the battlefield )?(?:tapped )?as a copy of (?:any|a|another)[^.]*(?:creature|permanent)/.test(text)) c.clone = 1;
+  if (has('flicker-creature', 'flicker-permanent', 'flicker-nonland') && !isLand) c.flicker = !isSpell && /at the beginning of|\}: exile|whenever [^.]*attacks/.test(text) ? 2 : 1;
+  if (/enters?\b|entering/.test(text) && /triggers an additional time/.test(text)) c.doubles = 1;
+  if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;

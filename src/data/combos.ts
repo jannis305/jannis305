@@ -14,11 +14,12 @@ export interface ComboFile {
   results: string[];
   /** Karten, die eine Zusatzbedingung erfüllen, z. B. alle Persist-Kreaturen. */
   needs: number[][];
-  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt), Ergebnisse, Position des Commanders oder -1, Bedingungen] */
+  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt, 4 endlos Eintritte), Ergebnisse, Position des Commanders oder -1, Bedingungen] */
   list: [number[], number, number, number, number[], number, number[]?][];
 }
 
 const DIRECT = /^(near-)?infinite (combat (phases|damage)|damage|lifeloss|turns|mill\b|poison)|^infinite creature tokens|^win the game|each opponent loses the game|^infinite combat/i;
+const ETB = /^infinite (creature etb|etb)/i;
 const MANA = /^infinite (\w+ )?mana\b/i;
 /** Trifft nur eine Person oder schadet dem eigenen Deck. */
 const NARROW = /target opponent|self-mill|to all players/i;
@@ -41,7 +42,7 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
     const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [
       v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0), v.manaValueNeeded,
-      (two ? 1 : 0) | (wins ? 2 : 0), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
+      (two ? 1 : 0) | (wins ? 2 : 0) | (!wins && out.some((r) => ETB.test(r)) ? 4 : 0), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
       ...(needs.length ? [needs] as [number[]] : [] as []),
     ];
   });
@@ -61,6 +62,7 @@ export class ComboIndex {
         cards: names, extra, mana, twoCard: Boolean(bits & 1), wins: Boolean(bits & 2),
         result: results.map((i) => file.results[i]).join(', '),
       };
+      if (bits & 4) combo.etb = true;
       if (cmd >= 0) combo.commander = names[cmd];
       if (needs) this.needs.set(combo, needs.map((i) => sets[i]));
       const have = this.byFirst.get(names[0]);
@@ -70,9 +72,16 @@ export class ComboIndex {
   find(cards: Card[], commanders: Card[]): Combo[] {
     const has = new Set(cards.map((c) => c.name));
     const cmd = new Set(commanders.map((c) => c.name));
+    // Endlos eintretende Kreaturen gewinnen erst mit einer Karte, die davon profitiert.
+    const payoffCommander = commanders.find((c) => c.etbPayoff || c.dig);
+    const payoff = payoffCommander ?? cards.find((c) => c.etbPayoff);
+    const finish = (x: Combo): Combo => (!x.etb || !payoff || x.cards.includes(payoff.name) ? x
+      : payoffCommander ? { ...x, wins: true, cards: [...x.cards, payoff.name], slow: !payoff.etbPayoff }
+        : { ...x, wins: true, extra: x.extra + 1 });
     return cards.flatMap((c) => this.byFirst.get(c.name) ?? [])
       .filter((x) => x.cards.every((n) => has.has(n)) && (!x.commander || cmd.has(x.commander)))
       .filter((x) => (this.needs.get(x) ?? []).every((ok) => cards.some((c) => ok.has(c.name) && !x.cards.includes(c.name))))
+      .map(finish)
       .sort((a, b) => Number(b.wins) - Number(a.wins) || Number(b.twoCard) - Number(a.twoCard) || a.cards.length + a.extra - b.cards.length - b.extra);
   }
 }

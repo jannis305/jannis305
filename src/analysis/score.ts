@@ -21,6 +21,8 @@ export interface Analysis {
   playsLike: number;
   counts: { lands: number; ramp: number; draw: number; tutors: number; removal: number; counters: number; wipes: number; gameChangers: number; avgMv: number; staxAnswers: number };
   combos: Combo[];
+  /** Karten, deren Wirkung die Bewertung nicht kennt. Kreaturen zählen dann nur als Angreifer. */
+  unread: string[];
   cardCount: number;
 }
 
@@ -30,6 +32,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / half)));
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
+
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -135,6 +139,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
       gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
     combos: deck.combos,
+    unread: spells.map((d) => d.card).filter((c) => !EFFECTS.some((k) => c[k]) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
     cardCount: all.reduce((s, d) => s + d.qty, 0),
   };
 }
