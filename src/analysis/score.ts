@@ -36,7 +36,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom', 'lends', 'wake', 'untaps', 'twin', 'crew', 'pump', 'surge', 'flock'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -79,7 +79,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const taste = favorites(casts.map((d) => d.card));
   const saves = (c: Card) => (c.cheaper ? casts.reduce((x, d) => x + d.qty * discount(c, d.card, taste), 0) / Math.max(1, casts.reduce((x, d) => x + d.qty, 0)) : 0);
   const rampOf = (c: Card) => {
-    const v = (c.land ? (c.ramp ?? 0) : (c.ramp ?? 0) + (c.burst ?? 0) * 0.8 + saves(c));
+    const v = (c.land ? (c.ramp ?? 0) : (c.ramp ?? 0) + (c.burst ?? 0) * 0.8 + saves(c) + (c.lends ? 2 : 0));
     return v ? (v * 2.2) / (1 + c.mv) : 0;
   };
   const tempo = clamp(speed * 0.7 + sat(sum(rampOf) * f.ramp, 10) * 0.3);
@@ -150,7 +150,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
     stax: { score: staxScore, plan: staxPlan, drivers: drivers(staxOf, 8) },
     counts: {
       lands, avgMv,
-      ramp: count((c) => !c.land && (c.ramp || c.burst || saves(c) >= 0.25)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
+      ramp: count((c) => !c.land && (c.ramp || c.burst || c.lends || saves(c) >= 0.25)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
       removal: count((c) => c.removal), counters: count((c) => c.counter), wipes: count((c) => c.wipe),
       gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },

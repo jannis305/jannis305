@@ -6,6 +6,12 @@ export type Want = string;
 
 /** Auslösende Fähigkeit. „attacker“ zählt je Angreifer, „turn“ einmal pro Zug. */
 export interface Trigger {
+  /** Braucht einen Angriff dieser Kreatur: frisch und ohne Haste geht es noch nicht. */
+  fight?: 1;
+  /** Höchstens einmal pro Zug. */
+  once?: 1;
+  /** Typen der erzeugten Token, z. B. 'Elf Warrior'. */
+  kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
   on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies';
@@ -159,6 +165,27 @@ export interface Card {
   cheaper?: [number, string[]];
   /** Mana wächst mit: 'Creature', ein Typ wie 'Elf' oder 'Forest', 'power' (größte Stärke) oder 'grave' (Kreaturen im Graveyard). */
   bloom?: string;
+  /** Aktivierungskosten für bloom. */
+  bloomCost?: number;
+  /** bloom gilt erst ab so vielen Kreaturen (Growing Rites of Itlimoc). */
+  ripens?: number;
+  /** Eigene Kreaturen dieses Typs geben Mana: [Typ, Mana je Kreatur, Gruppengröße, 1 = auch frische]. */
+  lends?: [string, number, number, 0 | 1];
+  /** Enttappt jeden Zug eine Manakreatur für so viel Mana. */
+  wake?: number;
+  /** Enttappt einmal alle eigenen Kreaturen. */
+  untaps?: 1;
+  /** Kreaturen dieses Typs enttappen jeden Zug einmal und bekommen eine Marke (Dionus). */
+  twin?: string;
+  /** Tappt so viele Kreaturen dieses Typs, jeder Gegner verliert so viel Leben (Lathril). */
+  crew?: [number, string, number];
+  /** Überschüssiges Mana für das Team: [Kosten, Bonus (-1 = größte Stärke), 1 = nur einmal pro Zug]. */
+  pump?: [number, number, 0 | 1];
+  /** Ein Angreifer bekommt jeden Zug +1 je Kreatur dieses Typs (Timberwatch Elf). */
+  surge?: string;
+  /** Erzeugt einen Token je Kreatur dieses Typs (Elven Ambush). */
+  flock?: string;
+  kin?: string;
   /** Bringt eine große Kreatur ohne ihre Kosten ins Spiel. */
   cheat?: 1;
   /** Zahl der Token beim Eintritt. */

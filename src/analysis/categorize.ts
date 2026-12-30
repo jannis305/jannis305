@@ -190,6 +190,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell));
+  // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
+  if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
   if (!/\{X\}/.test(cost)) delete c.burnX;
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.

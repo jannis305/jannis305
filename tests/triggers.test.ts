@@ -24,7 +24,7 @@ describe('Auslösende Fähigkeiten', () => {
     expect(card('Doubling Season').doubleTokens).toBe(1);
   });
   it('zählt Auslöser der Gegner nur, wenn sie dir helfen', () => {
-    expect(readTeam('whenever an opponent casts a spell, create a 1/1 white soldier creature token.', 'X', false).trig).toEqual([{ on: 'turn', of: '', rivals: 3, bodies: 1, power: 1 }]);
+    expect(readTeam('whenever an opponent casts a spell, create a 1/1 white soldier creature token.', 'X', false).trig).toEqual([{ on: 'turn', of: '', rivals: 3, kin: 'Soldier', bodies: 1, power: 1 }]);
     expect(readTeam('whenever an opponent casts a spell, that player draws a card.', 'X', false).trig).toBeUndefined();
     expect(readTeam('whenever an opponent casts a spell, you may draw a card unless that player pays {1}.', 'X', false).trig).toBeUndefined();
     expect(card('Vazi, Keen Negotiator').trig).toBeUndefined();
@@ -254,5 +254,46 @@ describe('Mana Dorks und Kostensenker', () => {
     expect(run(s, 'Darksteel Gargoyle')).toBeLessThanOrEqual(run(plain, 'Darksteel Gargoyle'));
     expect(run(s, 'Myr Enforcer')).toBeLessThan(run(plain, 'Myr Enforcer') - 0.2);
     expect(run(s, 'Colossal Dreadmaw')).toBeCloseTo(run(plain, 'Colossal Dreadmaw'), 0);
+  });
+});
+
+describe('Elfen-Deck aus der Runde', () => {
+  const run = (cmd: string | Card, cards: [string | Card, number][], n = 600) => simulate({
+    name: 'x', combos: [], commanders: [typeof cmd === 'string' ? card(cmd) : cmd],
+    main: cards.map(([c, qty]) => ({ card: typeof c === 'string' ? card(c) : c, qty })),
+  }, n);
+  it('liest Mana aus Kreaturen', () => {
+    expect(card('Cryptolith Rite')).toMatchObject({ lends: ['Creature', 1, 1, 0] });
+    expect(card('Cryptolith Rite').ramp).toBeUndefined();
+    expect(card('Heritage Druid').lends).toEqual(['Elf', 1, 3, 1]);
+    expect(card('Marwyn, the Nurturer')).toMatchObject({ bloom: 'self', ramp: 1 });
+    expect(card('Cloudpost').bloom).toBe('Locus');
+    expect(card('Wirewood Symbiote').wake).toBe(1);
+    expect(card('Chromatic Lantern').ramp).toBe(1);
+    expect(card('Joiner Adept').ramp).toBeUndefined();
+  });
+  it('liest Lathril, Lords und Pump-Fähigkeiten', () => {
+    expect(card('Lathril, Blade of the Elves')).toMatchObject({ crew: [10, 'Elf', 10] });
+    expect(card('Lathril, Blade of the Elves').trig?.[0]).toMatchObject({ kin: 'Elf Warrior', fight: 1 });
+    expect(card('Etali, Primal Storm').trig?.[0].fight).toBe(1);
+    expect(card('Elvish Warmaster').trig?.[0]).toMatchObject({ on: 'etb', of: 'Elf', once: 1 });
+    expect(card('Galadhrim Brigade').anthem).toBe(1);
+    expect(card('Elvish Champion').anthem).toBe(1);
+    expect(card('Ezuri, Renegade Leader').pump).toEqual([5, 3, 0]);
+    expect(card('Tyvar, the Pummeler').pump).toEqual([5, -1, 0]);
+  });
+  it('wird mit Cryptolith Rite und Marwyn schneller', () => {
+    const rest: [string, number][] = [['Forest', 34], ['Elvish Warrior', 28], ['Colossal Dreadmaw', 25]];
+    for (const n of ['Cryptolith Rite', 'Marwyn, the Nurturer']) {
+      const c = card(n);
+      const off = { ...c, lends: undefined, bloom: undefined };
+      expect(run('Jedit Ojanen', [...rest, [c, 12]]).typical).toBeLessThan(run('Jedit Ojanen', [...rest, [off, 12]]).typical);
+    }
+  });
+  it('tappt mit Lathril zehn Elfen für 10 Schaden je Gegner', () => {
+    const cards: [string, number][] = [['Forest', 36], ['Elvish Warrior', 45], ['Elvish Promenade', 18]];
+    const x = run('Lathril, Blade of the Elves', cards);
+    expect(x.example.flatMap((t) => t.events).some((e) => /tap 10 for 10 each/.test(e))).toBe(true);
+    expect(x.typical).toBeLessThan(run({ ...card('Lathril, Blade of the Elves'), crew: undefined }, cards).typical);
   });
 });
