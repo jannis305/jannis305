@@ -149,6 +149,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const hits = has('removal-artifact', 'removal-enchantment', 'removal-permanent', 'removal-nonland', 'removal-noncreature') ||
     /(destroy|exile|return) [^.]*(artifact|enchantment|permanent)/.test(text);
   // Path to Exile und Ähnliches gibt dem Gegner Länder.
+  // Mana nur für Fähigkeiten bezahlt keine Zauber.
+  if (/spend this mana only to activate (?!an ability or cast)/.test(text)) { delete c.ramp; delete c.burst; }
   if (isSpell && c.removal) delete c.ramp;
   if ((c.removal || c.wipe) && hits) c.hitsStax = 1;
   if (!isLand && isInstant && has('protection') && !c.removal && !c.counter) c.protect = speed;

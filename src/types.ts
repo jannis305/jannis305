@@ -6,6 +6,8 @@ export type Want = string;
 
 /** Auslösende Fähigkeit. „attacker“ zählt je Angreifer, „turn“ einmal pro Zug. */
 export interface Trigger {
+  /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
+  tap?: 1;
   on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies';
   /** Bei 'ping' (Gegner verliert Leben): 'exact' = genau 1, 'burn' = nur ohne Kampf. Sonst: verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
   of: string;
@@ -111,6 +113,8 @@ export interface Card {
   /** +N für alle eigenen Kreaturen. */
   anthem?: number;
   haste?: 1;
+  /** Fähigkeiten eigener Kreaturen gehen sofort, angreifen dürfen sie nicht (Tyvar, Thousand-Year Elixir). */
+  quick?: 1;
   /** Doppelschlag oder zusätzlicher Angriff. */
   twice?: 1;
   /** Vervielfacht eigenen Schaden: [Faktor, auch im Kampf]. */

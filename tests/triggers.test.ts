@@ -173,7 +173,7 @@ describe('Graveyard', () => {
 
 describe('Nethroi-Liste aus der Runde', () => {
   it('liest Mill-Motoren, Protean Hulk und Karten mit Land-Rückseite', () => {
-    expect(card('Hermit Druid').trig).toEqual([{ on: 'turn', of: '', mill: -1, cards: 1 }]);
+    expect(card('Hermit Druid').trig).toEqual([{ on: 'turn', of: '', tap: 1, mill: -1, cards: 1 }]);
     expect(card('Mesmeric Orb').trig?.[0].mill).toBe(-2);
     expect(card('Out of the Tombs').trig?.[0]).toMatchObject({ mill: 2, more: 2 });
     expect(card('Doom Whisperer').mill).toBe(6);
@@ -193,5 +193,30 @@ describe('Nethroi-Liste aus der Runde', () => {
     const main = [{ card: card('Forest'), qty: 38 }, { card: card('Sol Ring'), qty: 10 }, ...['Protean Hulk', 'Viscera Seer', 'Zulaport Cutthroat'].map((n) => ({ card: card(n), qty: 12 })), { card: card('Gray Ogre'), qty: 15 }];
     const log = simulate({ name: 'x', commanders: [card('Jedit Ojanen')], main, combos: [] }, 200).example.flatMap((t) => t.events);
     expect(log.some((x) => x.startsWith('Protean Hulk fetches'))).toBe(true);
+  });
+});
+
+describe('Haste', () => {
+  it('unterscheidet Haste und Fähigkeiten „as though those creatures had haste“', () => {
+    for (const n of ['Tyvar, Jubilant Brawler', 'Shang-Chi, Master of Kung Fu', 'Thousand-Year Elixir']) {
+      expect(card(n).quick).toBe(1);
+      expect(card(n).haste).toBeUndefined();
+    }
+    expect(card('Concordant Crossroads').haste).toBe(1);
+    expect(card('Fervor').haste).toBe(1);
+    expect(card('Craterhoof Behemoth').quick).toBeUndefined();
+  });
+  it('zählt Mana nur für Fähigkeiten nicht als Ramp', () => {
+    expect(card('Shang-Chi, Master of Kung Fu').ramp).toBeUndefined();
+    expect(card('Automated Artificer').ramp).toBe(1);
+  });
+  it('macht Decks mit vielen Manakreaturen schneller', () => {
+    const run = (extra: Card) => simulate({ name: 'x', commanders: [card('Jedit Ojanen')], combos: [], main: [
+      { card: card('Forest'), qty: 36 }, { card: card('Llanowar Elves'), qty: 20 }, { card: card('Colossal Dreadmaw'), qty: 33 }, { card: extra, qty: 10 }] }, 1500).typical;
+    // Dieselbe Karte mit und ohne die Wirkung.
+    const elixir = card('Thousand-Year Elixir'), crossroads = card('Concordant Crossroads');
+    const [slow, quick] = [run({ ...elixir, quick: undefined, draw: 0.1 }), run({ ...elixir, draw: 0.1 })];
+    expect(quick).toBeLessThan(slow);
+    expect(run(crossroads)).toBeLessThan(run({ ...crossroads, haste: undefined }) - 0.2);
   });
 });

@@ -129,7 +129,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
   const tap = isSpell ? null : /(?:^|\n)(?:\{[\dwubrg]\}, )?\{t\}: ([^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
-  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
+  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
@@ -187,6 +187,8 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     if (/haste/.test(m[2])) out.haste = 1;
     if (/double strike/.test(m[2])) out.twice = 1;
   }
+  if (!isSpell && /(?:^|\n)all creatures have haste/.test(text)) out.haste = 1;
+  if (/activate abilities of (?:other )?creatures you control as though those creatures had haste/.test(text)) out.quick = 1;
   // Angriff für einen Zug, z. B. Craterhoof Behemoth oder Overrun.
   const over = /creatures you control (?:get|gain)[^."]*\+(x|\d+)\/\+(?:x|\d+)[^."]*until end of turn/.exec(text);
   if (over && !/whenever|\}:/.test(text)) out.overrun = over[1] === 'x' ? -1 : Number(over[1]);
