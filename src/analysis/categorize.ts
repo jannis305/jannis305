@@ -54,7 +54,9 @@ function gcKind(name: string, c: Partial<Card>): GcKind {
 export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const faces = raw.card_faces ?? [];
   const front = faces[0];
-  const text = (raw.oracle_text ?? faces.map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
+  // Rückseite als Land: Dann beschreibt nur die Vorderseite den Zauber.
+  const orLand = faces.length === 2 && /\bLand\b/.test(faces[1].type_line ?? '') && !/\bLand\b/.test(front?.type_line ?? '') && !/transform/i.test(raw.layout ?? '');
+  const text = (raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
     .replace(/\([^)]*\)/g, '');
   const type = raw.type_line ?? front?.type_line ?? '';
   const frontType = type.split(' // ')[0];
@@ -86,6 +88,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/Background/.test(frontType)) c.cmd = 1;
   if (/\bpartner\b|friends forever|choose a background|doctor's companion/.test(text) || /Background|Time Lord/.test(frontType)) c.partner = 1;
 
+  if (orLand) c.orLand = 1;
+
   const makes = (raw.produced_mana ?? []).filter((m) => 'WUBRG'.includes(m)).join('');
   if (makes) c.makes = makes;
 
@@ -105,7 +109,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     const sacrifices = /sacrifice (this artifact|this creature|this token|~)/.test(text) || (taps && /sacrifice/.test(taps[0]));
     if (taps && !isSpell) {
       const symbols = (taps[1].split(' or ')[0].match(/\{[^}]+\}/g) ?? []).length;
-      const out = Math.max(symbols, /two mana|two|{c}{c}/.test(taps[1]) ? 2 : 1, /three mana/.test(taps[1]) ? 3 : 1);
+      const out = Math.max(symbols, /for each color among permanents you control/.test(text) ? 2 : 0, /two mana|two|{c}{c}/.test(taps[1]) ? 2 : 1, /three mana/.test(taps[1]) ? 3 : 1);
       if (sacrifices && /, sacrifice[^:]*: add/.test(text)) c.burst = Math.max(0, out - mv);
       else c.ramp = out;
       if (/doesn't untap during your untap step/.test(text)) { c.ramp = undefined; c.burst = Math.max(1, out - mv); }
@@ -113,7 +117,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
       c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
       c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
-    } else if (has('ramp')) {
+    } else if (has('ramp') && !(orLand && !/add \{|add \w+ mana|land card|treasure/.test(text))) {
       c.ramp = 1;
     }
   } else if (taps) {
@@ -121,6 +125,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     if (symbols >= 2 && !/spend this mana only/.test(text)) c.ramp = symbols - 1;
     else if (/for each/.test(taps[1])) c.ramp = 2;
   }
+
+  if (c.ramp && /for each color among permanents you control, add one mana/.test(text)) c.ramp = 2;
 
   // Suchen (Landsuche zählt als Ramp)
   if ([...tags].some((t) => /^tutor-(card|creature|artifact|enchantment|instant|sorcery|permanent|legendary|planeswalker)/.test(t) && t !== 'tutor-artifact-land')) {
@@ -152,7 +158,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (has('mass-land-denial') && !/Planeswalker/.test(type) && !NOT_MLD.has(raw.name)) c.mld = 1;
   const stax = staxLevel(raw.name, text, tags, isSpell);
   if (stax) c.stax = stax;
-  if (/you win the game|loses? the game/.test(text) && !/can't (win|lose)/.test(text)) c.finisher = 1;
+  if (/you win the game|(?<!you )loses? the game/.test(text) && !/can't (win|lose)/.test(text)) c.finisher = 1;
   else if (/creatures you control (get|gain|have)[^.]*\+(x|[3-9])\/\+(x|[3-9])|additional combat phase|double (the )?(power|damage)|deals? double/.test(text)) c.finisher = 0.7;
   else if (/each opponent loses (x|that much|\d+) life/.test(text)) c.finisher = 0.35;
 

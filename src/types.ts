@@ -26,8 +26,10 @@ export interface Trigger {
   swarm?: 1;
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
   might?: 1;
-  /** Karten aus der eigenen Bibliothek in den Graveyard. */
+  /** Karten aus der eigenen Bibliothek in den Graveyard. -1 = bis zum ersten Standardland, -2 = je enttapptem Permanent. */
   mill?: number;
+  /** Millt jeden Zug so viele Karten mehr. */
+  more?: number;
   raise?: Raise;
   /** Löst auch aus, wenn Kreaturenkarten sonst in den Graveyard kommen oder ihn verlassen. */
   churn?: 1;
@@ -129,7 +131,17 @@ export interface Card {
   mutate?: number;
   mutRaise?: Raise;
   /** Opfert beliebig viele Kreaturen ohne Kosten. Zahl = Mana je Opfer, 'mill' = Karten nach Stärke. */
-  outlet?: 'free' | 'mill' | number;
+  outlet?: 'free' | 'mill' | 'draw' | number;
+  /** Holt beim Sterben Kreaturen mit zusammen so viel Manawert ins Spiel (Protean Hulk). */
+  legacy?: number;
+  /** Verdoppelt bei jedem Angriff seine Marken. */
+  swells?: 1;
+  /** Beim Eintritt Marken auf alle Kreaturen, die diesen Zug kamen. */
+  rally?: number;
+  /** Wirft jeden Zug eine Kreatur ab und sucht eine andere (Fauna Shaman). */
+  swaps?: 1;
+  /** Kann stattdessen als Land gespielt werden. */
+  orLand?: 1;
   /** Eigene Kreaturen kehren nach dem Tod einmal zurück (Luminous Broodmoth). */
   again?: 1;
   /** Kommt mit so vielen +1/+1-Marken, -1 = Kreaturen im Graveyard. */

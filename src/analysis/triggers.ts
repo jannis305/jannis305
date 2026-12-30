@@ -7,7 +7,7 @@ const cap = (x: string) => x.replace(/^\w/, (y) => y.toUpperCase());
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
 function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'> | null {
   // Angenommen wird je Gegner und Runde: eine Karte, ein Zauber, ein Mana-Land, alle zwei Runden eine Kreatur.
-  if (/same name/.test(c)) return null;
+  if (/spell with the same name/.test(c)) return null;
   const often = /second|third|except the first|during your turn/.test(c) ? 0.25 : /mana value|instant or sorcery/.test(c) ? 0.5 : /casts (a|an|their first) (noncreature|creature|artifact|enchantment|instant)/.test(c) ? 0.5 : 1;
   if (/(opponent|player)('s)? (draws|casts|taps a land)|(each|an) (opponent|player)'s (upkeep|draw step|end step)|each upkeep/.test(c)) return { on: 'turn', of: '', rivals: 3 * often };
   if (/enters? under an opponent|opponents? controls? enters?/.test(c)) return { on: 'turn', of: '', rivals: 1.5 };
@@ -40,6 +40,7 @@ function milled(e: string): number {
   if (m) return Math.min(12, num(m[1]));
   m = /(?:reveal|look at) the top (\w+) cards of your library[^]*?rest into your graveyard/.exec(e);
   if (m) return Math.max(1, num(m[1]) - 1);
+  if (/until you reveal a basic land[^]*into your graveyard/.test(e)) return -1;
   m = /\bsurveil (\d+)/.exec(e);
   return m ? Math.ceil(Number(m[1]) / 2) : 0;
 }
@@ -126,7 +127,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     if (when && Object.keys(what).length && !/^(you may )?(pay|sacrifice)/.test(m[2])) trig.push({ ...when, ...what });
   }
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
-  const tap = isSpell ? null : /(?:^|\n)(?:\{\d\}, )?\{t\}: ([^\n]*)/.exec(text);
+  const tap = isSpell ? null : /(?:^|\n)(?:\{[\dwubrg]\}, )?\{t\}: ([^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
   if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards)) trig.push({ on: 'turn', of: '', ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
@@ -145,14 +146,28 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const back = raised(/whenever this creature mutates, ([^\n]*)/.exec(text)?.[1] ?? '');
     if (back) out.mutRaise = back;
   }
-  const sac = isSpell ? null : /(?:^|\n)sacrifice (?:a|another) (?:creature|permanent)[^:\n]*: ([^\n]*)/.exec(text);
+  const sac = isSpell ? null : /(?:^|\n)(?:pay \d+ life, )?sacrifice (?:a|another) (?:creature|permanent)[^:\n]*: ([^\n]*)/.exec(text);
   if (sac && !/activate only (?:once|as)/.test(sac[1])) {
     const add = /^add ((?:\{\w\})+)/.exec(sac[1]);
-    out.outlet = add ? add[1].length / 3 : /player mills cards equal to/.test(sac[1]) ? 'mill' : 'free';
+    out.outlet = add ? add[1].length / 3 : /player mills cards equal to/.test(sac[1]) ? 'mill' : /^draw cards equal to/.test(sac[1]) ? 'draw' : 'free';
   }
   if (/whenever a (?:nontoken )?creature you control[^,.]* dies, return it to the battlefield/.test(text)) out.again = 1;
   const marks = /enters with (\w+) \+1\/\+1 counters? on it( for each creature card in your graveyard)?/.exec(text);
   if (marks && /^(a|two|three|four|five|six|seven|eight|ten)$/.test(marks[1]) && (marks[2] || !/for each|if /.test(text.slice(marks.index, marks.index + 120).split('.')[0]))) out.marks = marks[2] ? -1 : num(marks[1]);
+  const legacy = /when this creature dies, search your library for any number of creature cards with total mana value (\d+) or less, put them onto the battlefield/.exec(text);
+  if (legacy) out.legacy = Number(legacy[1]);
+  if (/whenever this creature attacks, double the number of \+1\/\+1 counters/.test(text)) out.swells = 1;
+  const rally = /put (\w+) \+1\/\+1 counters? on each of any number of target creatures that entered this turn/.exec(text);
+  if (rally) out.rally = num(rally[1]);
+  if (/\{t\}, discard a creature card: search your library for a creature card/.test(text)) out.swaps = 1;
+  // Leben gegen Millen, z. B. Doom Whisperer: anfangs mehrfach, danach etwas weniger.
+  const pay = /(?:^|\n)pay \d life: surveil (\d+)/.exec(text);
+  if (pay) { out.mill = 3 * Number(pay[1]); trig.push({ on: 'turn', of: '', mill: Number(pay[1]) }); }
+  if (/whenever a permanent becomes untapped, that permanent's controller mills a card/.test(text)) trig.push({ on: 'turn', of: '', mill: -2 });
+  if (/put two \w+ counters on this \w+, then mill cards equal to the number/.test(text)) trig.push({ on: 'turn', of: '', mill: 2, more: 2 });
+  // Loyalitätsfähigkeit, die den Graveyard nutzt, einmal beim Ausspielen.
+  const minus = /(?:^|\n)[−-]\d+: ([^\n]*)/.exec(text)?.[1] ?? '';
+  if (!isSpell && milled(minus) > 0 && raised(minus)) { out.mill = milled(minus); out.raise = raised(minus); }
   // Ersetzt jedes Ziehen (Underrealm Lich).
   if (/if you would draw a card, instead look at the top three[^]*rest into your graveyard/.test(text)) trig.push({ on: 'turn', of: '', mill: 2 });
   const free = once && loot(once);

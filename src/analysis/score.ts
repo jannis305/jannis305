@@ -36,7 +36,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand'] as const;
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -83,7 +83,8 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   // Konstanz
   const tutorOf = (c: Card) => (c.tutor ? c.tutor * Math.max(0.5, 1.4 - c.mv * 0.13) * f.tutor : 0);
   const drawOf = (c: Card, cmd: boolean) => (c.draw ? c.draw * Math.max(0.5, 1.3 - c.mv * 0.1) * (cmd ? 2.5 : 1) : 0);
-  const mana = manaBase(deck, all, lands, avgMv);
+  // Karten mit Land auf der Rückseite zählen als Dreiviertelland.
+  const mana = manaBase(deck, all, lands + count((c) => c.orLand) * 0.75, avgMv, lands);
   const consistency = sat(sum(tutorOf), 4.5) * 0.57 + mana.score * 0.43;
   // Halb nach Karten in der Liste, halb danach, was in den Testpartien wirklich ankommt.
   const cardFlow = sat(sum(drawOf), 8) * 0.5 + sat(sim.cards, 5) * 0.5;
@@ -96,7 +97,9 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const winCombos = deck.combos.filter((c) => c.wins).sort((a, b) => comboOf(b) - comboOf(a));
   const comboScore = clamp(
     ((winCombos[0] ? comboOf(winCombos[0]) : 0) + (winCombos.length > 1 ? sat(winCombos.length - 1, 5) * 0.3 : 0)) * f.combo);
-  const finishOf = (c: Card) => (c.finisher ?? 0) + (c.extraTurn ? 0.4 : 0);
+  // Massen-Reanimation entscheidet Spiele, als Commander ist sie immer verfügbar.
+  const massRaise = (c: Card) => (c.mutRaise ?? c.raise ?? [0])[0] >= 3;
+  const finishOf = (c: Card, cmd = false) => (c.finisher ?? (massRaise(c) || c.legacy || c.swells ? 0.7 : 0)) * (cmd && massRaise(c) ? 3 : 1) + (c.extraTurn ? 0.4 : 0);
   const finish = sat(sum(finishOf), 5) * 0.6;
   const lockScore = staxPlan ? clamp(staxScore * 0.75 * settings.stax) : 0;
   // Wer den Tisch vor allem mit Burn leert, hat einen Siegweg, den Blocker nicht aufhalten.
@@ -125,7 +128,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
     wins: {
       score: wins,
       drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),
-      note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : burnScore >= 15 ? 'Wins mostly with burn' : 'No winning combo found',
+      note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : burnScore >= 15 ? 'Wins mostly with burn' : deck.commanders.some(massRaise) ? 'Wins with mass reanimation' : 'No winning combo found',
     },
     interaction: { score: interaction, drivers: drivers(interOf), note: `${count((c) => c.removal)} removal, ${plural(count((c) => c.counter), 'counterspell')}, ${plural(count((c) => c.wipe), 'board wipe')}` },
     power: { score: power, drivers: drivers(powerOf), note: `${plural(count((c) => c.gc), 'Game Changer')}` },
@@ -175,7 +178,7 @@ export function grade(points: number, min: number): { fine: string; playsLike: n
   return { fine: `${min}${sign}`, playsLike };
 }
 
-function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number, avgMv: number) {
+function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number, avgMv: number, shown = lands) {
   const cheapRamp = all.reduce((s, d) => s + (!d.card.land && (d.card.ramp || d.card.burst) && d.card.mv <= 2 ? d.qty : 0), 0);
   const want = clamp(31 + avgMv * 2.2 - cheapRamp * 0.45, 26, 40);
   const missing = Math.max(0, want - lands);
@@ -196,7 +199,7 @@ function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number,
   const tapped = all.reduce((s, d) => s + (d.card.tapped ?? 0) * d.qty, 0);
   const tappedScore = clamp(100 - (tapped / Math.max(1, lands)) * 130);
   const name: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
-  const note = missing > 3 || lands - want > 8 ? `${lands} lands, about ${Math.round(want)} would fit better`
-    : colorScore < 75 ? `Few sources for ${name[worst]}` : `${lands} lands, solid mana base`;
+  const note = missing > 3 || lands - want > 8 ? `${shown} lands, about ${Math.round(want)} would fit better`
+    : colorScore < 75 ? `Few sources for ${name[worst]}` : `${shown} lands, solid mana base`;
   return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note };
 }

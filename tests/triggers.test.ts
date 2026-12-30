@@ -170,3 +170,28 @@ describe('Graveyard', () => {
     expect(run(cards).typical).toBeLessThan(run(cards, 'Jedit Ojanen').typical - 0.3);
   });
 });
+
+describe('Nethroi-Liste aus der Runde', () => {
+  it('liest Mill-Motoren, Protean Hulk und Karten mit Land-Rückseite', () => {
+    expect(card('Hermit Druid').trig).toEqual([{ on: 'turn', of: '', mill: -1, cards: 1 }]);
+    expect(card('Mesmeric Orb').trig?.[0].mill).toBe(-2);
+    expect(card('Out of the Tombs').trig?.[0]).toMatchObject({ mill: 2, more: 2 });
+    expect(card('Doom Whisperer').mill).toBe(6);
+    expect(card('Protean Hulk').legacy).toBe(6);
+    expect(card('Razaketh, the Foulblooded').outlet).toBe('free');
+    expect(card('Greater Good').outlet).toBe('draw');
+    expect(card('Guardian Project').trig?.[0]).toMatchObject({ on: 'etb', cards: 1 });
+    expect(card('Boggart Trawler')).toMatchObject({ orLand: 1 });
+    expect(card('Boggart Trawler').ramp).toBeUndefined();
+  });
+  it('wertet „you lose the game“ nicht als Sieg', () => {
+    expect(card('Pact of Negation').finisher).toBeUndefined();
+    expect(card("Thassa's Oracle").finisher).toBe(1);
+    expect(card('Door to Nothingness').finisher).toBe(1);
+  });
+  it('opfert Protean Hulk für neue Kreaturen', () => {
+    const main = [{ card: card('Forest'), qty: 38 }, { card: card('Sol Ring'), qty: 10 }, ...['Protean Hulk', 'Viscera Seer', 'Zulaport Cutthroat'].map((n) => ({ card: card(n), qty: 12 })), { card: card('Gray Ogre'), qty: 15 }];
+    const log = simulate({ name: 'x', commanders: [card('Jedit Ojanen')], main, combos: [] }, 200).example.flatMap((t) => t.events);
+    expect(log.some((x) => x.startsWith('Protean Hulk fetches'))).toBe(true);
+  });
+});
