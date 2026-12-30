@@ -204,7 +204,21 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   }
   if (/additional combat phase/.test(text) && !isSpell && /whenever|at the beginning/.test(text)) out.twice = 1;
   if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)/.test(text) && !isSpell) out.doubleTokens = 1;
-  if (!isSpell && /(?:^|\n)(?:[\w ]+ )?spells you cast (?:cost|of the chosen type cost)[^.]*less to cast/.test(text)) out.cheaper = 1;
+  const less = isSpell ? null : /(?:^|\n)(?:([\w ,]+?) )?spells (?:you cast )?(of the chosen type )?cost ((?:\{[\dwubrgx]\})+)[^.\n]*?less to cast([^.\n]*)/.exec(text);
+  if (less && !/that target|if /.test(less[4]) && !/other than yours|as long as/.test(less[1] ?? '')) {
+    const what = less[2] ? [/choose a creature type/.test(text) ? 'tribe' : 'kind']
+      : (less[1] ?? '').replace(/^during your turn,/, '').replace(/ spells\b| you cast\b/g, '').split(/,? (?:and|or) |, /).map((x) => x.trim()).filter((x) => x && x !== 'all');
+    out.cheaper = [/for each/.test(less[4]) || less[3] === '{x}' ? 2 : Number(/\d/.exec(less[3])?.[0] ?? Math.min(2, less[3].length / 3)), what];
+  }
+  // Manaquellen, die mit dem Board wachsen, z. B. Priest of Titania.
+  const pool = isSpell ? undefined : /\{t\}: (add [^\n]*)/.exec(text)?.[1];
+  if (pool) {
+    const m = /for each (\w+) (?:you control|on the battlefield)(?! named)|number of (\w+) (?:you control|on the battlefield)(?! with)/.exec(pool);
+    if (m && !/ with /.test(pool)) out.bloom = cap(m[1] ?? m[2].replace(/^elves$/, 'elf').replace(/ies$/, 'y').replace(/s$/, ''));
+    else if (/greatest power among creatures you control(?! that)/.test(pool)) out.bloom = 'power';
+    else if (/number of creature cards in your graveyard/.test(pool)) out.bloom = 'grave';
+    if (out.bloom && /\{[2-9]\}, \{t\}/.test(text)) delete out.bloom;
+  }
   if (/when this aura enters[^]*return enchanted creature card to the battlefield/.test(text)) out.cheat = 1;
   if (/(?:return|put) (?:target |up to one target |a |enchanted )?[^.]*creature card[^.]*(?:onto|to) the battlefield/.test(text) && isSpell && !/library|mana value [1-3] or less/.test(text)) out.cheat = 1;
   return out;

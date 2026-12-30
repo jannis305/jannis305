@@ -155,8 +155,10 @@ export interface Card {
   /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */
   overrun?: number;
   doubleTokens?: 1;
-  /** Macht eigene Zauber billiger. */
-  cheaper?: 1;
+  /** Macht passende eigene Zauber billiger: [Betrag, Arten]. Ohne Arten für alles, 'tribe'/'kind' = häufigste Art im Deck. */
+  cheaper?: [number, string[]];
+  /** Mana wächst mit: 'Creature', ein Typ wie 'Elf' oder 'Forest', 'power' (größte Stärke) oder 'grave' (Kreaturen im Graveyard). */
+  bloom?: string;
   /** Bringt eine große Kreatur ohne ihre Kosten ins Spiel. */
   cheat?: 1;
   /** Zahl der Token beim Eintritt. */

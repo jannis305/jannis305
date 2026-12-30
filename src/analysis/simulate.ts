@@ -113,6 +113,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
   const buries = [...lib, ...deck.commanders].some((c) => c.raise || c.mutRaise || c.trig?.some((t) => t.raise));
   const depth = digs || buries ? lib.length : 40;
 
+  const taste = favorites(lib);
+
   // Ab so viel Mana gehen Bedrohungen vor weiterem Ramp.
   const enough = Math.max(6, ...deck.commanders.map((c) => c.mv + 1));
 
@@ -163,6 +165,9 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       for (const t of trigs) if (t.on === 'ping' && (t.of !== 'exact' || each === 1)) for (let i = 0; i < Math.min(n, 10); i++) resolve(t);
     };
     const grave: Card[] = [];
+    const reducers: Card[] = [], bloomers: Card[] = [], landTypes: string[] = [];
+    /** Kosten nach allen Ermäßigungen. Farbiges Mana bleibt fällig. */
+    const cost = (c: Card) => (reducers.length ? Math.max(Math.min(c.mv, c.pips.length), c.mv - reducers.reduce((x, b) => x + discount(b, c, taste), 0)) : c.mv);
     let outlets = 0, sacMana = 0, sacMill = false, sacDraw = false, hydra = 0, swappers = 0, again = 0, tax = 0, mana = 0;
     let pile: Card | null = null;
     const churn = () => { for (const t of trigs) if (t.churn) resolve(t); };
@@ -188,6 +193,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       if (now) fresh = Math.max(0, fresh - size); else power = Math.max(0, power - size);
       for (const t of c.trig ?? []) { const i = trigs.indexOf(t); if (i >= 0) trigs.splice(i, 1); }
       if (c.ramp) sources -= c.ramp;
+      for (const list of [reducers, bloomers]) if (list.includes(c)) list.splice(list.indexOf(c), 1);
       if (c.grow) grow -= c.grow;
       if (c.anthem) anthem -= c.anthem;
       if (c.doubles) doublers--;
@@ -279,6 +285,15 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
     const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : c.type.includes(t.of));
     const casted = (c: Card) => { if (blinkers.length) away = true; for (const t of trigs) if (t.on === 'cast' && fits(t, c)) resolve(t); };
     const landed = () => { for (const t of trigs) if (t.on === 'land') resolve(t); };
+    /** Mana über das erste hinaus, z. B. ein weiteres je Elf. */
+    const blooms = (c: Card) => {
+      const t = c.bloom!;
+      const own = [...bodies, ...freshBodies];
+      const n = t === 'power' ? strongest : t === 'grave' ? grave.filter((x) => /Creature/.test(x.type)).length
+        : t === 'Creature' ? own.length + tokens + freshTokens
+        : own.filter((x) => x.type.includes(t)).length || landTypes.filter((x) => x.includes(t)).length || [...board].filter((id) => cardById.get(id)?.type.includes(t)).length;
+      return Math.min(15, Math.max(0, Math.floor(n) - 1));
+    };
     let place: (c: Card) => void = () => undefined;
     let need = new Set<string>();
 
@@ -299,7 +314,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       if (dredge) { grave.splice(grave.indexOf(dredge), 1); mill(dredge.dredge!); hand.push(dredge); say(`Dredge: ${front(dredge)}`); } else drawCard();
       for (let i = 0; i < Math.min(3, Math.floor(engines)); i++) extraCard();
 
-      mana = sources;
+      mana = sources + bloomers.reduce((x, c) => x + blooms(c), 0);
       const lands = hand.filter((c) => c.land).sort((a, b) => (b.ramp ?? 0) - (a.ramp ?? 0) || (a.tapped ?? 0) - (b.tapped ?? 0));
       // Ohne echtes Land dient eine Karte mit Land auf der Rückseite.
       if (!lands.length) { const back = hand.filter((c) => c.orLand).sort((a, b) => worth(a, turn) - worth(b, turn))[0]; if (back) { take(back); sources++; if (/Instant|Sorcery/.test(back.type) === false && rand() < 0.5) mana++; say(`Land: back of ${front(back)}`); landed(); } }
@@ -307,6 +322,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         const l = lands[0];
         take(l);
         board.add(l.id);
+        landTypes.push(l.type);
         say(`Land: ${front(l)}`);
         const made = 1 + (l.ramp ?? 0);
         sources += made;
@@ -344,7 +360,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         if (c.least) least = Math.max(least, c.least);
         if (c.doubles) doublers++;
         if (c.doubleTokens) tokenTimes = Math.min(4, tokenTimes * 2);
-        if (c.cheaper) { sources += 1; mana += 1; }
+        if (c.cheaper) reducers.push(c);
+        if (c.bloom && c.ramp) { bloomers.push(c); if (haste || quick || !/Creature/.test(c.type)) mana += blooms(c); }
         if (c.overrun) overrun = c.overrun < 0 ? -1 : Math.max(overrun, c.overrun);
         if (c.bodies) { freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; entered('', c.bodies * tokenTimes, 1, true); }
         if (c.ramp && /Sorcery/.test(c.type)) landed();
@@ -429,17 +446,17 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
           const missing = co.ids.filter((id) => !reach(id)).length;
           if (missing < bestMissing) { bestMissing = missing; best = co; }
           if (missing) continue;
-          const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cardById.get(id)!.mv), co.mana);
+          const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana);
           if (pay <= mana + burst && rand() < 0.65 ** co.extra) { won = turn + (co.slow ? 1 : 0); byCombo = true; say(`Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
         }
         if (won) break;
         need = new Set(best && bestMissing <= 2 ? best.ids : []);
 
-        const cast = hand.filter((c) => !c.land && c.mv <= mana);
+        const cast = hand.filter((c) => !c.land && cost(c) <= mana);
         const pick =
           cast.filter((c) => c.ramp && c.mv <= 4 && (turn <= 3 || sources < enough || c.mv === 0)).sort((a, b) => a.mv - b.mv)[0] ??
           cast.filter((c) => c.stax).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
-        if (pick) { take(pick); mana -= pick.mv; say(`Cast ${front(pick)}`); casted(pick); bonus(pick); enter(pick); continue; }
+        if (pick) { take(pick); mana -= cost(pick); say(`Cast ${front(pick)}`); casted(pick); bonus(pick); enter(pick); continue; }
 
         // Commander wie Nethroi: aufs Mutieren warten, bis sich der Graveyard lohnt, nach dem Opfern erneut.
         const boss = waiting.find((c) => c.mutRaise);
@@ -474,11 +491,11 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
           }
           if (outlets && !host && bodies.length + freshBodies.length > 1 && mana >= top.mutate! + tax + 2 && ripe(top.mutRaise!)) { say(`Sacrifice: ${front(top)}`); sacrifice(top); continue; }
         }
-        const cmd = waiting.find((c) => c.mv + (c.mutRaise ? tax : 0) <= mana + burst && (!c.mutRaise || turn >= 9));
+        const cmd = waiting.find((c) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && (!c.mutRaise || turn >= 9));
         if (cmd) {
-          if (cmd.mv > mana) for (const b of hand.filter((c) => c.burst && c.mv <= mana)) { take(b); mana += b.burst!; }
+          if (cost(cmd) > mana) for (const b of hand.filter((c) => c.burst && c.mv <= mana)) { take(b); mana += b.burst!; }
           waiting.splice(waiting.indexOf(cmd), 1);
-          mana -= cmd.mv + (cmd.mutRaise ? tax : 0);
+          mana -= cost(cmd) + (cmd.mutRaise ? tax : 0);
           if (cmd.mutRaise) pile = cmd;
           say(`Commander: ${front(cmd)}`); casted(cmd);
           enter(cmd, true);
@@ -486,7 +503,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         }
         const tutor = cast.find((c) => c.tutor && !c.legacy && !c.swaps);
         if (tutor) {
-          take(tutor); mana -= tutor.mv; enter(tutor);
+          take(tutor); mana -= cost(tutor); enter(tutor);
           say(`Tutor: ${front(tutor)}`);
           const want = best && bestMissing <= 2 ? best.ids.find((id) => !reach(id)) : undefined;
           if (want && rand() < tutor.tutor!) hand.push(cardById.get(want)!);
@@ -507,15 +524,15 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         }
         const pays = () => trigs.some((t) => t.on === 'etb');
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
-        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - c.mv) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
+        const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - cost(c)) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
           (blinkers.length && c.trig?.some((t) => t.on === 'etb' && (t.hit || t.might || t.bodies)) ? 15 : 0) + (c.doubles && pays() ? 12 : 0) +
           (c.raise ? Math.min(6, picks(c.raise, turn).length) * 4 : 0) + (buries ? (c.mill ?? 0) * 1.5 : 0) + (c.outlet && (bleeds() || pile) ? 8 : 0);
         const other = cast
-          .filter((c) => (c.trig || c.outlet || c.again || c.swaps || c.mill && buries || (c.raise && ripe(c.raise)) || c.anthem || c.amp || c.plus || c.least || c.haste || c.quick || c.twice || c.doubleTokens || c.cheaper) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= c.mv + 3) || (c.cheat && turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
+          .filter((c) => (c.trig || c.outlet || c.again || c.swaps || c.mill && buries || (c.raise && ripe(c.raise)) || c.anthem || c.amp || c.plus || c.least || c.haste || c.quick || c.twice || c.doubleTokens || c.cheaper) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= cost(c) + 3) || (c.cheat && turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
             (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || c.loot || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
           .sort((a, b) => rank(b) - rank(a))[0];
         if (!other) break;
-        take(other); mana -= other.mv; say(`Cast ${front(other)}`); casted(other);
+        take(other); mana -= cost(other); say(`Cast ${front(other)}`); casted(other);
         if (other.burnX) { say(`X = ${mana}`); burn(other.burnX * mana, mana); mana = 0; }
         bonus(other); enter(other);
       }
@@ -590,8 +607,31 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
   };
 }
 
+const COLORS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+const KINDS = ['Artifact', 'Creature', 'Enchantment', 'Instant', 'Sorcery'];
+
+/** Häufigster Kreaturentyp und häufigster Kartentyp, für „of the chosen type“. */
+export function favorites(cards: Card[]) {
+  const tribes = new Map<string, number>(), kinds = new Map<string, number>();
+  for (const c of cards) if (!c.land) {
+    for (const k of KINDS) if (c.type.includes(k)) kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    if (/Creature/.test(c.type)) for (const t of (c.type.split(' // ')[0].split('—')[1] ?? '').trim().split(/\s+/)) if (t) tribes.set(t, (tribes.get(t) ?? 0) + 1);
+  }
+  const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Creature';
+  return { tribe: top(tribes), kind: top(kinds) };
+}
+
+/** So viel weniger kostet c durch die Karte by. */
+export function discount(by: Card, c: Card, taste: { tribe: string; kind: string }): number {
+  const [n, what] = by.cheaper!;
+  const is = (w: string) => w === 'tribe' ? /Creature/.test(c.type) && c.type.includes(taste.tribe) : w === 'kind' ? c.type.includes(taste.kind)
+    : COLORS[w] ? c.pips.includes(COLORS[w]) : w === 'colorless' ? !c.pips : w === 'multicolored' ? new Set(c.pips).size > 1 : w === 'noncreature' ? !/Creature/.test(c.type)
+    : w === 'historic' ? /Artifact|Legendary|Saga/.test(c.type) : c.type.toLowerCase().includes(w);
+  return !what.length || what.some((x) => x.split(' ').every(is)) ? n : 0;
+}
+
 const front = (c: Card) => c.name.split(' // ')[0];
 const worth = (c: Card, turn: number) =>
   (c.draw ?? 0) * (turn < 7 ? 3 : 1) + (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + (turn < 6 ? (c.ramp ?? 0) * 2 : 0) +
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
-  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.cheaper ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.cheaper?.[0] ?? 0) * (turn < 6 ? 5 : 0) + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;

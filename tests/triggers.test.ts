@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readTeam, scales } from '../src/analysis/triggers';
-import { keeps, simulate, worstCard } from '../src/analysis/simulate';
+import { keeps, simulate, discount, worstCard } from '../src/analysis/simulate';
 import type { Card, Deck } from '../src/types';
 import { asFourPlayers } from '../src/analysis/weights';
 import { cleanPodSize } from '../src/data/store';
@@ -218,5 +218,41 @@ describe('Haste', () => {
     const [slow, quick] = [run({ ...elixir, quick: undefined, draw: 0.1 }), run({ ...elixir, draw: 0.1 })];
     expect(quick).toBeLessThan(slow);
     expect(run(crossroads)).toBeLessThan(run({ ...crossroads, haste: undefined }) - 0.2);
+  });
+});
+
+describe('Mana Dorks und Kostensenker', () => {
+  it('liest, welche Zauber billiger werden', () => {
+    expect(card('Etherium Sculptor').cheaper).toEqual([1, ['artifact']]);
+    expect(card('Goblin Electromancer').cheaper).toEqual([1, ['instant', 'sorcery']]);
+    expect(card('Ruby Medallion').cheaper).toEqual([1, ['red']]);
+    expect(card("Oketra's Monument").cheaper).toEqual([1, ['white creature']]);
+    expect(card("Urza's Incubator").cheaper).toEqual([2, ['tribe']]);
+    expect(card('Cloud Key').cheaper).toEqual([1, ['kind']]);
+    expect(card('Helm of Awakening').cheaper).toEqual([1, []]);
+    expect(card('Thalia, Guardian of Thraben').cheaper).toBeUndefined();
+  });
+  it('senkt nur passende Zauber und nie farbiges Mana', () => {
+    const none = { tribe: 'Elf', kind: 'Creature' };
+    expect(discount(card('Etherium Sculptor'), card('Sol Ring'), none)).toBe(1);
+    expect(discount(card('Etherium Sculptor'), card('Llanowar Elves'), none)).toBe(0);
+    expect(discount(card("Urza's Incubator"), card('Llanowar Elves'), none)).toBe(2);
+    expect(discount(card("Oketra's Monument"), card('Gray Ogre'), none)).toBe(0);
+  });
+  it('erkennt mitwachsende Dorks', () => {
+    expect(card('Priest of Titania').bloom).toBe('Elf');
+    expect(card('Wirewood Channeler').bloom).toBe('Elf');
+    expect(card('Circle of Dreams Druid').bloom).toBe('Creature');
+    expect(card('Selvala, Heart of the Wilds').bloom).toBe('power');
+    expect(card('Llanowar Elves').bloom).toBeUndefined();
+    expect(card('Overgrown Battlement').bloom).toBeUndefined();
+  });
+  it('macht passende Decks schneller, unpassende nicht', () => {
+    const run = (x: Card, rest: string) => simulate({ name: 'x', commanders: [card('Jedit Ojanen')], combos: [], main: [
+      { card: card('Island'), qty: 37 }, { card: x, qty: 12 }, { card: card(rest), qty: 50 }] }, 1500).typical;
+    const s = card('Etherium Sculptor'), plain = { ...s, cheaper: undefined };
+    expect(run(s, 'Darksteel Gargoyle')).toBeLessThanOrEqual(run(plain, 'Darksteel Gargoyle'));
+    expect(run(s, 'Myr Enforcer')).toBeLessThan(run(plain, 'Myr Enforcer') - 0.2);
+    expect(run(s, 'Colossal Dreadmaw')).toBeCloseTo(run(plain, 'Colossal Dreadmaw'), 0);
   });
 });
