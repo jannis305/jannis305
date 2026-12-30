@@ -37,6 +37,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const c = a.commander;
   // Die Angabe gilt für einzelne Commander, nicht für Paare.
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
+  const banned = [...new Set([...resolved.commanders, ...resolved.cards.map((x) => x.card)].filter((x) => x.banned).map((x) => x.name))];
   return (
     <>
       {head}
@@ -53,6 +54,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
         </div>
       </section>
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
+      {banned.length > 0 && <p className="quiet">Banned in Commander: {banned.join(', ')}</p>}
 
       <section>
         <h2>Profile</h2>
