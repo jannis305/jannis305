@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { simulate } from '../src/analysis/simulate';
+import { readable } from '../src/analysis/score';
+import type { Card } from '../src/types';
+import { loadData } from './reference';
+
+const { index } = loadData();
+const card = (n: string): Card => index.find(n)!;
+type Entry = [string | Card, number];
+const run = (cmd: string | Card, cards: Entry[], n = 400) => simulate({
+  name: 'x', combos: [], commanders: [typeof cmd === 'string' ? card(cmd) : cmd],
+  main: cards.map(([c, qty]) => ({ card: typeof c === 'string' ? card(c) : c, qty })),
+}, n);
+const events = (r: ReturnType<typeof run>) => r.example.flatMap((t) => t.events).join('\n');
+/** Dieselbe Karte ohne bestimmte Merkmale, zum Vergleich. */
+const without = (n: string, ...keys: (keyof Card)[]): Card => { const c = { ...card(n) }; for (const k of keys) delete c[k]; return c; };
+
+describe('Länder und Schätze', () => {
+  it('liest zusätzliche Länder, Fetchlands und Schätze', () => {
+    expect(card('Azusa, Lost but Seeking')).toMatchObject({ acres: 2, flow: 1 });
+    expect(card('Crucible of Worlds').regrow).toBe(1);
+    expect(card('Oracle of Mul Daya')).toMatchObject({ acres: 1, tops: 1 });
+    expect(card('Verdant Catacombs').fetch).toBe(1);
+    expect(card('Evolving Wilds')).toMatchObject({ fetch: 1, tapped: 1 });
+    expect(card('Goldspan Dragon').trig?.[0]).toMatchObject({ war: 1, coins: 1 });
+    expect(card('Tireless Provisioner').trig?.[0]).toMatchObject({ on: 'land', coins: 1 });
+    expect(card('Big Score').stash).toBe(2);
+    expect(card('Sol Ring').flow).toBeUndefined();
+  });
+  const deck = (lands: string): Entry[] => [['Forest', 24], [lands, 20], ['Rampaging Baloths', 10], ['Llanowar Elves', 15], ['Colossal Dreadmaw', 30]];
+  it('zählt bei Fetchlands zwei Länder', () => {
+    expect(run('Jedit Ojanen', deck('Windswept Heath')).typical).toBeLessThan(run('Jedit Ojanen', deck('Forest')).typical);
+  });
+  it('spielt mit Azusa mehrere Länder pro Zug', () => {
+    expect(Math.max(...run('Azusa, Lost but Seeking', [['Forest', 60], ['Rampaging Baloths', 39]]).example.map((t) => t.events.filter((e) => /^Land/.test(e)).length))).toBeGreaterThan(1);
+  });
+  it('trifft mit Omnath nur beim dritten Land im Zug', () => {
+    const omnath = card('Omnath, Locus of Creation');
+    expect(omnath.trig?.[0].steps?.map((s) => [s.heal, s.coins, s.hit])).toEqual([[4, undefined, undefined], [undefined, 4, undefined], [undefined, undefined, 12]]);
+    expect(run(omnath, [['Forest', 99]], 50).burnShare).toBe(0); // höchstens ein Land pro Zug
+  });
+});
+
+describe('Auslöser verdoppeln', () => {
+  it.each([
+    ['Isshin, Two Heavens as One', ['war', '']], ['Teysa Karlov', ['dies', '']], ['Veyran, Voice of Duality', ['cast', '']],
+    ['Harmonic Prodigy', ['any', 'Shaman|Wizard']], ['Annie Joins Up', ['any', 'Legendary']], ['Ancient Greenwarden', ['land', '']],
+  ])('%s', (n, want) => expect(card(n).echo).toEqual(want));
+  it('hält Eintritte getrennt', () => {
+    expect(card('Panharmonicon')).toMatchObject({ doubles: 1 });
+    expect(card('Ancient Greenwarden').doubles).toBeUndefined();
+  });
+  it('macht Isshin mit Angriffsauslösern schneller', () => {
+    const list: Entry[] = [['Plains', 37], ['Hero of Bladehold', 30], ['Gray Ogre', 32]];
+    expect(run('Isshin, Two Heavens as One', list).typical).toBeLessThan(run(without('Isshin, Two Heavens as One', 'echo'), list).typical);
+  });
+});
+
+describe('Lebensgewinn, Gift und Abwerfen', () => {
+  it('belohnt Lebensgewinn nur mit passenden Karten', () => {
+    expect(card('Soul Warden').trig?.[0]).toMatchObject({ on: 'etb', heal: 1 });
+    const list = (x: string): Entry[] => [['Plains', 37], ['Soul Warden', 20], [x, 15], ['Raise the Alarm', 27]];
+    expect(run('Heliod, Sun-Crowned', list('Marauding Blight-Priest')).burnShare).toBeGreaterThan(0.1);
+    expect(run('Isamaru, Hound of Konda', list('Gray Ogre')).burnShare).toBe(0);
+  });
+  it('liest und zählt Gift', () => {
+    expect(card('Skrelv, Defector Mite').toxic).toBe(1);
+    expect(card('Infectious Inquiry').venom).toBe(3);
+    const list = (x: string): Entry[] => [['Forest', 38], [x, 40], ['Llanowar Elves', 21]];
+    expect(run('Isamaru, Hound of Konda', list('Glistener Elf')).typical).toBeLessThan(run('Isamaru, Hound of Konda', list('Elvish Mystic')).typical);
+    expect(events(run('Isamaru, Hound of Konda', list('Glistener Elf')))).toMatch(/poison counters so far/);
+  });
+  it('holt mit Tergrid, was Gegner abwerfen', () => {
+    expect(card('Tergrid, God of Fright').trig?.[0]).toMatchObject({ on: 'strip', spoils: 1 });
+    const list: Entry[] = [['Swamp', 38], ['Mind Rot', 20], ['Fleshbag Marauder', 20], ['Gray Ogre', 21]];
+    expect(events(run('Tergrid, God of Fright', list))).toMatch(/Takes about \d+ permanents from opponents/);
+  });
+  it('rechnet Boni bis zum Zugende nicht dauerhaft', () => {
+    expect(card('Syr Alin, the Lion\'s Claw').trig?.[0]).toMatchObject({ flare: 1 });
+    expect(card('Syr Alin, the Lion\'s Claw').trig?.[0].each).toBeUndefined();
+  });
+});
+
+describe('Hinweis auf nicht gelesene Karten', () => {
+  it('nennt keine Karten, deren Wirkung zählt', () => {
+    for (const n of ['Dragon Fodder', 'Rhythm of the Wild', 'Soul Warden', 'Isshin, Two Heavens as One', 'Crucible of Worlds']) expect(readable(card(n))).toBe(true);
+    expect(readable(card('Gray Ogre'))).toBe(false);
+  });
+});

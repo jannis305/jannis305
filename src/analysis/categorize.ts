@@ -101,6 +101,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     }
     if (/search your library for a[^.]*(land|plains|island|swamp|mountain|forest)[^.]*battlefield/.test(text)) {
       c.makes = 'WUBRG';
+      if (/sacrifice this land/.test(text)) c.fetch = 1;
+      if (/onto the battlefield tapped/.test(text)) c.tapped = /untap that land/.test(text) ? 0.5 : 1;
     }
   }
 
@@ -118,6 +120,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
       c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
       c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
+      if (!/whenever|at the beginning of/.test(text)) c.lays = c.ramp;
     } else if (has('ramp') && !(orLand && !/add \{|add \w+ mana|land card|treasure/.test(text))) {
       c.ramp = 1;
     }
@@ -187,7 +190,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (freebie) c.freebie = cap(freebie[1]);
   const swell = /(?:^|\n|, )(?:other )?(\w+ )?creatures you control get \+x\/\+x, where x is the number of (?:\w+ )?creatures you control/.exec(text);
   if (swell && !isSpell) c.swell = cap(swell[1]);
-  if (/enters?\b|entering/.test(text) && /triggers an additional time/.test(text)) c.doubles = 1;
+  if (/(?:permanent|creature|\w+ you control)\b[^.\n]*\bentering\b[^.\n]*triggers an additional time/.test(text) && !/a land entering/.test(text)) c.doubles = 1;
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell));
@@ -195,10 +198,14 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
   if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
+  // Mana über Schätze oder zusätzliche Länder statt jeden Zug von selbst.
+  if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
+  // Die grobe Token-Schätzung weicht der genauen Zahl.
+  if (c.sprout) { if (isCreature) c.power = Number.isFinite(power) ? power : 2; else delete c.power; delete c.bodies; delete c.flock; }
   if (!/\{X\}/.test(cost)) delete c.burnX;
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
-  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot)) delete c.grow;
+  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom)) delete c.grow;
 
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;

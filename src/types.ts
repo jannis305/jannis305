@@ -14,7 +14,28 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip';
+  /** Kommt getappt und angreifend, schlägt also sofort zu. */
+  rush?: 1;
+  /** Bonus für alle Angreifer nur in diesem Zug. */
+  flare?: number;
+  /** Wirkt beim ersten, zweiten und dritten Mal im Zug verschieden (Omnath, Locus of Creation). */
+  steps?: Omit<Trigger, 'on' | 'of'>[];
+  /** So viele Karten verliert jeder Gegner (Abwerfen oder Opfern), Auslöser dafür ist 'strip'. */
+  strip?: number;
+  /** Holt, was Gegner abwerfen oder opfern, auf die eigene Seite (Tergrid). */
+  spoils?: 1;
+  /** Giftmarken je Auslösung, jede zählt wie 4 Schaden. */
+  venom?: number;
+  proliferate?: number;
+  /** Löst beim Angreifen aus, nicht erst beim Schaden. */
+  war?: 1;
+  /** Lebensgewinn, wichtig für Karten mit „whenever you gain life“ (on: 'gain'). */
+  heal?: number;
+  /** Schatz-Token oder einmaliges Mana. */
+  coins?: number;
+  /** Ab sechs Ländern Kopien von sich selbst statt einfacher Token (Scute Swarm). */
+  splits?: 1;
   /** Bei 'ping' (Gegner verliert Leben): 'exact' = genau 1, 'burn' = nur ohne Kampf. Sonst: verlangter Typ, 'spell' für Spontanzauber und Hexereien, '' für alles. */
   of: string;
   /** Schaden am ganzen Tisch. */
@@ -69,6 +90,7 @@ export interface Gear {
   equip?: number;
   /** Legt sich beim Eintritt selbst an. */
   auto?: 1;
+  link?: 1;
   /** Bonus je geopferter Kreatur (Fallen Ideal). */
   feeds?: number;
 }
@@ -144,6 +166,31 @@ export interface Card {
   bolster?: [number, 0 | 1, number];
   /** Wenn eine Kreatur allein angreift (Exalted, Rafiq): [Bonus, 1 = Doppelschlag]. */
   alone?: [number, 0 | 1];
+  /** Auslöser lösen ein weiteres Mal aus: [Ereignis wie in Trigger.on, 'war', 'hit' (Kampfschaden) oder 'any'; Typ der Quelle, 'tribe' oder '']. */
+  echo?: [string, string];
+  /** Zusätzliche Länder pro Zug, bei Zaubern nur in diesem Zug. */
+  acres?: number;
+  /** Länder aus dem Graveyard oder von der Bibliothek spielen. */
+  regrow?: 1;
+  tops?: 1;
+  /** Land, das sich opfert und ein anderes holt: zwei Länder treten ein. */
+  fetch?: 1;
+  /** So viele Länder legt die Karte selbst ins Spiel. */
+  lays?: number;
+  /** Das Mana kommt über Auslöser, Schätze oder Länder, nicht jeden Zug von selbst. */
+  flow?: 1;
+  /** Schätze beim Ausspielen. */
+  stash?: number;
+  /** Beim Eintritt ein Token je Land, Kreatur usw.: [Art, Stärke je Token]. */
+  sprout?: [string, number];
+  strip?: number;
+  /** Gift je Kampfschaden (Toxic). */
+  toxic?: number;
+  /** Giftmarken für jeden Gegner beim Ausspielen. */
+  venom?: number;
+  proliferate?: number;
+  /** Lifelink. */
+  link?: 1;
   /** Eigene Haste, eigener Doppelschlag, Infect. */
   swift?: 1;
   double?: 1;

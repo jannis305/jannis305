@@ -145,7 +145,7 @@ describe('Graveyard', () => {
     expect(card('Living Death').raise).toEqual([99, 99, 99]);
     expect(card('Victimize').raise).toEqual([2, 99, 99]);
     expect(card('Nethroi, Apex of Death')).toMatchObject({ mutate: 7, mutRaise: [99, 10, 99] });
-    expect(card('Blood Artist').trig).toEqual([{ on: 'dies', of: '', per: 1, hit: 1 }]);
+    expect(card('Blood Artist').trig).toEqual([{ on: 'dies', of: '', per: 1, hit: 1, heal: 1 }]);
     expect(card('Altar of Dementia').mill).toBeUndefined();
     expect(card('Maddening Cacophony').mill).toBeUndefined();
   });

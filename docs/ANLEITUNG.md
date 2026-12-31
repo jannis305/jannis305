@@ -28,6 +28,8 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Karten, die mit der Spielerzahl stärker werden (z. B. Etali, Norin, Purphoros), erkennt `scales` in `src/analysis/triggers.ts` am Regeltext. Eine Namensliste gibt es nicht. Gratis-Zauber aus fremden Bibliotheken werden als typischer Kartenmix geschätzt.
 - Graveyard: Die Testpartien kennen Mill, Dredge, Sac Outlets, Death Trigger je Kreatur, Reanimation und Mutate-Commander wie Nethroi. Erkannt wird alles am Regeltext (`milled`, `raised` in `triggers.ts`). Protean Hulk, Hermit Druid, Fauna Shaman, Greater Good und Karten mit Land-Rückseite spielt die App ebenfalls aus. Mit Haste (auch „as though those creatures had haste“, z. B. Tyvar) tappen frische Kreaturen sofort, sonst erst im nächsten Zug. Kostensenker verbilligen nur passende Zauber und nie farbiges Mana, mitwachsende Dorks wie Priest of Titania geben mit dem Board mehr Mana. Auch Cryptolith Rite, Marwyn, Lathril, Lords für einen Typ und Pump-Fähigkeiten wie Ezuri werden ausgespielt; für Mana getappte Kreaturen greifen dabei nicht an. Nur Kreaturen zählen im Graveyard, Flashback und Escape fehlen.
 - Voltron: `readGear` in `triggers.ts` liest Ausrüstung, Auren, Pump-Zauber und Exalted. Alles hängt am Commander, sonst an der stärksten Kreatur. 21 Commander-Schaden oder 10 Infect schalten einen Gegner aus.
+- Länder und Schätze: zusätzliche Länder pro Zug, Fetchlands (zwei Eintritte), Länder aus Graveyard oder Bibliothek und Schätze (`readLands`, `coins`). Schätze bleiben bis zum Ausgeben liegen.
+- Auslöser verdoppeln (`readEcho`, z. B. Isshin, Teysa Karlov), Lebensgewinn (zählt nur mit „whenever you gain life“), Abwerfen und Opfern der Gegner (`strip`, z. B. Tergrid), Gift und Proliferate. Eine Giftmarke zählt wie 4 Schaden, weil 10 Marken so viel bewirken wie 40 Schaden.
 - Combos: Unendliches Mana aus zwei Karten zählt nur als Zwei-Karten-Combo, wenn sie höchstens 4 zusätzliches Mana braucht (`MAX_MANA_COMBO` in `src/data/combos.ts`). `npm run data` bricht ab, wenn Commander Spellbook seine Felder ändert oder bekannte Combos fehlen.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
@@ -53,7 +55,7 @@ Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Ger
 
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
-- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Superfriends, Zada oder gruppenweites Kopieren von Zaubern können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

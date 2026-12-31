@@ -39,7 +39,10 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom', 'lends', 'wake', 'untaps', 'twin', 'crew', 'pump', 'surge', 'flock', 'gear', 'armed', 'arms', 'weaves', 'bolster', 'fire', 'alone'] as const;
+const EFFECTS = ['ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'burnX', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom', 'lends', 'wake', 'untaps', 'twin', 'crew', 'pump', 'surge', 'flock', 'gear', 'armed', 'arms', 'weaves', 'bolster', 'fire', 'alone', 'bodies', 'echo', 'acres', 'regrow', 'tops', 'stash', 'sprout', 'strip', 'toxic', 'venom', 'proliferate', 'infect'] as const;
+
+/** Liest die App irgendeine Wirkung dieser Karte? */
+export const readable = (c: Card) => EFFECTS.some((k) => c[k] !== undefined);
 
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
@@ -160,7 +163,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
       gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
     combos: deck.combos,
-    unread: spells.map((d) => d.card).filter((c) => !EFFECTS.some((k) => c[k] !== undefined) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
+    unread: spells.map((d) => d.card).filter((c) => !readable(c) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
     scaling: all.filter((d) => scales(d.card)).map((d) => d.card.name.split(' // ')[0]),
     cardCount: all.reduce((s, d) => s + d.qty, 0),
   };
