@@ -8,7 +8,10 @@ import { asFourPlayers, AXES, BANDS, MAX_ADJUST, STAX_PLAN, type AxisKey, type S
 
 export interface Driver { name: string; value: number }
 export interface AxisResult { score: number; drivers: Driver[]; note: string }
+/** Manakurve und Farbquellen. `have` zählt andere Quellen halb, `need` ist der Bedarf nach Farbsymbolen. */
+export interface Mana { curve: number[]; colors: { color: string; share: number; lands: number; others: number; have: number; need: number }[] }
 export interface Analysis {
+  mana: Mana;
   axes: Record<AxisKey, AxisResult>;
   sim: SimResult;
   stax: { score: number; plan: boolean; drivers: Driver[] };
@@ -122,19 +125,21 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
 
   const comboDrivers = winCombos.slice(0, 4).map((c) => ({ name: c.cards.join(' + '), value: comboOf(c) / 20 }));
   const t = (x: number) => (x >= 16 ? '15+' : String(x));
+  const [removal, counters, wipes] = [count((c) => c.removal), count((c) => c.counter), count((c) => c.wipe)];
+  const answers = [removal && `${removal} removal`, counters && plural(counters, 'counterspell'), wipes && plural(wipes, 'board wipe')].filter(Boolean).join(', ');
   const axes: Record<AxisKey, AxisResult> = {
     tempo: {
       score: tempo, drivers: drivers(rampOf),
       note: lead > 0 ? `Locks from about T${sim.lock}, wins around T${t(sim.win[1])}` : `Usually wins T${t(sim.win[0])}${sim.win[0] === sim.win[2] ? '' : `–${t(sim.win[2])}`}${sim.early < sim.win[0] ? `, fast games T${sim.early}` : ''}`,
     },
     consistency: { score: consistency, drivers: drivers(tutorOf), note: mana.note },
-    cards: { score: cardFlow, drivers: drivers(drawOf), note: `${sim.cards.toFixed(1)} extra cards by Turn 7` },
+    cards: { score: cardFlow, drivers: drivers(drawOf), note: `${sim.cards.toFixed(1)} extra cards by T7` },
     wins: {
       score: wins,
       drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),
       note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : burnScore >= 15 ? 'Wins mostly with burn' : deck.commanders.some(massRaise) ? 'Wins with mass reanimation' : 'No winning combo found',
     },
-    interaction: { score: interaction, drivers: drivers(interOf), note: `${count((c) => c.removal)} removal, ${plural(count((c) => c.counter), 'counterspell')}, ${plural(count((c) => c.wipe), 'board wipe')}` },
+    interaction: { score: interaction, drivers: drivers(interOf), note: answers || 'No answers found' },
     power: { score: power, drivers: drivers(powerOf), note: `${plural(count((c) => c.gc), 'Game Changer')}` },
   };
   for (const k of AXES) axes[k].score = Math.round(clamp(axes[k].score));
@@ -146,12 +151,12 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const bracket = minBracket(all.map((d) => d.card), deck.combos);
 
   return {
-    axes, sim, raw, bracket, commander: cmd && { ...cmd, points: raw - base }, ...grade(raw, bracket.min),
+    axes, sim, raw, bracket, mana: mana.shape, commander: cmd && { ...cmd, points: raw - base }, ...grade(raw, bracket.min),
     stax: { score: staxScore, plan: staxPlan, drivers: drivers(staxOf, 8) },
     counts: {
       lands, avgMv,
       ramp: count((c) => !c.land && (c.ramp || c.burst || c.lends || saves(c) >= 0.25)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
-      removal: count((c) => c.removal), counters: count((c) => c.counter), wipes: count((c) => c.wipe),
+      removal, counters, wipes,
       gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
     combos: deck.combos,
@@ -194,16 +199,20 @@ function manaBase(deck: Deck, all: { card: Card; qty: number }[], lands: number,
   const total = Object.values(pips).reduce((a, b) => a + b, 0) || 1;
   let colorScore = 100;
   let worst = '';
-  for (const c of colors) {
-    const have = all.reduce((s, d) => s + (d.card.makes?.includes(c) ? d.qty * (d.card.land ? 1 : 0.5) : 0), 0);
-    const need = 12 + 14 * ((pips[c] ?? 0) / total);
-    const s = clamp((have / need) * 100);
-    if (s < colorScore) { colorScore = s; worst = c; }
-  }
+  const sources = colors.map((color) => {
+    const from = (land: boolean) => all.reduce((s, d) => s + (d.card.makes?.includes(color) && Boolean(d.card.land) === land ? d.qty : 0), 0);
+    const share = (pips[color] ?? 0) / total;
+    const s = { color, share, lands: from(true), others: from(false), have: from(true) + from(false) * 0.5, need: 12 + 14 * share };
+    const fit = clamp((s.have / s.need) * 100);
+    if (fit < colorScore) { colorScore = fit; worst = color; }
+    return s;
+  });
+  const curve = Array<number>(8).fill(0);
+  for (const { card, qty } of all) if (!card.land) curve[Math.min(card.mv, 7)] += qty;
   const tapped = all.reduce((s, d) => s + (d.card.tapped ?? 0) * d.qty, 0);
   const tappedScore = clamp(100 - (tapped / Math.max(1, lands)) * 130);
   const name: Record<string, string> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
   const note = missing > 3 || lands - want > 8 ? `${shown} lands, about ${Math.round(want)} would fit better`
     : colorScore < 75 ? `Few sources for ${name[worst]}` : `${shown} lands, solid mana base`;
-  return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note };
+  return { score: landScore * 0.4 + colorScore * 0.35 + tappedScore * 0.25, note, shape: { curve, colors: sources } };
 }

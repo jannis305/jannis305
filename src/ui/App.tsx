@@ -11,6 +11,7 @@ import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
 import { PodPage } from './PodPage';
 import { SettingsPage } from './SettingsPage';
+import { Symbol } from './parts';
 
 type Tab = 'decks' | 'pod' | 'settings';
 const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['settings', 'Settings']];
@@ -128,7 +129,7 @@ export function App() {
       <nav aria-label="Sections">
         {TABS.map(([key, label]) => (
           <button key={key} aria-current={tab === key && !editing ? 'page' : undefined}
-            onClick={() => { setTab(key); setOpen(null); setEditing(null); }}>{label}</button>
+            onClick={() => { setTab(key); setOpen(null); setEditing(null); }}><Symbol name={key} />{label}</button>
         ))}
       </nav>
     </div>

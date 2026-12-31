@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import type { Analysis } from '../analysis/score';
-import { AXES, AXIS_LABELS } from '../analysis/weights';
+import type { AxisKey } from '../analysis/weights';
 
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -8,10 +7,16 @@ export function Meter({ value, tone }: { value: number; tone?: 'stax' }) {
   return <span className={`meter ${tone ?? ''}`} aria-hidden="true"><span style={{ width: `${value}%` }} /></span>;
 }
 
-export function MiniProfile({ a }: { a: Analysis }) {
+const COLOR_NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+export type SymbolName = 'decks' | 'pod' | 'games' | 'settings' | AxisKey | 'stax' | 'bracket';
+
+/** Zeichen aus der eingebetteten Symbolschrift, rein schmückend. */
+export const Symbol = ({ name }: { name: SymbolName }) => <i className={`sym sym-${name}`} aria-hidden="true" />;
+
+export function Pips({ colors }: { colors: string }) {
   return (
-    <span className="mini" role="img" aria-label={AXES.map((k) => `${AXIS_LABELS[k]} ${a.axes[k].score}`).join(', ')}>
-      {AXES.map((k) => <span key={k}><span style={{ height: `${Math.max(4, a.axes[k].score)}%` }} /></span>)}
+    <span className="pips" role="img" aria-label={[...colors].map((c) => COLOR_NAMES[c]).join(', ')}>
+      {[...colors].map((c) => <i key={c} className={`pip pip-${c.toLowerCase()} sym sym-${c.toLowerCase()}`} />)}
     </span>
   );
 }

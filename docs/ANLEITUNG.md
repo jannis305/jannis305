@@ -31,6 +31,12 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
 - `scripts/commander-strength.json`: Stärke der 500 häufigsten Commander, aus den Bracket-Angaben der Spieler auf EDHREC. Neu holen mit `npx tsx scripts/fetch-commanders.ts`, danach `npm run data`.
 
+## Aussehen
+Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Punkte als Power/Toughness-Box.
+- `src/ui/magic.ts`: Farben und ihre gedruckte Reihenfolge, Rahmenverläufe.
+- `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (5 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen.
+- Keine Schriften, Logos oder Bilder von Wizards verwenden. Der Hinweis auf die Fan Content Policy steht unten in den Settings und muss bleiben.
+
 ## Spieler und Deckwechsel
 Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens eines davon. Passt die Runde nicht, sucht `src/analysis/suggestSwaps.ts` unter den anderen Decks derselben Spieler nach Wechseln, möglichst nur einem. Dazu kommen ausgeglichene Runden, die insgesamt schwächer oder stärker sind.
 

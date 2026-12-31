@@ -2,24 +2,27 @@ import { useState } from 'react';
 import { adjusted, graded } from '../analysis/score';
 import type { Player } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
-import { MiniProfile } from './parts';
+import { frame, identity, winRange } from './magic';
+import { Pips } from './parts';
 
 function Rows({ views, onOpen }: { views: DeckView[]; onOpen: (id: string) => void }) {
   return (
     <ul className="decks">
-      {views.map(({ saved, resolved, analysis: a }) => (
-        <li key={saved.id}>
-          <button className="deckrow" onClick={() => onOpen(saved.id)}>
-            <span className="points">{a ? adjusted(a.raw, saved.adjust) : '…'}</span>
-            <span className="who">
-              <strong>{saved.name}</strong>
-              <small>{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</small>
-              {a && <small>Bracket {graded(a, saved.adjust).fine}{a.stax.plan ? ' · Stax' : ''}</small>}
-            </span>
-            {a && <MiniProfile a={a} />}
-          </button>
-        </li>
-      ))}
+      {views.map(({ saved, resolved, analysis: a }) => {
+        const colors = identity(resolved.commanders);
+        return (
+          <li key={saved.id}>
+            <button className="mtg small" style={frame(colors)} onClick={() => onOpen(saved.id)}>
+              <span className="frame">
+                <span className="plate"><strong>{saved.name}</strong><Pips colors={colors} /></span>
+                <span className="strip">{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</span>
+                <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.stax.plan ? ' · Stax' : ''}</span> : <span>Playtesting…</span>}</span>
+              </span>
+              <span className="pt">{a ? adjusted(a.raw, saved.adjust) : '…'}</span>
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

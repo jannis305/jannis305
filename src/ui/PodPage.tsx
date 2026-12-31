@@ -1,12 +1,13 @@
-import { useMemo } from 'react';
-import { adjusted, graded } from '../analysis/score';
+import { useMemo, useState } from 'react';
+import { adjusted } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
 import type { Player } from '../data/store';
 import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
-import { Meter, signed, Stepper } from './parts';
+import { PodTable, WinLanes } from './PodTable';
+import { Stepper } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -38,6 +39,7 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
   const ready = chosen.filter((v) => v.analysis);
+  const [choosing, setChoosing] = useState(chosen.length < 2);
   const options = useMemo(() => views.filter((v) => v.analysis).map((v): Option => ({
     id: v.saved.id, playerId: v.saved.playerId, owner: players.find((p) => p.id === v.saved.playerId)?.name ?? '',
     name: v.saved.name, analysis: v.analysis!, adjust: v.saved.adjust,
@@ -53,23 +55,10 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
   const label = (v: DeckView) => `${v.saved.name}${v.analysis ? ` (${adjusted(v.analysis.raw, v.saved.adjust)})` : ''}`;
   const turn = (x: number) => (x >= 16 ? '15+' : x);
 
-  return (
-    <>
-      <header className="top"><h1>Pod</h1></header>
-      {views.length > 0 && (
-        <section className="podsize">
-          <Stepper label="Pod size" note="Players at the table, including you" value={size} min={POD.min} max={POD.max} step={1} onChange={onSize} />
-          <p className="quiet">All decks are tested for this many players. More players help decks that hit every opponent at once and slow down decks that attack.</p>
-          {chosen.length !== size && chosen.length >= 3 && (
-            <p className="row"><small>You picked {chosen.length} decks.</small><button onClick={() => onSize(chosen.length)}>Set pod size to {chosen.length}</button></p>
-          )}
-        </section>
-      )}
-      {views.length === 0 ? (
-        <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
-          <button className="primary" onClick={onAdd}>Add deck</button></div>
-      ) : (
-        <fieldset className="seats">
+  const setup = (
+    <details className="setup" open={choosing} onToggle={(e) => setChoosing(e.currentTarget.open)}>
+      <summary>{chosen.length} {chosen.length === 1 ? 'deck' : 'decks'}, {size} players at the table</summary>
+      <fieldset className="seats">
           <legend>Which decks are playing?</legend>
           <p className="quiet">Up to {POD.max} decks. One player can bring several.</p>
           {[...withDecks.map(({ p, decks }) => ({ key: p.id, name: p.name, decks })), ...(loose.length ? [{ key: '', name: withDecks.length ? 'No player' : '', decks: loose }] : [])].map((g) => (
@@ -91,31 +80,41 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
             </div>
           ))}
         </fieldset>
+          <Stepper label="Pod size" note="Players at the table, including you" value={size} min={POD.min} max={POD.max} step={1} onChange={onSize} />
+          <p className="quiet">All decks are tested for this many players. More players help decks that hit every opponent at once and slow down decks that attack.</p>
+          {chosen.length !== size && chosen.length >= 3 && (
+            <p className="row"><small>You picked {chosen.length} decks.</small><button onClick={() => onSize(chosen.length)}>Set pod size to {chosen.length}</button></p>
+          )}
+    </details>
+  );
+
+  return (
+    <>
+      <header className="top"><h1>Pod</h1></header>
+      {views.length === 0 ? (
+        <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
+          <button className="primary" onClick={onAdd}>Add deck</button></div>
+      ) : (
+        setup
       )}
       {views.length > 0 && chosen.length < 2 && <p className="quiet">Choose at least two decks.</p>}
       {chosen.length >= 2 && !result && <p className="quiet">Playtesting decks…</p>}
       {result && (
         <>
+          <PodTable result={result} decks={ready} onOpen={onOpen} owner={(v) => players.find((p) => p.id === v.saved.playerId)?.name ?? ''} />
           <section className={`verdict ${result.verdict}`} aria-live="polite">
             <h2>{VERDICT[result.verdict][0]}</h2>
             <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
           </section>
 
-          <ol className="ranking">
-            {result.ranking.map((r) => {
-              const v = ready[r.index];
-              return (
-                <li key={v.saved.id}>
-                  <button onClick={() => onOpen(v.saved.id)}>
-                    <span className="points">{r.points}</span>
-                    <span className="who"><strong>{v.saved.name}</strong>
-                      <small>{options.find((o) => o.id === v.saved.id)?.owner && `${options.find((o) => o.id === v.saved.id)!.owner} · `}Bracket {graded(v.analysis!, v.saved.adjust).fine} · {signed(r.delta)} vs. the others</small></span>
-                    <Meter value={r.points} />
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+
+          {result.notes.length > 0 && (
+            <section><h2>What to watch for</h2>
+              <ul className="notes">{result.notes.map((n) => <li key={n.text} className={n.level}>{n.text}</li>)}</ul>
+            </section>
+          )}
+
+          <section><h2>Who wins when</h2><WinLanes decks={ready} /></section>
 
           {(swaps.length > 0 || levels.weaker || levels.stronger) && (
             <section><h2>Try other decks</h2>
@@ -129,19 +128,14 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
               : 'Save more than one deck per player to get swap suggestions.'}</p>
           )}
 
-          {result.notes.length > 0 && (
-            <section><h2>What to watch for</h2>
-              <ul className="notes">{result.notes.map((n) => <li key={n.text} className={n.level}>{n.text}</li>)}</ul>
-            </section>
-          )}
           {result.suggestions.length > 0 && (
             <section><h2>Or change the list</h2>{result.suggestions.map((s) => <p key={s}>{s}</p>)}</section>
           )}
 
           <section>
             <h2>Side by side</h2>
-            <div className="scroll"><table>
-              <thead><tr><td />{ready.map((v) => <th key={v.saved.id} scope="col">{v.saved.name}</th>)}</tr></thead>
+            <div className="scroll"><table className={ready.length > 4 ? 'many' : ''}>
+              <thead><tr><td />{ready.map((v) => <th key={v.saved.id} scope="col"><span>{v.saved.name}</span></th>)}</tr></thead>
               <tbody>
                 {AXES.map((k) => {
                   const best = Math.max(...ready.map((v) => v.analysis!.axes[k].score));
