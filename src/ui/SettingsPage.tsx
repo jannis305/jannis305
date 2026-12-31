@@ -5,6 +5,7 @@ import type { State } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { RULES_DATE, RULES_URL } from '../rules/brackets';
 import { shareProfile } from '../settings/share';
+import { Backup } from './Backup';
 import { ShareButton, Stepper } from './parts';
 
 const factor = (x: number) => (x === 0 ? 'off' : `${x.toFixed(1)}×`);
@@ -112,6 +113,8 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
           <button disabled={!profileName}>{state.profiles.some((p) => p.name === profileName) ? 'Replace preset' : 'Save preset'}</button>
         </form>
       </section>
+
+      <Backup state={state} onChange={onChange} />
 
       <footer className="quiet">
         <p>Bracket rules from <a href={RULES_URL}>{day(RULES_DATE)}</a>. Your weights never change the minimum bracket.</p>

@@ -1,5 +1,5 @@
 import { cleanGames, type Game } from '../analysis/gameLog';
-import { DEFAULTS, POD, type Settings } from '../analysis/weights';
+import { MAX_ADJUST, POD, type Settings } from '../analysis/weights';
 import { cleanSettings, type Profile } from '../settings/profiles';
 
 export interface Player { id: string; name: string }
@@ -20,21 +20,31 @@ export interface State { players: Player[]; decks: SavedDeck[]; settings: Settin
 
 const KEY = 'deckvergleich-v1';
 
+type Raw = Record<string, unknown>;
+const list = (x: unknown): Raw[] => (Array.isArray(x) ? x.filter((y): y is Raw => typeof y === 'object' && y !== null) : []);
+const words = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
+
+/** Prüft gespeicherte oder fremde Daten. Fehlendes wird ergänzt, Unbrauchbares weggelassen. */
+export function cleanState(input: unknown): State {
+  const x = (typeof input === 'object' && input !== null ? input : {}) as Raw;
+  const players = list(x.players).filter((p) => p.id && p.name).map((p) => ({ id: String(p.id), name: words(p.name, 40) }));
+  const known = new Set(players.map((p) => p.id));
+  const decks = list(x.decks).filter((d) => d.id && typeof d.text === 'string').map((d): SavedDeck => ({
+    id: String(d.id), name: words(d.name, 60) || 'Deck', text: d.text as string,
+    ...(typeof d.playerId === 'string' && known.has(d.playerId) ? { playerId: d.playerId } : {}),
+    commanders: Array.isArray(d.commanders) ? d.commanders.filter((c) => typeof c === 'string').slice(0, 2) : [],
+    adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, Math.round(Number(d.adjust)) || 0)), note: words(d.note, 140),
+  }));
+  return {
+    players, decks, settings: cleanSettings(x.settings),
+    profiles: list(x.profiles).filter((p) => p.name).map((p) => ({ name: words(p.name, 40), settings: cleanSettings(p.settings) })),
+    pod: Array.isArray(x.pod) ? cleanPod(x.pod.map(String), decks) : [],
+    podSize: cleanPodSize(x.podSize), games: cleanGames(x.games),
+  };
+}
+
 export function load(): State {
-  try {
-    const x = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return {
-      players: Array.isArray(x.players) ? x.players : [],
-      decks: Array.isArray(x.decks) ? x.decks : [],
-      settings: cleanSettings(x.settings),
-      profiles: Array.isArray(x.profiles) ? x.profiles : [],
-      pod: Array.isArray(x.pod) ? x.pod : [],
-      podSize: cleanPodSize(x.podSize),
-      games: cleanGames(x.games),
-    };
-  } catch {
-    return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [], podSize: POD.normal, games: [] };
-  }
+  try { return cleanState(JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { return cleanState({}); }
 }
 export const cleanPodSize = (x: unknown) =>
   typeof x === 'number' && Number.isInteger(x) && x >= POD.min && x <= POD.max ? x : POD.normal;

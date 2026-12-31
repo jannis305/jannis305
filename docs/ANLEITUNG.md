@@ -48,6 +48,9 @@ Auf der Deckseite testet „Try card swaps“ Änderungen, ohne die Liste zu spe
 ## Echte Partien
 Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Der Tab „Games“ zeigt die Bilanz je Deck. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
 
+## Sicherung
+Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Gerät wieder. Beim Laden kommt nur dazu, was fehlt, Vorhandenes bleibt unverändert (`src/data/backup.ts`).
+
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.

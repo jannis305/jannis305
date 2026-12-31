@@ -38,6 +38,9 @@ export function App() {
   }, []);
 
   useEffect(() => { setStorageFull(!save(state)); }, [state]);
+  // Bittet den Browser, die Decks nicht bei Platzmangel zu löschen.
+  const some = state.decks.length > 0;
+  useEffect(() => { if (some) void navigator.storage?.persist?.().catch(() => {}); }, [some]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, open, editing]);
 
   useEffect(() => {
