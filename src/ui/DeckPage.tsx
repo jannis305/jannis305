@@ -6,8 +6,9 @@ import { BRACKET_NAMES } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
+import { drawCard } from './cardImage';
 import { frame, identity } from './magic';
-import { Meter, Pips, ShareButton, signed, Symbol } from './parts';
+import { CardNames, ImageButton, Meter, Pips, ShareButton, signed, Symbol } from './parts';
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { SwapTest } from './SwapTest';
@@ -45,6 +46,13 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
   // Die Angabe gilt für einzelne Commander, nicht für Paare.
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   const banned = [...new Set([...resolved.commanders, ...resolved.cards.map((x) => x.card)].filter((x) => x.banned).map((x) => x.name))];
+  const image = () => drawCard({
+    name: saved.name, colors, points, rarity: min, commander: resolved.commanders.map((x) => x.name.split(' // ')[0]).join(' / ') || 'No commander',
+    type: `Bracket ${fine} — ${BRACKET_NAMES[min]}${min === 2 ? ' or Exhibition' : ''}`,
+    rows: [...AXES.map((k) => ({ symbol: k, label: AXIS_LABELS[k], note: a.axes[k].note, value: a.axes[k].score })),
+      ...(a.stax.plan ? [{ symbol: 'stax', label: 'Stax', note: 'The game plan', value: a.stax.score }] : [])],
+    foot: [player, `${a.sim.players}-player pod`, saved.adjust ? `${a.raw} calculated, ${signed(saved.adjust)} adjusted` : '', 'Pod Check'].filter(Boolean).join(' · '),
+  });
   return (
     <>
       {back}
@@ -61,7 +69,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
                   <Meter value={a.axes[k].score} />
                 </summary>
                 {a.axes[k].drivers.length
-                  ? <p>Biggest contributors: {a.axes[k].drivers.map((d) => d.name).join(' · ')}</p>
+                  ? <p>Biggest contributors: <CardNames names={a.axes[k].drivers.map((d) => d.name)} /></p>
                   : <p>No cards found that raise this score.</p>}
               </details>
             ))}
@@ -71,7 +79,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
                 <span className="axisname">Stax <span>{a.stax.plan ? 'The game plan' : a.stax.drivers.length ? 'A few cards, not the game plan' : 'None'}</span></span><span className="axisval">{a.stax.score}</span>
                 <Meter value={a.stax.score} tone="stax" />
               </summary>
-              <p>{a.stax.drivers.length ? a.stax.drivers.map((d) => d.name).join(' · ') : 'No stax cards found.'}</p>
+              <p>{a.stax.drivers.length ? <CardNames names={a.stax.drivers.map((d) => d.name)} /> : 'No stax cards found.'}</p>
               <p>Counts toward the score only through Speed and Win paths, and only when it is the game plan.</p>
             </details>
           </div>
@@ -79,7 +87,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
         <p className="foot">{[player, `${a.cardCount} cards`, `${a.sim.players}-player pod`].filter(Boolean).join(' · ')}</p>
         <p className="pt">{points}<span>/100</span></p>
       </article>
-      <p className="quiet">Tap a line to see the cards behind it.</p>
+      <p className="quiet">Tap a line to see the cards behind it, and a card name to see the card.</p>
       {saved.adjust !== 0 && <p className="quiet">{a.raw} calculated, {signed(saved.adjust)} adjusted</p>}
       {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
@@ -90,7 +98,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
         <WinChart wonBy={a.sim.wonBy} />
         {real.games > 0 && <p><strong>Real games: {real.wins} of {real.games} won</strong>{real.turn !== null && `, on Turn ${real.turn.toFixed(1).replace('.0', '')} on average`}</p>}
         {a.sim.burnShare >= 0.05 && <p>Burn: {Math.round(a.sim.burnShare * 100)}% of all damage</p>}
-        {a.scaling.length > 0 && <p>Stronger with more players: {a.scaling.join(', ')}</p>}
+        {a.scaling.length > 0 && <p>Stronger with more players: <CardNames names={a.scaling} sep=", " /></p>}
         <details>
           <summary>A typical test game</summary>
           <ol className="plain">
@@ -106,7 +114,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
             <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent. You can change the pod size under Pod.</li>
             <li>“Usually wins” covers the middle half of all games. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}.</li>
             <li>Not covered: blockers, removal and other opposition, colors of mana, and most card-specific synergies. For cards that punish opponents, each one is assumed to draw a card and cast a spell or attack every turn.</li>
-            {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: {a.unread.join(', ')}</li>}
+            {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: <CardNames names={a.unread} sep=", " /></li>}
           </ul>
         </details>
       </section>
@@ -121,7 +129,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
             <summary><h2>Combos ({a.combos.length})</h2></summary>
             <ul className="plain">
               {a.combos.slice(0, 30).map((c) => (
-                <li key={c.cards.join()}><strong>{c.cards.join(' + ')}</strong><br /><span className="quiet">{c.result}</span></li>
+                <li key={c.cards.join()}><strong><CardNames names={c.cards} sep=" + " /></strong><br /><span className="quiet">{c.result}</span></li>
               ))}
             </ul>
             {a.combos.length > 30 && <p className="quiet">and {a.combos.length - 30} more</p>}
@@ -178,6 +186,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
       <div className="row">
         <button onClick={onEdit}>Edit list</button>
         <ShareButton label="Share deck" title={saved.name} link={() => shareDeck({ ...saved, player })} />
+        <ImageButton label="Share as image" name={saved.name} draw={image} />
         {confirm
           ? <><button className="danger" onClick={onDelete}>Delete for good</button><button onClick={() => setConfirm(false)}>Keep</button></>
           : <button onClick={() => setConfirm(true)}>Delete</button>}

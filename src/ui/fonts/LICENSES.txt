@@ -2,6 +2,7 @@ Fonts in this folder, all under the SIL Open Font License 1.1 (text below).
 
 grenze-latin-*.woff2         Copyright 2019 The Grenze Project Authors (https://github.com/Omnibus-Type/Grenze)
 alegreya-sans-latin-*.woff2  Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans)
+                             In both, the default digits were switched to the lining digits the fonts already contain.
 symbols.woff2                A few glyphs taken from Mana by Andrew Gioia (https://github.com/andrewgioia/mana), version 1.18.0.
                              The mana and card symbols themselves are (c) Wizards of the Coast LLC and used under its Fan Content Policy.
 

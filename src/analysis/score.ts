@@ -186,7 +186,7 @@ export function grade(points: number, min: number): { fine: string; playsLike: n
   while (band > 0 && points < BANDS[band]) band--;
   const playsLike = band + 2;
   const pos = (points - BANDS[band]) / (BANDS[band + 1] - BANDS[band]);
-  const sign = playsLike < min ? '-' : playsLike > min ? '+' : pos < 1 / 3 ? '-' : pos > 2 / 3 ? '+' : '';
+  const sign = playsLike < min ? '−' : playsLike > min ? '+' : pos < 1 / 3 ? '−' : pos > 2 / 3 ? '+' : '';
   return { fine: `${min}${sign}`, playsLike };
 }
 

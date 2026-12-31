@@ -39,7 +39,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 ## Aussehen
 Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Punkte als Power/Toughness-Box.
 - `src/ui/magic.ts`: Farben und ihre gedruckte Reihenfolge, Rahmenverläufe.
-- `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (5 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen.
+- `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (5 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen. In Grenze und Alegreya Sans sind gleich hohe Ziffern (`lnum`) fest eingestellt, weil das Deckbild (`src/ui/cardImage.ts`) sie sonst nicht nutzen kann.
 - Keine Schriften, Logos oder Bilder von Wizards verwenden. Der Hinweis auf die Fan Content Policy steht unten in den Settings und muss bleiben.
 
 ## Spieler und Deckwechsel
@@ -47,6 +47,9 @@ Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens ein
 
 ## Karten austauschen
 Auf der Deckseite testet „Try card swaps“ Änderungen, ohne die Liste zu speichern. Die neue Karte steht im Listentext an derselben Stelle (`src/import/swapInText.ts`), dadurch werden beide Listen gleich gemischt und der Vergleich schwankt nur um etwa 1 Prozentpunkt. Die Suche zeigt beliebte Karten zuerst, dafür ist `public/cards.json` nach EDHREC-Rang sortiert.
+
+## Deckbild und Kartenansicht
+„Share as image“ zeichnet das Deck als Karte (PNG) und öffnet auf dem Handy das Teilen-Menü, am Computer wird es gespeichert. Unterstrichene Kartennamen zeigen beim Antippen das Kartenbild. Es kommt erst dann von Scryfall und braucht Internet.
 
 ## Ausgewogene Runde finden
 Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App nimmt je Spieler ein gespeichertes Deck und zeigt bis zu drei Runden auf verschiedenen Niveaus. Code: `fairPods` in `src/analysis/suggestSwaps.ts`.

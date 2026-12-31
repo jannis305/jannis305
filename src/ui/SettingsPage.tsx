@@ -118,7 +118,7 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
 
       <footer className="quiet">
         <p>Bracket rules from <a href={RULES_URL}>{day(RULES_DATE)}</a>. Your weights never change the minimum bracket.</p>
-        <p>Commander strength from how players label their decks on EDHREC. Card data from Scryfall{dataDate && `, as of ${day(dataDate)}`}. Combos from Commander Spellbook. Your decks stay on this device.</p>
+        <p>Commander strength from how players label their decks on EDHREC. Card data from Scryfall{dataDate && `, as of ${day(dataDate)}`}. Combos from Commander Spellbook. Your decks stay on this device. When you tap a card name, its picture comes from Scryfall (about 100 KB).</p>
         <p>Pod Check is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
         <p>Symbols from the Mana font by Andrew Gioia. Typefaces: Grenze by Omnibus-Type and Alegreya Sans by Huerta Tipográfica.</p>
       </footer>

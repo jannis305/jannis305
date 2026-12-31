@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AxisKey } from '../analysis/weights';
 
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
@@ -54,6 +54,56 @@ export function Stepper({ label, note, unit, value, min, max, step, onChange }: 
       <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => move(step)}>+</button>
     </div>
   );
+}
+
+const picture = (name: string) => `https://api.scryfall.com/cards/named?format=image&version=normal&exact=${encodeURIComponent(name)}`;
+
+/** Zeigt die Karte groß. Das Bild kommt erst beim Antippen von Scryfall. */
+function CardView({ name, onClose }: { name: string; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog ref={box} className="cardview" aria-label={name} onClose={onClose} onClick={() => box.current?.close()}>
+      {state === 'failed'
+        ? <p>Couldn't load {name}. Card images need an internet connection.</p>
+        : <img src={picture(name)} alt={name} width={488} height={680} onLoad={() => setState('ready')} onError={() => setState('failed')} />}
+      {state === 'loading' && <p className="wait">Loading {name}…</p>}
+      <button autoFocus>Close</button>
+    </dialog>
+  );
+}
+
+/** Kartennamen, die sich antippen lassen. */
+export function CardNames({ names, sep = ' · ' }: { names: string[]; sep?: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <>
+      {names.map((n, i) => <span key={n}>{i > 0 && sep}<button type="button" className="cardname" onClick={() => setOpen(n)}>{n}</button></span>)}
+      {open !== null && <CardView name={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** Teilt ein Bild über das Handy-Menü, sonst wird es gespeichert. */
+export function ImageButton({ label, name, draw }: { label: string; name: string; draw: () => Promise<Blob> }) {
+  const [msg, setMsg] = useState('');
+  const share = async () => {
+    setMsg('Drawing…');
+    try {
+      const file = new File([await draw()], `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'deck'}.png`, { type: 'image/png' });
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); setMsg(''); return; }
+      const url = URL.createObjectURL(file);
+      Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setMsg('Image saved');
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') { setMsg(''); return; }
+      setMsg("Couldn't share the image");
+    }
+    setTimeout(() => setMsg(''), 2500);
+  };
+  return <button disabled={msg === 'Drawing…'} onClick={() => void share()}>{msg || label}</button>;
 }
 
 /** Teilt über das Handy-Menü, sonst über die Zwischenablage. */

@@ -24,19 +24,21 @@ export function manaOrder(colors: string): string {
 
 export const identity = (commanders: Card[]) => manaOrder(commanders.map((c) => c.ci).join('')) || 'C';
 
-/** Alle Farben nebeneinander, mit weichen Übergängen wie bei zweifarbigen Karten. */
-function blend(colors: string, layer: number, angle: number): string {
-  if (colors.length === 1) return FRAMES[colors][layer];
+/** Alle Farben nebeneinander, mit weichen Übergängen wie bei zweifarbigen Karten: [Farbe, Anfang, Ende] in Prozent. */
+export function bands(colors: string, layer: number): [string, number, number][] {
   const n = colors.length;
   const soft = 36 / n / 2;
-  const stops = [...colors].map((c, i) =>
-    `${FRAMES[c][layer]} ${(100 * i / n + (i ? soft : 0)).toFixed(1)}% ${(100 * (i + 1) / n - (i < n - 1 ? soft : 0)).toFixed(1)}%`);
-  return `linear-gradient(${angle}deg, ${stops.join(', ')})`;
+  return [...colors].map((c, i) => [FRAMES[c][layer], 100 * i / n + (i ? soft : 0), 100 * (i + 1) / n - (i < n - 1 ? soft : 0)]);
 }
+function blend(colors: string, layer: number, angle: number): string {
+  if (colors.length === 1) return FRAMES[colors][layer];
+  return `linear-gradient(${angle}deg, ${bands(colors, layer).map(([c, a, b]) => `${c} ${a.toFixed(1)}% ${b.toFixed(1)}%`).join(', ')})`;
+}
+export const plateColor = (colors: string) => (colors.length === 1 ? FRAMES[colors][1] : GOLD);
 
 export interface FrameStyle extends React.CSSProperties { '--frame': string; '--plate': string; '--box': string }
 export const frame = (colors: string, angle = 100): FrameStyle => ({
-  '--frame': blend(colors, 0, angle), '--plate': colors.length === 1 ? FRAMES[colors][1] : GOLD, '--box': blend(colors, 2, angle),
+  '--frame': blend(colors, 0, angle), '--plate': plateColor(colors), '--box': blend(colors, 2, angle),
 });
 
 const turn = (t: number) => (t >= 16 ? '15+' : String(t));
