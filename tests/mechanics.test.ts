@@ -81,6 +81,33 @@ describe('Lebensgewinn, Gift und Abwerfen', () => {
   });
 });
 
+describe('Zauber auf eigene Kreaturen', () => {
+  it('liest Ziel, Kopieren, Rückkehr und Heroic', () => {
+    expect(card('Expedite').aims).toBe(2);
+    expect(card('Lightning Bolt').aims).toBeUndefined();
+    expect(card('Swords to Plowshares').aims).toBeUndefined();
+    expect(card('Zada, Hedron Grinder').fan).toBe(1);
+    expect(card('Feather, the Redeemed').refund).toBe(1);
+    expect(card('Phalanx Leader').trig).toEqual([{ on: 'aim', of: 'self', each: 1 }]);
+    expect(card('Season of Growth').trig?.[0]).toMatchObject({ on: 'aim', of: '', cards: 1 });
+    expect(card('Storm-Kiln Artist').trig?.[0].copies).toBe(1);
+  });
+  const list: Entry[] = [['Mountain', 37], ['Dragon Fodder', 22], ['Expedite', 20], ['Brute Strength', 20]];
+  it('kopiert mit Zada auf das ganze Team', () => {
+    const zada = run('Zada, Hedron Grinder', list);
+    expect(events(zada)).toMatch(/Copied \d+ times/);
+    const plain = run(without('Zada, Hedron Grinder', 'fan'), list);
+    expect(zada.typical).toBeLessThan(plain.typical);
+    expect(zada.cards).toBeGreaterThan(plain.cards);
+  });
+  it('holt mit Feather Zauber zurück und wartet auf sie', () => {
+    const r = run('Feather, the Redeemed', [['Mountain', 20], ['Plains', 20], ['Expedite', 40], ['Gray Ogre', 19]]);
+    expect(events(r)).toMatch(/Back to hand: /);
+    const turn = r.example.findIndex((t) => t.events.some((e) => /Commander: Feather/.test(e)));
+    expect(r.example.slice(0, turn).flatMap((t) => t.events).join()).not.toMatch(/Expedite/);
+  });
+});
+
 describe('Hinweis auf nicht gelesene Karten', () => {
   it('nennt keine Karten, deren Wirkung zählt', () => {
     for (const n of ['Dragon Fodder', 'Rhythm of the Wild', 'Soul Warden', 'Isshin, Two Heavens as One', 'Crucible of Worlds']) expect(readable(card(n))).toBe(true);

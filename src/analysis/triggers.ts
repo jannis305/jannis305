@@ -12,7 +12,10 @@ const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creat
 
 
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies'> | null {
+  // Heroic: 'self' nur für Zauber auf diese Kreatur, sonst für jede eigene.
+  const aim = /(?:you cast|a player casts) an? [\w ]*?spell that targets (?:only )?(?:an? |one or more )?(?:single )?(.*)/.exec(c);
+  if (aim) return /don't control|opponent|other than|permanents|artifact/.test(aim[1]) ? null : { on: 'aim', of: /creatures? you control|^creatures?$/.test(aim[1]) ? '' : 'self' };
   if (/\byou gain life/.test(c)) return { on: 'gain', of: '', ...(/first time/.test(c) ? { once: 1 as const } : {}) };
   const war = /\battacks?\b/.test(c) ? { war: 1 as const } : {};
   // Angenommen wird je Gegner und Runde: eine Karte, ein Zauber, ein Mana-Land, alle zwei Runden eine Kreatur.
@@ -26,12 +29,12 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   }
   if (/(?:opponent|player)s? (?:discards?|sacrifices?)/.test(c) && !/^you|creature you control/.test(c)) return { on: 'strip', of: '' };
   if (/^(an|each|one or more|your)? ?opponents?\b|opponent (casts|draws|controls|discards|sacrifices)|enchanted player|you're dealt|(?<!attacks or )becomes the target/.test(c) && !/damage to an? (player|opponent)|damage to one or more/.test(c)) return null;
-  let m = /you cast (?:a |an |your (?:first|second|third) |another |one or more )?(.*?)\s?spells?/.exec(c);
+  let m = /you cast (?:or copy )?(?:a |an |your (?:first|second|third) |another |one or more )?(.*?)\s?spells?/.exec(c);
   if (m) {
     const list = m[1].match(/\b(aura|equipment|vehicle)\b/g);
     if (list) return { on: /your (first|second|third)/.test(c) ? 'turn' : 'cast', of: list.map(cap).join('|') };
     const of = m[1].replace(/ or .*/, '').trim();
-    return { on: /your (first|second|third)/.test(c) ? 'turn' : 'cast', of: /instant|sorcery/.test(m[1]) ? 'spell' : of.startsWith('noncreature') ? 'noncreature' : /^[a-z]+$/.test(of) ? cap(of) : '' };
+    return { on: /your (first|second|third)/.test(c) ? 'turn' : 'cast', ...(/cast or copy/.test(c) ? { copies: 1 as const } : {}), of: /instant|sorcery/.test(m[1]) ? 'spell' : of.startsWith('noncreature') ? 'noncreature' : /^[a-z]+$/.test(of) ? cap(of) : '' };
   }
   const tapping = /^an? (\w+)(?: creature)? you control becomes tapped/.exec(c);
   if (tapping) return { on: 'attacker', of: tapping[1] === 'creature' ? '' : cap(tapping[1]) };
@@ -160,6 +163,9 @@ function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
   const exalted = (text.match(/(?:^|\n|, )exalted\b/g) ?? []).length + Number(/creature you control attacks alone, (?:it|that creature) gets \+(\d+)\//.exec(text)?.[1] ?? 0);
   const lone = /creature you control attacks alone, it gains double strike/.test(text) ? 1 : 0;
   if (!isSpell && (exalted || lone)) out.alone = [exalted, lone];
+  if (isSpell && /(?<!damage to )(?<!destroy )(?<!exile )(?<!tap )(?<!return )target creature(?: you control)? (?:gets \+|gains? (?!.*can't)|gets or gains|becomes \w+ and gains)|target creature can't block this turn\.\ndraw a card|until end of turn, target creature|double target creature's power|put [^.\n]*\+1\/\+1 counters? on target creature/.test(text) && !/gain control/.test(text)) out.aims = /target creature[^.\n]*(?:\.[^.\n]*(?:it|creature))?[^.\n]*\bhaste\b/.test(text) ? 2 : 1;
+  if (!isSpell && /spell[^.\n]* targets only[^\n]*cop(?:y|ies) (?:that|the) spell for each other (?:creature|golem)/.test(text)) out.fan = 1;
+  if (!isSpell && /cast an instant or sorcery spell that targets a creature you control, exile that card[^\n]*return it to your hand/.test(text)) out.refund = 1;
   if (!isSpell) {
     if (/(?:^|\n|, )haste\b/.test(text)) out.swift = 1;
     if (/(?:^|\n|, )double strike\b/.test(text)) out.double = 1;

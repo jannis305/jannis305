@@ -14,7 +14,9 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim';
+  /** Magecraft: Auch kopierte Zauber lösen aus. */
+  copies?: 1;
   /** Kommt getappt und angreifend, schlägt also sofort zu. */
   rush?: 1;
   /** Bonus für alle Angreifer nur in diesem Zug. */
@@ -186,6 +188,12 @@ export interface Card {
   strip?: number;
   /** Gift je Kampfschaden (Toxic). */
   toxic?: number;
+  /** Zauber auf eine eigene Kreatur, z. B. Crimson Wisps. 2 = gibt Haste. */
+  aims?: 1 | 2;
+  /** Kopiert solche Zauber auf das ganze Team (Zada). */
+  fan?: 1;
+  /** Solche Zauber kommen am Zugende zurück auf die Hand (Feather). */
+  refund?: 1;
   /** Giftmarken für jeden Gegner beim Ausspielen. */
   venom?: number;
   proliferate?: number;

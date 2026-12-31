@@ -30,6 +30,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Voltron: `readGear` in `triggers.ts` liest Ausrüstung, Auren, Pump-Zauber und Exalted. Alles hängt am Commander, sonst an der stärksten Kreatur. 21 Commander-Schaden oder 10 Infect schalten einen Gegner aus.
 - Länder und Schätze: zusätzliche Länder pro Zug, Fetchlands (zwei Eintritte), Länder aus Graveyard oder Bibliothek und Schätze (`readLands`, `coins`). Schätze bleiben bis zum Ausgeben liegen.
 - Auslöser verdoppeln (`readEcho`, z. B. Isshin, Teysa Karlov), Lebensgewinn (zählt nur mit „whenever you gain life“), Abwerfen und Opfern der Gegner (`strip`, z. B. Tergrid), Gift und Proliferate. Eine Giftmarke zählt wie 4 Schaden, weil 10 Marken so viel bewirken wie 40 Schaden.
+- Zauber auf eigene Kreaturen (`aims`): Zada kopiert sie auf das Team (`fan`), Feather holt sie zurück (`refund`), Heroic löst aus (`on: 'aim'`). Solche Zauber warten auf den Commander.
 - Combos: Unendliches Mana aus zwei Karten zählt nur als Zwei-Karten-Combo, wenn sie höchstens 4 zusätzliches Mana braucht (`MAX_MANA_COMBO` in `src/data/combos.ts`). `npm run data` bricht ab, wenn Commander Spellbook seine Felder ändert oder bekannte Combos fehlen.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
@@ -58,7 +59,7 @@ Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Ger
 
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
-- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Superfriends, Zada oder gruppenweites Kopieren von Zaubern können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Superfriends oder Schreine können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.
