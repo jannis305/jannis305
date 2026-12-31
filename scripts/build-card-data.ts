@@ -61,9 +61,11 @@ async function combos(): Promise<ApiVariant[]> {
       for (const p of pages) all.push(...p.results);
     }
   }
-  const slim = all.map(({ uses, requires, produces, manaValueNeeded, bracketTag }) => ({
+  // Ändert Spellbook seine Felder, bricht das Update hier ab, statt falsche Daten zu veröffentlichen.
+  if (!all.every((v) => typeof v.manaValueNeeded === 'number' && v.uses?.length && Array.isArray(v.requires) && v.produces?.every((p) => p.feature?.name))) throw new Error('Commander Spellbook liefert andere Felder als erwartet.');
+  const slim = all.map(({ uses, requires, produces, manaValueNeeded }) => ({
     uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander })),
-    requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, bracketTag,
+    requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded,
   }));
   await mkdir('.cache', { recursive: true });
   await writeFile(file, JSON.stringify(slim));
@@ -171,6 +173,12 @@ const missing = ['ramp', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'mld', '
 if (missing.length) throw new Error(`Kategorien ohne Karten: ${missing.join(', ')}. Haben sich die Tags geändert?`);
 
 const packed = packCombos(variants, await comboTemplates(variants));
+// Bekannte Zwei-Karten-Combos als Stichprobe: Fehlt eine, stimmt die Einstufung nicht mehr.
+const twoCard = new Set(packed.list.filter((x) => x[3] & 1).map((x) => x[0].map((i) => packed.names[i]).sort().join('|')));
+for (const pair of [["Demonic Consultation", "Thassa's Oracle"], ['Exquisite Blood', 'Sanguine Bond'], ['Basalt Monolith', 'Kinnan, Bonder Prodigy'], ['Priest of Titania', 'Staff of Domination']]) {
+  if (!twoCard.has(pair.sort().join('|'))) throw new Error(`Zwei-Karten-Combo fehlt: ${pair.join(' + ')}`);
+}
+if (packed.list.length < 10_000 || twoCard.size < 1_500) throw new Error(`Nur ${packed.list.length} Combos, davon ${twoCard.size} mit zwei Karten.`);
 await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }));
 await writeFile('public/combos.json', JSON.stringify(packed));
 console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);

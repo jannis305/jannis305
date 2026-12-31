@@ -93,6 +93,8 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
   const goal = 40 * rivals;
   const lib: Card[] = [];
   const cmdIds = new Set(deck.commanders.map((c) => c.id));
+  // Lebt der Commander von Ausrüstung und Auren, warten sie auf ihn.
+  const geared = deck.commanders.some((c) => c.armed || c.weaves || c.wants?.includes('gear'));
   for (const { card, qty } of deck.main) if (!cmdIds.has(card.id)) for (let i = 0; i < qty; i++) lib.push(card);
 
   const byName = new Map([...lib, ...deck.commanders].map((c) => [c.name, c]));
@@ -190,12 +192,45 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       return Math.max(best, Math.floor(n / l[2]) * l[2] * l[1]);
     }, 0);
     const relend = () => { const x = lending(); if (x > lent) { mana += x - lent; lent = x; } };
+    const gears: Card[] = [], idle: Card[] = [];
+    let arms = false, cd = 0, exalt = 0, soloTwice = false, tapped: Card | undefined;
+    const tally = (kinds: string) => kinds.split('|').reduce((x, k) => x + (k === 'Creature' ? count(k, true) : landTypes.filter((t) => t.includes(k)).length), 0) +
+      [...board].filter((id) => { const c = cardById.get(id); return c && !c.land && !/Creature/.test(c.type) && kinds.split('|').some((k) => c.type.includes(k)); }).length;
+    /** Trägt Ausrüstung und Auren: der Commander, sonst die stärkste Kreatur. */
+    const carrier = (): Card | undefined => {
+      let best: Card | undefined;
+      for (const list of [bodies, freshBodies]) for (const c of list) { if (cmdIds.has(c.id)) return c; if (!best || (c.power ?? 0) > (best.power ?? 0)) best = c; }
+      return best;
+    };
+    /** Kampfschaden des Trägers: was Ausrüstung, Auren und Pump-Zauber zusätzlich bringen und der ganze Treffer. */
+    const lead = (m = 0, up = 0, twice = false, twofold = 0): { extra: number; hit: number; card: Card } | null => {
+      const card = carrier();
+      if (!card || card === tapped || (freshBodies.includes(card) && !haste && !gears.some((c) => c.gear!.haste))) return null;
+      const base = (card.power ?? 0) + Math.max(0, card.marks ?? 0) + (counters.get(card) ?? 0) + anthem;
+      let total = base + up;
+      for (const { gear: g } of gears) total += g!.up * (g!.per ? tally(g!.per) : 1);
+      if (card.armed) total += card.armed[0] * gears.filter((c) => card.armed![1].split('|').some((k) => c.type.includes(k))).length;
+      if (card.fire) total += Math.min(20, Math.floor(m / Math.max(1, card.fire[0])) * card.fire[1]);
+      total *= 2 ** twofold;
+      const two = twice || gears.some((c) => c.gear!.twice);
+      const hit = total * (two || card.double ? 2 : 1) * ampFight;
+      // Der Grundschaden steckt schon im Team, bei frischen Kreaturen noch nicht.
+      return { extra: hit - (bodies.includes(card) || haste ? base * (card.double ? 2 : 1) * ampFight : 0), hit, card };
+    };
+    /** Drei Treffer oder weniger reichen: So viel Schaden ist dem Commander oder Infect gleichgestellt. */
+    const deadly = (l: { hit: number; card: Card } | null) => {
+      if (!l) return 0;
+      const goal = l.card.infect || gears.some((c) => c.gear!.infect) ? 10 : cmdIds.has(l.card.id) ? 21 : 0;
+      return goal && l.hit * 3 >= goal ? goal : 0;
+    };
+    const wear = (c: Card) => { gears.push(c); say(`${/Aura/.test(c.type) ? 'Enchant' : 'Equip'} ${front(carrier()!)} with ${front(c)}`); };
     const awake = (c: Card) => !/Creature/.test(c.type) || haste || quick || !freshBodies.includes(c);
     /** So viel Mana macht die beste Manakreatur. */
     const bestDork = () => [...bodies, ...freshBodies].reduce((x, c) => (c.ramp && awake(c) ? Math.max(x, c.ramp + (c.bloom ? blooms(c) : 0)) : x), 0);
     const dorkMana = (t = 'Creature') => [...bodies, ...freshBodies].reduce((x, c) => (c.ramp && awake(c) && c.type.includes(t) ? x + c.ramp + (c.bloom ? blooms(c) : 0) : x), 0);
     /** Kampfschaden, wenn noch m Mana in Pump-Fähigkeiten fließt. */
-    const strike = (m: number) => {
+    const strike = (m: number): number => assault(m) + (gears.length || carrier()?.fire ? (lead(m)?.extra ?? 0) * times : 0);
+    const assault = (m: number) => {
       const n = team() + (haste ? freshBodies.length + freshTokens : 0);
       const p = power + (haste ? fresh : 0);
       const surge = n ? helpers.reduce((x, c) => x + (c.surge && awake(c) ? count(c.surge, true) : 0), 0) : 0;
@@ -223,12 +258,13 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
     };
     const died = (n = 1) => { for (const t of [...trigs]) if (t.on === 'dies') resolve(t, n); };
     /** Macht rückgängig, was eine Kreatur dauerhaft gebracht hat. */
+    const size = (c: Card) => (c.power ?? 0) + Math.max(0, c.marks ?? 0);
     const leave = (c: Card) => {
       const now = freshBodies.includes(c);
       const from = now ? freshBodies : bodies;
       from.splice(from.indexOf(c), 1);
-      const size = (c.power ?? 0) + Math.max(0, c.marks ?? 0);
-      if (now) fresh = Math.max(0, fresh - size); else power = Math.max(0, power - size);
+      const gone = size(c) * (c.double ? 2 : 1);
+      if (now) fresh = Math.max(0, fresh - gone); else power = Math.max(0, power - gone);
       for (const t of c.trig ?? []) { const i = trigs.indexOf(t); if (i >= 0) trigs.splice(i, 1); }
       if (c.ramp) sources -= c.ramp;
       counters.delete(c);
@@ -304,6 +340,12 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       if (t.loot) for (let i = 0; i < n; i++) raid(t.loot);
       if (t.mill) { mill(t.mill < 0 ? t.mill : t.mill * n + (t.more ?? 0) * grown); if (t.more) grown++; }
       if (t.raise) raise(t.raise, now);
+      if (t.seek) {
+        const [kinds, max] = t.seek;
+        let at = -1;
+        for (let i = next; i < order.length; i++) { const x = order[i]; if (!x.land && x.mv <= max && !/Instant|Sorcery/.test(x.type) && kinds.split('|').some((k) => x.type.includes(k)) && !board.has(x.id) && (at < 0 || worth(x, now) > worth(order[at], now))) at = i; }
+        if (at >= 0) { const [x] = order.splice(at, 1); gained++; say(`Finds ${front(x)}`); place(x); }
+      }
       if (t.perRival) n *= rivals;
       if (t.swarm) n *= Math.min(40, Math.max(1, team()));
       if (t.put) {
@@ -325,7 +367,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
     const entered = (type: string, n = 1, might = 1, token = false) => {
       for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of))) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
-    const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : c.type.includes(t.of));
+    const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k)));
     const casted = (c: Card) => { if (blinkers.length) away = true; for (const t of trigs) if (t.on === 'cast' && fits(t, c)) resolve(t); };
     const landed = () => { for (const t of trigs) if (t.on === 'land') resolve(t); };
     /** Mana über das erste hinaus, z. B. ein weiteres je Elf. */
@@ -346,6 +388,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
       settle();
       fired.clear();
       drawn = burnNow = busy = overrun = back = 0;
+      tapped = undefined;
       // Seit einem früheren Zug im Spiel: Irgendwer zaubert oder greift an.
       away = blinkers.length > 0;
       events = [];
@@ -383,7 +426,7 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
 
       const enter = (c: Card, commander = false) => {
         if (!/Instant|Sorcery/.test(c.type)) board.add(c.id);
-        if (c.ramp && !c.ripens) { sources += c.ramp; if (!/Sorcery/.test(c.type) && (!/Creature/.test(c.type) || haste || quick)) mana += c.ramp; }
+        if (c.ramp && !c.ripens) { sources += c.ramp; if (!/Sorcery/.test(c.type) && (!/Creature/.test(c.type) || haste || quick || c.swift)) mana += c.ramp; }
         if (c.blink) blinkers.push(c); // greift nie wirklich an
         else if (c.clone) fresh += digger ? 0 : strongest;
         else if (c.power) { fresh += c.power; strongest = Math.max(strongest, c.power); }
@@ -411,6 +454,9 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         if (c.doubles) doublers++;
         if (c.doubleTokens) tokenTimes = Math.min(4, tokenTimes * 2);
         if (c.cheaper) reducers.push(c);
+        if (c.arms) arms = true;
+        if (c.alone) { exalt += c.alone[0]; if (c.alone[1]) soloTwice = true; }
+        if (c.gear) { if (carrier() && (c.gear.equip === undefined || c.gear.auto)) wear(c); else if (c.gear.equip !== undefined) idle.push(c); }
         if (c.lends || c.wake !== undefined || c.twin || c.pump || c.surge || c.crew) helpers.push(c);
         if (c.untaps) mana += dorkMana() + lent;
         if (c.flock) { const n = count(c.flock, true) * tokenTimes; freshTokens += n; fresh += (n - 1) * (c.power ?? 1); born(c.kin, n); entered(c.kin ?? '', n, 1, true); }
@@ -431,7 +477,11 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
           else if (c.draw >= 1.5 && !/Instant|Sorcery/.test(c.type)) engines += 1;
           else for (let i = 0; i < Math.round(c.draw * 2); i++) extraCard();
         }
-        if (/Creature/.test(c.type) && !c.blink) freshBodies.push(c);
+        if (/Creature/.test(c.type) && !c.blink) {
+          // Mit eigener Haste greift sie sofort an.
+          if (c.swift && !c.clone) { bodies.push(c); power += size(c); fresh -= size(c); } else freshBodies.push(c);
+          if (c.double) { if (c.swift) power += size(c); else fresh += size(c); }
+        }
         relend();
         if (c.swell !== undefined) swell = c.swell;
         else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.twice && !c.anthem && !c.pump) boost = true;
@@ -578,19 +628,29 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
           }
           continue;
         }
+        const holder = carrier();
+        const ready = holder && (!geared || cmdIds.has(holder.id));
+        const arm = ready ? idle.filter((c) => (arms ? 0 : c.gear!.equip!) <= mana).sort((a, b) => b.gear!.up + (b.gear!.twice ? 5 : 0) - a.gear!.up - (a.gear!.twice ? 5 : 0))[0] : undefined;
+        if (arm) { idle.splice(idle.indexOf(arm), 1); if (!arms) mana -= arm.gear!.equip!; wear(arm); continue; }
         const pays = () => trigs.some((t) => t.on === 'etb');
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
         const rank = (c: Card) => worth(c, turn) + (c.burnX ? c.burnX * (mana - cost(c)) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
           (blinkers.length && c.trig?.some((t) => t.on === 'etb' && (t.hit || t.might || t.bodies)) ? 15 : 0) + (c.doubles && pays() ? 12 : 0) +
           (c.raise ? Math.min(6, picks(c.raise, turn).length) * 4 : 0) + (buries ? (c.mill ?? 0) * 1.5 : 0) + (c.outlet && (bleeds() || pile) ? 8 : 0);
         const other = cast
-          .filter((c) => (c.trig || c.outlet || c.again || c.swaps || c.mill && buries || (c.raise && ripe(c.raise)) || c.anthem || c.amp || c.plus || c.least || c.haste || c.quick || c.twice || c.doubleTokens || c.cheaper || c.lends || c.wake !== undefined || c.twin || c.flock || (c.untaps && dorkMana() + lent >= cost(c) + 2)) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= cost(c) + 3) || (c.cheat && turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
-            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || c.loot || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
+          .filter((c) => !(c.gear && c.gear.equip === undefined && !ready)).filter((c) => (c.trig || c.outlet || c.again || c.swaps || c.mill && buries || (c.raise && ripe(c.raise)) || c.anthem || c.amp || c.plus || c.least || c.haste || c.quick || c.twice || c.doubleTokens || c.cheaper || c.lends || c.wake !== undefined || c.twin || c.flock || (c.untaps && dorkMana() + lent >= cost(c) + 2)) && turn < LAST_TURN || (c.overrun && team() >= 4) || c.burn || (c.burnX && mana >= cost(c) + 3) || (c.cheat && turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (c.cheat && turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)) ||
+            (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || c.loot || (c.doubles && (digs || pays())) || c.draw || c.power || c.grow || c.ramp || (freebie !== undefined && c.type.includes(freebie)) || c.arms || (c.gear && (c.gear.equip !== undefined || ready)) || (c.finisher ?? 0) >= 0.7 || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)))
           .sort((a, b) => rank(b) - rank(a))[0];
         if (!other) break;
         take(other); mana -= cost(other); say(`Cast ${front(other)}`); casted(other);
         if (other.burnX) { say(`X = ${mana}`); burn(other.burnX * mana, mana); mana = 0; }
         bonus(other); enter(other);
+        // Light-Paws holt zu jeder gezauberten Aura eine weitere.
+        if (/Aura/.test(other.type) && [...bodies, ...freshBodies].some((c) => c.weaves)) {
+          let at = -1;
+          for (let i = next; i < order.length; i++) if (/Aura/.test(order[i].type) && order[i].mv <= other.mv && !board.has(order[i].id) && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
+          if (at >= 0) { const [x] = order.splice(at, 1); gained++; say(`Finds ${front(x)}`); enter(x); }
+        }
       }
 
       const sick = (c: Card) => !haste && !quick && freshBodies.includes(c);
@@ -627,15 +687,57 @@ export function simulate(deck: Deck, games = GAMES, seed = 7, players = 4): SimR
         if (loss * rivals <= miss) continue;
         damage -= miss;
         burn(3 * loss, loss, 1, true);
-        busyBoss = c;
+        busyBoss = tapped = c;
         say(`${front(c)}: tap ${n} for ${loss} each`);
       }
-      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (!t.rivals) resolve(t); else if (turn > 1) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
+      // Pump-Zauber, wenn sie Token bringen, einen Gegner ausschalten oder das Spiel gewinnen.
+      let up = 0, two = false, twofold = 0, spent = 0;
+      const boosts = hand.filter((c) => c.bolster && c.bolster[2] <= mana);
+      const plain = lead(mana);
+      const feeds = gears.reduce((x, c) => x + (c.gear!.feeds ?? 0), 0);
+      const fodder = feeds ? Math.floor(tokens + freshTokens) : 0;
+      if ((boosts.length || fodder) && plain) {
+        const used: Card[] = [];
+        const need = deadly(plain) || deadly({ ...plain, hit: 99 });
+        const pays = Boolean(plain.card.trig?.some((t) => t.many));
+        for (const c of boosts.sort((a, b) => a.bolster![2] - b.bolster![2])) {
+          const [n, d, price] = c.bolster!;
+          if (spent + price > mana) continue;
+          spent += price; if (n < 0) twofold++; else up += n; if (d) two = true;
+          used.push(c);
+        }
+        up += feeds * fodder;
+        const after = lead(mana - spent, up, two, twofold)!;
+        const kills = (need && cd + plain.hit < need && cd + after.hit >= need) || damage + strike(mana) < goal && damage + assault(mana - spent) + after.extra * times >= goal;
+        if (pays || kills) {
+          mana -= spent;
+          for (const c of used) { take(c); casted(c); }
+          if (fodder) { power = Math.max(0, power - tokens); fresh = Math.max(0, fresh - freshTokens); tokens = freshTokens = 0; kinOld = {}; kinFresh = {}; died(fodder); }
+          say(`Pump ${front(plain.card)}: ${[...used.map(front), ...(fodder ? [`${fodder} tokens sacrificed`] : [])].join(', ')}`);
+        }
+        else { up = twofold = 0; two = false; }
+      }
+      let front1 = lead(mana, up, two, twofold);
+      // Exalted und Rafiq: lieber allein angreifen, wenn das mehr bringt.
+      const lone = exalt || soloTwice ? lead(mana, up + exalt, two || soloTwice, twofold) : null;
+      const single = Boolean(lone && front1 && (lone.hit * times > assault(mana) + front1.extra * times || (deadly(lone) && cd + lone.hit * times >= deadly(lone) && lone.hit > front1.hit)));
+      if (single) front1 = lone;
+      const reaped = (t: Trigger) => {
+        const who = bodies.find((c) => c.trig?.includes(t));
+        return (who && who === front1?.card ? front1.hit : who ? size(who) + (counters.get(who) ?? 0) + anthem : 0) / 2;
+      };
+      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) resolve(t); else if (turn > 1) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
       if (power > 0) for (const t of [...trigs]) if (t.on === 'ping' && !t.of) resolve(t);
       if (haste) { power += fresh; fresh = 0; settle(); }
       const pumped = helpers.filter((c) => c.pump && mana >= c.pump[0]);
       if (pumped.length && team()) say(`Pump with ${mana} mana: ${pumped.map(front).join(' or ')}`);
-      damage += strike(mana);
+      damage += single ? front1!.hit * times : assault(mana) + (front1 && (gears.length || up || two || twofold || front1.card.fire) ? front1.extra * times : 0);
+      // 21 Commander-Schaden (10 mit Infect) schalten einen Gegner aus, mehr als dessen Leben verpufft.
+      const lethal = deadly(front1);
+      if (lethal) for (let i = 0; i < times; i++) {
+        cd += front1!.hit;
+        if (cd >= lethal) { damage += 40 - cd; cd = 0; if (log) say(`${front(front1!.card)} knocks out an opponent`); }
+      }
       // Alles opfern, wenn die Auslöser den Tisch leeren.
       if (outlets && !won && damage < goal) {
         const deaths = tokens + freshTokens + (bodies.length + freshBodies.length) * (again ? 2 : 1);
@@ -707,7 +809,7 @@ const front = (c: Card) => c.name.split(' // ')[0];
 const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.swarm ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
-  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
 const worths = new WeakMap<Card, number>();
 const worth = (c: Card, turn: number) => {
   let x = worths.get(c);

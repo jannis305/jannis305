@@ -190,6 +190,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell));
+  if (c.bolster && c.bolster[2] < 0) c.bolster[2] = c.mv;
+  if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
   if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
   if (!/\{X\}/.test(cost)) delete c.burnX;

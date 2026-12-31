@@ -25,6 +25,8 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   if (/^(an|each|one or more|your)? ?opponents?\b|opponent (casts|draws|controls|discards|sacrifices)|enchanted player|you're dealt|becomes the target/.test(c) && !/damage to an? (player|opponent)|damage to one or more/.test(c)) return null;
   let m = /you cast (?:a |an |your (?:first|second|third) |another |one or more )?(.*?)\s?spells?/.exec(c);
   if (m) {
+    const list = m[1].match(/\b(aura|equipment|vehicle)\b/g);
+    if (list) return { on: /your (first|second|third)/.test(c) ? 'turn' : 'cast', of: list.map(cap).join('|') };
     const of = m[1].replace(/ or .*/, '').trim();
     return { on: /your (first|second|third)/.test(c) ? 'turn' : 'cast', of: /instant|sorcery/.test(m[1]) ? 'spell' : of.startsWith('noncreature') ? 'noncreature' : /^[a-z]+$/.test(of) ? cap(of) : '' };
   }
@@ -85,6 +87,9 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   if (n) out.mill = n;
   const back = raised(e);
   if (back) out.raise = back;
+  if ((m = /search your library for (?:an?|up to one) ([^.]*?)cards?(?: with mana value (\d+) or less)?[^.]*?(?:put (?:it|that card|them)|, put it) onto the battlefield/.exec(e)) && !/land|plains|island|swamp|mountain|forest/.test(m[1])) {
+    out.seek = [(m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|nonland|permanent|legendary)$/.test(x)).map(cap).join('|'), Number(m[2] ?? 99)];
+  }
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
@@ -101,13 +106,63 @@ function loot(e: string): [number, 0 | 1] | undefined {
   return [/until they exile a nonland/.test(e) ? 1 : 0.62, m[1] === 'player' ? 1 : 0];
 }
 
+/** Kosten wie „{2}{W}“ als Zahl. */
+const price = (x: string) => [...x.matchAll(/\{([^}]+)\}/g)].reduce((s, m) => s + (Number(m[1]) || (m[1] === '0' ? 0 : 1)), 0);
+
+/** Ausrüstung, Auren, Pump-Zauber und Kreaturen, die davon leben. */
+function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
+  const out: Partial<Card> = {};
+  const held = /(?:equipped|enchanted) (?:creature|permanent)(?:'s controller)? ?/;
+  if (!isSpell && held.test(text)) {
+    const gear: NonNullable<Card['gear']> = { up: 0 };
+    for (const m of text.matchAll(/(?:equipped|enchanted) (?:creature|permanent) (?:gets|has [^.\n]*? and gets) (?:an additional )?\+(\d+|x)\/\+(?:\d+|x)([^.\n]*)/g)) {
+      const each = /for each ([^.,\n]*)/.exec(m[2])?.[1];
+      if (!each) { if (!/as long as|if /.test(m[2])) gear.up += m[1] === 'x' ? 3 : Number(m[1]); continue; }
+      const kinds = [...each.matchAll(/\b(artifact|enchantment|aura|equipment|land|creature|plains|island|swamp|mountain|forest)s?\b/g)].map((k) => cap(k[1]));
+      if (kinds.length && /you control|attached|on the battlefield/.test(each) && !gear.per) { gear.up = Number(m[1]) || 1; gear.per = kinds.join('|'); }
+      else gear.up += 3 * (Number(m[1]) || 1);
+    }
+    const base = /(?:equipped|enchanted) creature (?:is|has|becomes)[^.\n]*base power and toughness (\d+)\//.exec(text);
+    if (base) gear.up += Math.max(0, Number(base[1]) - 2);
+    if (/(?:equipped|enchanted) creature [^.\n]*(?<!as long as [^.\n]*)double strike/.test(text)) gear.twice = 1;
+    if (/(?:equipped|enchanted) creature [^.\n]*\bhaste\b/.test(text)) gear.haste = 1;
+    if (/(?:equipped|enchanted) creature [^.\n]*\binfect\b/.test(text)) gear.infect = 1;
+    const costs = [...text.matchAll(/(?:^|\n)equip(?: (?:legendary creature|commander))? ((?:\{[^}]+\})+)/g)].map((m) => price(m[1]));
+    if (/(?:^|\n)equip\b/.test(text)) gear.equip = costs.length ? Math.min(...costs) : 1;
+    if (/(?:^|\n)when [^,\n]*enters[^,\n]*, (?:you may )?attach (?:it|this|that)/.test(text)) gear.auto = 1;
+    const feeds = /"?sacrifice a creature: (?:this|enchanted|equipped) creature gets \+(\d+)\//.exec(text);
+    if (feeds) gear.feeds = Number(feeds[1]);
+    if (gear.up || gear.twice || gear.haste || gear.infect || gear.feeds) out.gear = gear;
+  }
+  if (/equipment (?:you control )?enters[^.\n]*,[^.\n]*attach|attach any number of (?:auras and )?equipment|equipment you control have equip \{0\}|pay \{0\} rather than pay[^.\n]*equip/.test(text)) out.arms = 1;
+  if (/aura you control enters[^\n]*search your library for an aura card/.test(text)) out.weaves = 1;
+  const armed = /gets \+(\d+)\/\+\d+ for each (aura and equipment|equipment and aura|aura|equipment) (?:attached to (?:it|him|her)|you control)/.exec(text);
+  if (armed && !held.test(text)) out.armed = [Number(armed[1]), armed[2].split(' and ').map(cap).join('|')];
+  const exalted = (text.match(/(?:^|\n|, )exalted\b/g) ?? []).length + Number(/creature you control attacks alone, (?:it|that creature) gets \+(\d+)\//.exec(text)?.[1] ?? 0);
+  const lone = /creature you control attacks alone, it gains double strike/.test(text) ? 1 : 0;
+  if (!isSpell && (exalted || lone)) out.alone = [exalted, lone];
+  if (!isSpell) {
+    if (/(?:^|\n|, )haste\b/.test(text)) out.swift = 1;
+    if (/(?:^|\n|, )double strike\b/.test(text)) out.double = 1;
+    if (/(?:^|\n|, )infect\b/.test(text)) out.infect = 1;
+    const fire = new RegExp(`(?:^|\\n)((?:\\{[\\dwubrg]\\})+): (?:this creature|${own.replace(/[^\w' ]/g, '.')}[^.\\n]*?) gets \\+(\\d+)/\\+\\d+ until end of turn`).exec(text);
+    if (fire && Number(fire[2])) out.fire = [price(fire[1]), Number(fire[2])];
+    return out;
+  }
+  const up = /target creature(?: you control)? (?:gains [^.\n]*? and )?gets \+(\d+|x)\/\+(?:\d+|x)[^.\n]*until end of turn/.exec(text) ?? /until end of turn, target creature(?: you control)? (?:gets \+(\d+|x)\/|becomes [^.\n]*?base power and toughness (\d+)\/)/.exec(text);
+  const twofold = /double (?:the power of target creature|target creature's power)|\+x\/\+[x0][^.\n]*where x is (?:its|that creature's) power/.test(text);
+  const strikes = /target creature[^.\n]*(?:gains?|and) [^.\n]*double strike/.test(text);
+  if (up || twofold || strikes) out.bolster = [twofold ? -1 : up ? (up[2] ? Math.max(1, Number(up[2]) - 2) : up[1] === 'x' ? 3 : Number(up[1])) : 0, strikes ? 1 : 0, /rather than pay this spell's mana cost/.test(text) ? 0 : -1];
+  return out;
+}
+
 /** Liest auslösende Fähigkeiten und Dauerwirkungen für das ganze Team aus dem Regeltext. */
 export function readTeam(text: string, name: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
   const own = name.toLowerCase().split(' // ')[0].split(',')[0];
   const trig: Trigger[] = [];
   if (!isSpell) for (const line of text.split('\n')) {
-    const m = /(?:^|— |\. )(?:whenever|at the beginning of) ([^,]+(?:, [^,]*? or [^,]+)?), (.*)$/.exec(line);
+    const m = /(?:^|— |\. )(?:whenever|at the beginning of) ([^,]+(?:, (?!you |search |create |draw |put |each |target |it |its |that |this |return |exile |choose |gain |if |look |reveal |destroy |tap |untap |up to |goad |scry |discard )(?:[^,]+, or [^,]+|[^,]*? or [^,]+))?), (.*)$/.exec(line);
     if (!m) continue;
     const when = condition(m[1], own);
     const what = effect(m[2].replace(/^(?:if this artifact is untapped, )?that creature's controller creates/, 'create'));
@@ -132,6 +187,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     }
     // Jeder Endschritt zählt ohne Bedingung auch in den Zügen der Gegner.
     if (when && /^each end step$/.test(m[1]) && Object.keys(what).length && !/\bif\b|\bx\b|this turn|you may pay|sacrifice/.test(m[2])) trig.push({ on: 'turn', of: '', rivals: 3, ...what });
+    if (when?.fight && /combat damage/.test(m[1]) && /that (?:many|much)/.test(m[2])) what.many = 1;
     if (when?.fight && /(?:^|\n|, )haste\b|\bhas haste/.test(text)) delete when.fight;
     if (when?.on === 'etb' && Object.keys(what).length && /triggers only once each turn/.test(line)) what.once = 1;
     if (when && Object.keys(what).length && !/^(you may )?(pay|sacrifice)/.test(m[2])) trig.push({ ...when, ...what });
@@ -189,6 +245,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   }
   if (/when(?:ever)? a player casts a spell or a creature attacks, exile [^.]*\. return it to the battlefield [^.]*next end step/.test(text)) out.blink = 1;
   if (trig.length) out.trig = trig;
+  Object.assign(out, readGear(text, own, isSpell));
   const team = /(?:^|\n|\. )(?:other )?(?:\w+ )?(?:creatures|creature tokens|tokens) you control (get|have)([^."]*)/g;
   if (!isSpell) for (const m of text.matchAll(team)) {
     if (/until end of turn/.test(m[2]) || /as long as/.test(m[2])) continue;

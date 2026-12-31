@@ -6,7 +6,6 @@ export interface ApiVariant {
   requires: { template: { name: string; scryfallQuery?: string | null } }[];
   produces: { feature: { name: string } }[];
   manaValueNeeded: number;
-  bracketTag: string;
 }
 /** Platzsparende Form in combos.json. Karten und Ergebnisse sind Verweise auf die beiden Listen. */
 export interface ComboFile {
@@ -25,6 +24,8 @@ const MANA = /^infinite (\w+ )?mana\b/i;
 const NARROW = /target opponent|self-mill|to all players/i;
 /** Darüber ist es eher ein teurer Zufall als ein Plan (z. B. Mystical Tutor + Approach of the Second Sun). */
 const MAX_TWO_CARD_MANA = 14;
+/** Endloses Mana gewinnt erst mit einem Abnehmer und zählt deshalb nur, wenn die Combo selbst fast nichts kostet. */
+const MAX_MANA_COMBO = 4;
 
 /** `templates`: je Bedingung die passenden Kartennamen. Fehlt eine, gilt sie als nicht prüfbar. */
 export function packCombos(variants: ApiVariant[], templates: Map<string, string[]> = new Map()): ComboFile {
@@ -37,7 +38,7 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
     const direct = out.some((r) => DIRECT.test(r) && !NARROW.test(r));
     const mana = !direct && out.some((r) => MANA.test(r));
     const wins = direct || mana;
-    const two = v.uses.length === 2 && !v.requires.length && v.manaValueNeeded < MAX_TWO_CARD_MANA && (direct || (wins && 'RS'.includes(v.bracketTag)));
+    const two = v.uses.length === 2 && !v.requires.length && v.manaValueNeeded < MAX_TWO_CARD_MANA && (direct || (mana && v.manaValueNeeded <= MAX_MANA_COMBO));
     const shown = [...out].sort((a, b) => Number(DIRECT.test(b)) - Number(DIRECT.test(a)) || Number(MANA.test(b)) - Number(MANA.test(a)));
     const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [

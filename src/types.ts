@@ -30,6 +30,10 @@ export interface Trigger {
   cards?: number;
   /** Legt eine Kreatur dieses Typs ('' = jede) gratis aus der Hand ins Spiel. */
   put?: string[];
+  /** Sucht eine Karte dieser Typen ('' = jede) mit höchstens diesem Manawert und legt sie ins Spiel (Zur). */
+  seek?: [string, number];
+  /** Menge richtet sich nach dem Kampfschaden der Kreatur („that many“). */
+  many?: 1;
   /** So viele Token wie Kreaturen im Team. */
   swarm?: 1;
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
@@ -51,6 +55,23 @@ export interface Trigger {
 
 /** Kreaturen aus dem Graveyard ins Spiel: [höchstens so viele, Gesamtstärke, Manawert je Karte]. 99 = egal. */
 export type Raise = [number, number, number];
+
+/** Ausrüstung oder Aura für einen Angreifer. */
+export interface Gear {
+  /** Bonus auf die Stärke, mit `per` je Permanent dieser Art, z. B. 'Artifact|Enchantment'. */
+  up: number;
+  per?: string;
+  /** Doppelschlag. */
+  twice?: 1;
+  haste?: 1;
+  infect?: 1;
+  /** Kosten zum Anlegen. Fehlt bei Auren. */
+  equip?: number;
+  /** Legt sich beim Eintritt selbst an. */
+  auto?: 1;
+  /** Bonus je geopferter Kreatur (Fallen Ideal). */
+  feeds?: number;
+}
 
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
 export interface Card {
@@ -112,6 +133,23 @@ export interface Card {
   /** Alle Kreaturen dieses Typs (oder '') bekommen +X/+X je Kreatur dieses Typs. */
   swell?: string;
   trig?: Trigger[];
+  gear?: Gear;
+  /** Eigener Bonus je angelegter Ausrüstung oder Aura: [Stärke, 'Aura', 'Equipment' oder 'Aura|Equipment']. */
+  armed?: [number, string];
+  /** Legt Ausrüstung gratis an (Sigarda's Aid, Puresteel Paladin). */
+  arms?: 1;
+  /** Holt zu jeder gezauberten Aura eine weitere aus der Bibliothek (Light-Paws). */
+  weaves?: 1;
+  /** Ein Zauber macht einen Angreifer für einen Zug stärker: [Bonus, -1 = verdoppelt; 1 = Doppelschlag; Kosten]. */
+  bolster?: [number, 0 | 1, number];
+  /** Wenn eine Kreatur allein angreift (Exalted, Rafiq): [Bonus, 1 = Doppelschlag]. */
+  alone?: [number, 0 | 1];
+  /** Eigene Haste, eigener Doppelschlag, Infect. */
+  swift?: 1;
+  double?: 1;
+  infect?: 1;
+  /** Macht sich mit Mana selbst größer: [Kosten, Bonus]. */
+  fire?: [number, number];
   /** Einmaliger Direktschaden: [am ganzen Tisch, je Gegner]. */
   burn?: [number, number];
   /** X-Zauber: Schaden am Tisch je Mana in X. */
