@@ -14,7 +14,13 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw';
+  /** Nur bei der so vielten gezogenen Karte im Zug. */
+  nth?: number;
+  /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams. */
+  dbl?: 1 | 2 | 3;
+  /** Millt Gegner: [Karten, 1 = jeden Gegner]. −1 = die halbe Bibliothek. */
+  rout?: [number, 0 | 1];
   /** Magecraft: Auch kopierte Zauber lösen aus. */
   copies?: 1;
   /** Kommt getappt und angreifend, schlägt also sofort zu. */
@@ -188,6 +194,27 @@ export interface Card {
   strip?: number;
   /** Gift je Kampfschaden (Toxic). */
   toxic?: number;
+  rout?: [number, 0 | 1];
+  /** Gegner millen doppelt (Bruvac). */
+  routs?: 1;
+  /** Defender: greift nicht an. */
+  wall?: 1;
+  /** So viel mehr Widerstandskraft als Stärke. */
+  butt?: number;
+  /** Kreaturen machen Schaden nach Widerstandskraft (Doran). 2 = nur solche mit Defender. */
+  stiff?: 1 | 2;
+  /** Kreaturen mit Defender dürfen angreifen. */
+  march?: 1;
+  /** Kopiert eintretende Kreaturen als Token: [Typ, Mana je Kopie, 1 = nur bis Zugende]. */
+  mirror?: [string, number, 0 | 1];
+  /** Gibt aus dem Graveyard Haste (Anger). */
+  haunts?: 1;
+  /** Angreifer werden für jeden anderen Angreifer des Typs stärker (Shared Animosity). */
+  horde?: 1;
+  /** Kostet weniger: je Permanent einer Art, 'power' = Gesamtstärke, 'strong' = größte Stärke, 'convoke'. */
+  lighter?: string;
+  /** Verdoppelt die eigenen Token einmal (Second Harvest). */
+  harvest?: 1;
   /** Zauber auf eine eigene Kreatur, z. B. Crimson Wisps. 2 = gibt Haste. */
   aims?: 1 | 2;
   /** Kopiert solche Zauber auf das ganze Team (Zada). */

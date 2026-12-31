@@ -108,6 +108,41 @@ describe('Zauber auf eigene Kreaturen', () => {
   });
 });
 
+describe('Regeln für das ganze Team', () => {
+  it('liest Kopien, Widerstandskraft, Mill, Rabatte und Ziehen', () => {
+    expect(card('Miirym, Sentinel Wyrm').mirror).toEqual(['Dragon', 0, 0]);
+    expect(card('Flameshadow Conjuring').mirror).toEqual(['', 1, 1]);
+    expect(card('Wall of Omens')).toMatchObject({ wall: 1, power: 0, butt: 4 });
+    expect(card('Arcades, the Strategist')).toMatchObject({ stiff: 2, march: 1 });
+    expect(card('Ruin Crab').trig?.[0]).toMatchObject({ on: 'land', rout: [3, 1] });
+    expect(card('Traumatize').rout).toEqual([-1, 0]);
+    expect(card('Ghalta, Primal Hunger').lighter).toBe('power');
+    expect(card('Thought Monitor').lighter).toBe('Artifact');
+    expect(card('Niv-Mizzet, Parun').trig?.[0]).toMatchObject({ on: 'draw', hit: 1 });
+    expect(card('Minn, Wily Illusionist').trig?.[0]).toMatchObject({ on: 'draw', nth: 2 });
+    expect(card('Altar of Dementia').rout).toBeUndefined();
+  });
+  const faster = (cmd: string, keys: (keyof Card)[], list: Entry[]) =>
+    expect(run(cmd, list).typical).toBeLessThan(run(without(cmd, ...keys), list).typical);
+  it('kopiert mit Miirym eintretende Drachen', () => faster('Miirym, Sentinel Wyrm', ['mirror'], [['Forest', 40], ['Shivan Dragon', 40], ['Rampant Growth', 19]]));
+  it('lässt mit Arcades Mauern angreifen, sonst nicht', () => {
+    const walls: Entry[] = [['Forest', 40], ['Wall of Omens', 59]];
+    faster('Arcades, the Strategist', ['stiff', 'march'], walls);
+    expect(run('Isamaru, Hound of Konda', walls).typical).toBeGreaterThan(14);
+  });
+  it('macht Tifa mit jedem Land stärker', () => faster('Tifa Lockhart', ['trig'], [['Forest', 40], ['Evolving Wilds', 20], ['Bonesplitter', 20], ['Rampant Growth', 19]]));
+  it('gewinnt mit leeren Bibliotheken', () => {
+    expect(events(run('Bruvac the Grandiloquent', [['Island', 45], ['Ruin Crab', 30], ['Maddening Cacophony', 24]]))).toMatch(/Opponents have no library left/);
+  });
+  it('zählt Schaden beim Ziehen', () => {
+    const list: Entry[] = [['Island', 45], ['Divination', 54]];
+    expect(run('Niv-Mizzet, Parun', list).burnShare).toBeGreaterThan(run(without('Niv-Mizzet, Parun', 'trig'), list).burnShare);
+  });
+  it('gibt mit Anger im Graveyard Haste', () => {
+    expect(events(run('Meren of Clan Nel Toth', [['Forest', 40], ['Anger', 5], ['Stitcher\'s Supplier', 30], ['Gray Ogre', 24]]))).toMatch(/Haste from the graveyard/);
+  });
+});
+
 describe('Hinweis auf nicht gelesene Karten', () => {
   it('nennt keine Karten, deren Wirkung zählt', () => {
     for (const n of ['Dragon Fodder', 'Rhythm of the Wild', 'Soul Warden', 'Isshin, Two Heavens as One', 'Crucible of Worlds']) expect(readable(card(n))).toBe(true);

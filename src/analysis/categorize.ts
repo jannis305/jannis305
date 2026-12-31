@@ -11,6 +11,7 @@ export interface RawCard {
   type_line?: string;
   oracle_text?: string;
   power?: string;
+  toughness?: string;
   color_identity?: string[];
   produced_mana?: string[];
   keywords?: string[];
@@ -18,7 +19,7 @@ export interface RawCard {
   legalities?: Record<string, string>;
   layout?: string;
   edhrec_rank?: number;
-  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string }[];
+  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string; toughness?: string }[];
 }
 
 /** Offizielle Einteilung der Game Changer vom 14.12.2026. Neue Karten fallen auf eine Schätzung zurück. */
@@ -84,6 +85,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (faces.length && raw.name.includes(' // ')) c.alt = faces.map((f) => f.name);
   const power = Number(raw.power ?? front?.power);
   if (isCreature) c.power = Number.isFinite(power) ? power : 2;
+  const butt = Number(raw.toughness ?? front?.toughness) - power;
+  if (isCreature && butt > 0) c.butt = butt;
   const legendary = /Legendary/.test(frontType);
   if ((legendary && (isCreature || /Vehicle|Spacecraft/.test(frontType))) || /can be your commander/.test(text)) c.cmd = 1;
   if (/Background/.test(frontType)) c.cmd = 1;
@@ -205,7 +208,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!/\{X\}/.test(cost)) delete c.burnX;
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
-  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom)) delete c.grow;
+  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout)) delete c.grow;
+  // Fester Schaden wäre doppelt gezählt.
+  if (c.amp && /life they lost this turn/.test(text)) delete c.trig;
 
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;
