@@ -50,6 +50,34 @@ export function suggestSwaps(current: Option[], all: Option[], s: Settings, limi
   return singles.filter((l) => cost(l.result) <= cost(now) - 5).sort(byCost).slice(0, 1);
 }
 
+/** Bis zu so vielen Zusammenstellungen prüft die App jede einzeln. */
+const MAX_TRIES = 3000;
+
+/**
+ * Stellt aus den Decks der anwesenden Spieler ausgeglichene Runden zusammen, je Spieler ein Deck.
+ * Die beste zuerst, danach nur Runden auf einem spürbar anderen Niveau.
+ */
+export function fairPods(playerIds: string[], all: Option[], s: Settings, limit = 3): Lineup[] {
+  const pools = playerIds.map((id) => all.filter((o) => o.playerId === id));
+  if (pools.length < 2 || pools.some((p) => !p.length)) return [];
+  let seatings: Option[][];
+  if (pools.reduce((n, p) => n * p.length, 1) <= MAX_TRIES) {
+    seatings = pools.reduce<Option[][]>((rows, pool) => rows.flatMap((r) => pool.map((o) => [...r, o])), [[]]);
+  } else {
+    // Zu viele Möglichkeiten: Jedes Deck gibt einmal die Zielstärke vor, alle nehmen ihr nächstgelegenes.
+    seatings = [...new Set(pools.flat().map(points))].map((t) =>
+      pools.map((pool) => pool.reduce((a, b) => (Math.abs(points(b) - t) < Math.abs(points(a) - t) ? b : a))));
+  }
+  const ranked = seatings.map((seats) => lineup(seats, seats, s)).sort((a, b) => cost(a.result) - cost(b.result));
+  const picked: Lineup[] = [];
+  for (const l of ranked) {
+    if (picked.length === limit) break;
+    if (picked.length && l.result.verdict !== 'ok') continue;
+    if (picked.every((p) => Math.abs(p.average - l.average) >= 8)) picked.push(l);
+  }
+  return picked;
+}
+
 /** Ausgeglichene Runden mit denselben Spielern, die insgesamt klar schwächer oder stärker sind. */
 export function otherLevels(current: Option[], all: Option[], s: Settings): { weaker?: Lineup; stronger?: Lineup } {
   if (current.length < 2) return {};

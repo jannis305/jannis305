@@ -47,6 +47,9 @@ Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens ein
 ## Karten austauschen
 Auf der Deckseite testet „Try card swaps“ Änderungen, ohne die Liste zu speichern. Die neue Karte steht im Listentext an derselben Stelle (`src/import/swapInText.ts`), dadurch werden beide Listen gleich gemischt und der Vergleich schwankt nur um etwa 1 Prozentpunkt. Die Suche zeigt beliebte Karten zuerst, dafür ist `public/cards.json` nach EDHREC-Rang sortiert.
 
+## Ausgewogene Runde finden
+Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App nimmt je Spieler ein gespeichertes Deck und zeigt bis zu drei Runden auf verschiedenen Niveaus. Code: `fairPods` in `src/analysis/suggestSwaps.ts`.
+
 ## Echte Partien
 Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Der Tab „Games“ zeigt die Bilanz je Deck. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
 

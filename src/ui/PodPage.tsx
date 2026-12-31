@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { adjusted } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
-import { otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
+import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
 import type { Game } from '../analysis/gameLog';
 import type { Player } from '../data/store';
 import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
@@ -33,6 +33,50 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
   );
 }
 
+/** Wer ist da? Die App sucht je Spieler ein Deck, sodass die Runde passt. */
+function FairPods({ players, options, settings, start, onUse }: {
+  players: Player[]; options: Option[]; settings: Settings; start: string[]; onUse: (ids: string[]) => void;
+}) {
+  const [here, setHere] = useState(start);
+  const present = players.filter((p) => here.includes(p.id));
+  const pods = useMemo(() => fairPods(players.filter((p) => here.includes(p.id)).map((p) => p.id), options, settings), [players, here, options, settings]);
+  const levels = pods.map((l) => l.average);
+  const title = (l: Lineup, i: number) => (i === 0 ? 'Best match' : l.average < levels[0] ? 'Fair, but weaker' : 'Fair, but stronger');
+  return (
+    <details className="fair">
+      <summary>Find a fair pod</summary>
+      <fieldset className="seats">
+        <legend>Who is playing?</legend>
+        <div className="chips">{players.map((p) => {
+          const on = here.includes(p.id);
+          return (
+            <label key={p.id} className={on ? 'on' : ''}>
+              <input type="checkbox" checked={on} disabled={!on && present.length >= POD.max}
+                onChange={() => setHere(on ? here.filter((x) => x !== p.id) : [...here, p.id])} />
+              {p.name} ({options.filter((o) => o.playerId === p.id).length})
+            </label>
+          );
+        })}</div>
+      </fieldset>
+      {present.length < 2 && <p className="quiet">Choose at least two players. The number shows how many decks they have saved.</p>}
+      {pods.map((l, i) => {
+        const seats = l.ids.map((id) => options.find((o) => o.id === id)!);
+        return (
+          <div className="lineup" key={l.ids.join()}>
+            <h3>{title(l, i)}</h3>
+            <ul>{seats.map((o) => <li key={o.id}><strong>{o.owner}</strong>: {o.name} ({adjusted(o.analysis.raw, o.adjust)})</li>)}</ul>
+            {l.result.notes.filter((n) => n.level === 'warn').map((n) => <p className="quiet" key={n.text}>{n.text}</p>)}
+            <div className="row">
+              <small>{VERDICT[l.result.verdict][0]}, {l.result.spread} points apart, average {l.average}</small>
+              <button aria-label={`${title(l, i)}: use this pod`} onClick={() => onUse(l.ids)}>Use this pod</button>
+            </div>
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 export function PodPage({ views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
   views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
@@ -53,6 +97,7 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
   }, [options, pod, settings, chosen.length]);
   const loose = views.filter((v) => !v.saved.playerId);
   const withDecks = players.map((p) => ({ p, decks: views.filter((v) => v.saved.playerId === p.id) })).filter((x) => x.decks.length);
+  const tested = players.filter((p) => options.some((o) => o.playerId === p.id));
   const several = withDecks.some((x) => x.decks.length > 1);
   const label = (v: DeckView) => `${v.saved.name}${v.analysis ? ` (${adjusted(v.analysis.raw, v.saved.adjust)})` : ''}`;
   const turn = (x: number) => (x >= 16 ? '15+' : x);
@@ -98,6 +143,10 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
           <button className="primary" onClick={onAdd}>Add deck</button></div>
       ) : (
         setup
+      )}
+      {tested.length >= 2 && (
+        <FairPods players={tested} options={options} settings={settings} onUse={onPod}
+          start={tested.filter((p) => chosen.some((v) => v.saved.playerId === p.id)).map((p) => p.id)} />
       )}
       {views.length > 0 && chosen.length < 2 && <p className="quiet">Choose at least two decks.</p>}
       {chosen.length >= 2 && !result && <p className="quiet">Playtesting decks…</p>}

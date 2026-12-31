@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Analysis } from '../src/analysis/score';
-import { otherLevels, suggestSwaps, type Option } from '../src/analysis/suggestSwaps';
+import { fairPods, otherLevels, suggestSwaps, type Option } from '../src/analysis/suggestSwaps';
 import { DEFAULTS } from '../src/analysis/weights';
 import { cleanPod, withPlayer, type SavedDeck } from '../src/data/store';
 import { readShared, shareDeck } from '../src/settings/share';
@@ -16,6 +16,27 @@ const fake = (raw: number, stax = false): Analysis => {
 };
 const deck = (id: string, player: string, raw: number, stax = false): Option =>
   ({ id, name: id, owner: player, playerId: player || undefined, analysis: fake(raw, stax), adjust: 0 });
+
+describe('Ausgewogene Runde finden', () => {
+  const all = [deck('L-stark', 'Lena', 85), deck('L-mittel', 'Lena', 50), deck('T1', 'Tom', 48), deck('T-stark', 'Tom', 82), deck('J1', 'Jan', 52), deck('J-stark', 'Jan', 80), deck('frei', '', 50)];
+  it('nimmt je Spieler ein Deck und zeigt verschiedene Niveaus', () => {
+    const pods = fairPods(['Lena', 'Tom', 'Jan'], all, DEFAULTS);
+    expect(pods.map((p) => p.ids)).toEqual([['L-mittel', 'T1', 'J1'], ['L-stark', 'T-stark', 'J-stark']]);
+    expect(pods.every((p) => p.result.verdict === 'ok')).toBe(true);
+  });
+  it('zeigt notfalls die beste unausgewogene Runde und nichts ohne Decks', () => {
+    const two = [deck('A', 'Lena', 90), deck('B', 'Tom', 40), deck('C', 'Tom', 55)];
+    expect(fairPods(['Lena', 'Tom'], two, DEFAULTS).map((p) => p.ids)).toEqual([['A', 'C']]);
+    expect(fairPods(['Lena', 'Jan'], two, DEFAULTS)).toEqual([]);
+    expect(fairPods(['Lena'], two, DEFAULTS)).toEqual([]);
+  });
+  it('bleibt bei sehr vielen Decks schnell und findet trotzdem eine passende Runde', () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].flatMap((p, i) => Array.from({ length: 12 }, (_, k) => deck(p + k, p, 20 + 6 * k + i)));
+    const t = performance.now();
+    expect(fairPods(['a', 'b', 'c', 'd', 'e', 'f'], many, DEFAULTS)[0].result.verdict).toBe('ok');
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
+});
 
 describe('Deckwechsel vorschlagen', () => {
   const all = [deck('L-stark', 'Lena', 85), deck('L-mittel', 'Lena', 50), deck('T1', 'Tom', 48), deck('T-stark', 'Tom', 82), deck('J1', 'Jan', 52), deck('J-stark', 'Jan', 80)];
