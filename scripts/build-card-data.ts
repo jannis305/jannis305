@@ -152,7 +152,8 @@ const creatureTypes = new Set(cards.filter((c) => /Creature/.test(c.type_line ??
   .flatMap((c) => (c.type_line ?? '').split(' // ')[0].split('—')[1]?.trim().split(/\s+/) ?? []));
 const tribes = tribeWords(creatureTypes);
 
-const out = cards
+// Beliebte Karten zuerst: Die Kartensuche der App übernimmt diese Reihenfolge.
+const out = [...cards].sort((a, b) => (a.edhrec_rank ?? 1e9) - (b.edhrec_rank ?? 1e9))
   .filter((c) => !SKIP_LAYOUTS.has(c.layout ?? '') && ['legal', 'banned'].includes(c.legalities?.commander ?? ''))
   .map((c) => {
     const card = categorize(c, tags.get(c.oracle_id ?? ''));

@@ -30,6 +30,16 @@ export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: C
   return chosen.length ? { ...r, commanders: chosen, guessed: false } : r;
 }
 
+const deckOf = (name: string, r: Resolved, combos: ComboIndex): Deck => ({
+  name, commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders),
+});
+
+/** Testet eine geänderte Liste, ohne sie zu speichern. */
+export async function tryList(saved: SavedDeck, text: string, index: CardIndex, combos: ComboIndex, settings: Settings, players: number): Promise<Analysis> {
+  const deck = deckOf(saved.name, resolveSaved({ ...saved, text }, index), combos);
+  return analyze(deck, settings, await runSim(deck, players));
+}
+
 /** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste oder die Pod-Größe ändert. */
 export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {
   const [sims, setSims] = useState<Record<string, SimResult>>({});
@@ -39,11 +49,7 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
     const resolved = resolveSaved(saved, index);
     const key = `${players}|` + resolved.commanders.map((c) => c.id).join('+') + '|' +
       resolved.cards.map((c) => `${c.card.id}:${c.qty}`).sort().join(',');
-    const deck: Deck = {
-      name: saved.name, commanders: resolved.commanders, main: resolved.cards,
-      combos: combos.find(resolved.cards.map((c) => c.card), resolved.commanders),
-    };
-    return { saved, resolved, key, deck };
+    return { saved, resolved, key, deck: deckOf(saved.name, resolved, combos) };
   }), [decks, index, combos, players]);
 
   useEffect(() => {

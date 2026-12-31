@@ -1,4 +1,6 @@
-export interface ParsedLine { name: string; qty: number; commander: boolean; group: number }
+export interface ParsedLine { name: string; qty: number; commander: boolean; group: number;
+  /** Zeile im Text, ab 0. */
+  line: number }
 
 const IGNORED = /^(sideboard|maybeboard|considering|tokens?|acquireboard|wishlist|stickers|attractions|planes|schemes|companion)$/;
 const COMMANDER = /^(commanders?|command zone|kommandeure?)$/;
@@ -29,7 +31,7 @@ export function parseDecklist(text: string): ParsedLine[] {
   let group = 0;
   let blank = false;
 
-  for (const raw of text.replace(/\r/g, '').split('\n')) {
+  for (const [at, raw] of text.replace(/\r/g, '').split('\n').entries()) {
     let line = raw.replace(/\u00a0/g, ' ').trim();
     if (!line) { blank = true; continue; }
 
@@ -69,7 +71,7 @@ export function parseDecklist(text: string): ParsedLine[] {
     if (m) { qty = Number(m[1]); line = m[2].trim(); }
     if (!line || qty === 0) continue;
 
-    out.push({ name: line, qty, commander, group });
+    out.push({ name: line, qty, commander, group, line: at });
   }
   return out;
 }

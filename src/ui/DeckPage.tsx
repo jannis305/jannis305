@@ -8,6 +8,9 @@ import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { frame, identity } from './magic';
 import { Meter, Pips, ShareButton, signed, Symbol } from './parts';
+import type { Analysis } from '../analysis/score';
+import type { CardIndex } from '../import/resolve';
+import { SwapTest } from './SwapTest';
 import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
 
@@ -17,8 +20,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, onTry, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; onTry: (text: string) => Promise<Analysis>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view;
@@ -109,6 +112,8 @@ export function DeckPage({ view, games, player, settings, onBack, onEdit, onPatc
       </section>
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
+
+      <SwapTest key={saved.id} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 
       {a.combos.length > 0 && (
         <section>

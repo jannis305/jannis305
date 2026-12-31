@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { analyze } from '../src/analysis/score';
+import { compareLists } from '../src/analysis/compareLists';
+import { DEFAULTS } from '../src/analysis/weights';
+import { parseDecklist } from '../src/import/parseDecklist';
+import { resolveDeck } from '../src/import/resolve';
+import { findCards, swapInText } from '../src/import/swapInText';
+import type { Card } from '../src/types';
+import { loadData } from './reference';
+
+const { index, combos } = loadData();
+const card = (n: string): Card => index.find(n)!;
+const swap = (text: string, o: string, i: string) => swapInText(text, { out: card(o), in: card(i) }, index);
+
+describe('Karten im Listentext tauschen', () => {
+  const text = 'Commander\n1 Krenko, Mob Boss (RVR) 114 *F*\n\nDeck\n1x Sol Ring (C21) 263 #ramp\n30 Mountain (UNF) 238\nGoblin Chieftain\n\nSideboard\n1 Goblin King';
+  it('ersetzt nur die eine Zeile', () => {
+    expect(swap(text, 'Sol Ring', 'Mind Stone')).toBe(text.replace('1x Sol Ring (C21) 263 #ramp', '1 Mind Stone'));
+    expect(swap(text, 'Goblin Chieftain', 'Goblin King')).toContain('\n1 Goblin King\n\nSideboard');
+  });
+  it('nimmt von mehreren gleichen Karten eine heraus', () => {
+    expect(swap(text, 'Mountain', 'Fervor')).toContain('29 Mountain (UNF) 238\n1 Fervor\nGoblin Chieftain');
+  });
+  it('lässt Commander, Sideboard und fehlende Karten in Ruhe', () => {
+    expect(swap(text, 'Krenko, Mob Boss', 'Fervor')).toBeNull();
+    expect(swap(text, 'Goblin King', 'Fervor')).toBeNull();
+  });
+  it('behält die Kartenzahl', () => {
+    const count = (t: string) => resolveDeck(parseDecklist(t), index).cards.reduce((s, c) => s + c.qty, 0);
+    expect(count(swap(text, 'Mountain', 'Fervor')!)).toBe(count(text));
+  });
+});
+
+describe('Kartensuche', () => {
+  const names = (q: string, colors: string, skip: string[] = []) => findCards(q, colors, index, new Set(skip.map((n) => card(n).id))).map((c) => c.name);
+  it('findet nur Karten in den Farben des Decks', () => {
+    expect(names('swords to plow', 'WG')[0]).toBe('Swords to Plowshares');
+    expect(names('swords to plow', 'BG')).toEqual([]);
+    expect(names('sol ring', '')[0]).toBe('Sol Ring');
+  });
+  it('lässt gebannte und schon gespielte Karten weg', () => {
+    expect(names('black lotus', 'WUBRG')).not.toContain('Black Lotus');
+    expect(names('sol ring', 'R', ['Sol Ring'])).not.toContain('Sol Ring');
+  });
+  it('zeigt beliebte Karten zuerst', () => {
+    expect(names('ring', 'WUBRG')[0]).toBe('Sol Ring');
+    expect(names('elvish m', 'G')[0]).toBe('Elvish Mystic');
+  });
+  it('wartet auf zwei Buchstaben', () => expect(names('s', 'WUBRG')).toEqual([]));
+});
+
+describe('Listen vergleichen', () => {
+  const list = (extra: string) => `Commander\n1 Krenko, Mob Boss\n\nDeck\n35 Mountain\n${['Goblin Chieftain', 'Goblin Warchief', 'Raging Goblin', 'Goblin Matron', 'Sol Ring', extra].map((n) => `1 ${n}`).join('\n')}\n58 Goblin Piker`;
+  const rate = (text: string) => {
+    const r = resolveDeck(parseDecklist(text), index);
+    return analyze({ name: 'x', commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders) }, DEFAULTS);
+  };
+  it('meldet bei gleicher Liste keinen Unterschied', () => {
+    const a = rate(list('Kiki-Jiki, Mirror Breaker'));
+    const d = compareLists(a, a);
+    expect(d).toMatchObject({ clear: false, gained: [], lost: [] });
+    expect(d.changes.map((c) => c.better)).toEqual([null, null]);
+  });
+  it('nennt neue Combos und ein höheres Bracket', () => {
+    const one = list('Kiki-Jiki, Mirror Breaker');
+    const d = compareLists(rate(one), rate(swapInText(one, { out: card('Raging Goblin'), in: card('Zealous Conscripts') }, index)!));
+    expect(d.gained.join()).toMatch(/Kiki-Jiki.*Conscripts|Conscripts.*Kiki-Jiki/);
+    expect(d.clear).toBe(true);
+    expect(d.changes.find((c) => c.label === 'Lowest legal bracket')).toMatchObject({ from: expect.any(String), to: '4' });
+  });
+});

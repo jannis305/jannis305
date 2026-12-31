@@ -17,6 +17,7 @@ export interface RawCard {
   game_changer?: boolean;
   legalities?: Record<string, string>;
   layout?: string;
+  edhrec_rank?: number;
   card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string }[];
 }
 
