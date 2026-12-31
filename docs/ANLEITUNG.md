@@ -42,6 +42,9 @@ Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Pu
 ## Spieler und Deckwechsel
 Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens eines davon. Passt die Runde nicht, sucht `src/analysis/suggestSwaps.ts` unter den anderen Decks derselben Spieler nach Wechseln, möglichst nur einem. Dazu kommen ausgeglichene Runden, die insgesamt schwächer oder stärker sind.
 
+## Echte Partien
+Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Der Tab „Games“ zeigt die Bilanz je Deck. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
+
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Ninjas oder Superfriends können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.

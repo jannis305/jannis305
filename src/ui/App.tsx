@@ -9,12 +9,13 @@ import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
+import { GamesPage } from './GamesPage';
 import { PodPage } from './PodPage';
 import { SettingsPage } from './SettingsPage';
 import { Symbol } from './parts';
 
-type Tab = 'decks' | 'pod' | 'settings';
-const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['settings', 'Settings']];
+type Tab = 'decks' | 'pod' | 'games' | 'settings';
+const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['games', 'Games'], ['settings', 'Settings']];
 
 export function App() {
   const [state, setState] = useState<State>(load);
@@ -97,11 +98,15 @@ export function App() {
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
+  } else if (tab === 'games') {
+    page = <GamesPage games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
+      onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
   } else if (tab === 'pod') {
     page = <PodPage views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
-      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })} />;
+      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
+      onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view) {
-    page = <DeckPage view={view} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
+    page = <DeckPage view={view} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
     page = <DeckList filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen}

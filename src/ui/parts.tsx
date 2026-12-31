@@ -44,14 +44,14 @@ export function Stepper({ label, note, unit, value, min, max, step, onChange }: 
   return (
     <div className="stepper" role="group" aria-label={label}>
       <span className="what">{label}{note && <small>{note}</small>}</span>
-      <button aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => move(-step)}>−</button>
+      <button type="button" aria-label={`Decrease ${label}`} disabled={value <= min} onClick={() => move(-step)}>−</button>
       <span className="amount">
         <input type="text" inputMode={min < 0 ? 'text' : 'decimal'} aria-label={label} autoComplete="off" value={typed ?? shown}
           onFocus={(e) => e.target.select()} onChange={(e) => setTyped(e.target.value)} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         {unit && <span aria-hidden="true">{unit}</span>}
       </span>
-      <button aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => move(step)}>+</button>
+      <button type="button" aria-label={`Increase ${label}`} disabled={value >= max} onClick={() => move(step)}>+</button>
     </div>
   );
 }

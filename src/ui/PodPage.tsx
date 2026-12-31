@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import { adjusted } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
+import type { Game } from '../analysis/gameLog';
 import type { Player } from '../data/store';
 import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
+import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
 import { Stepper } from './parts';
 
@@ -31,11 +33,11 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
   );
 }
 
-export function PodPage({ views, pod, players, settings, size, onSize, onPod, onOpen, onAdd }: {
+export function PodPage({ views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
   views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
-  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void;
+  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void;
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
   const ready = chosen.filter((v) => v.analysis);
@@ -107,7 +109,13 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
             <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
           </section>
 
-
+        </>
+      )}
+      {chosen.length >= 2 && (
+        <LogGame key={pod.join()} onSave={onLog} seats={chosen.map((v) => ({ deckId: v.saved.id, deck: v.saved.name, player: players.find((p) => p.id === v.saved.playerId)?.name ?? '' }))} />
+      )}
+      {result && (
+        <>
           {result.notes.length > 0 && (
             <section><h2>What to watch for</h2>
               <ul className="notes">{result.notes.map((n) => <li key={n.text} className={n.level}>{n.text}</li>)}</ul>

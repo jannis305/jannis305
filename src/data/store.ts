@@ -1,3 +1,4 @@
+import { cleanGames, type Game } from '../analysis/gameLog';
 import { DEFAULTS, POD, type Settings } from '../analysis/weights';
 import { cleanSettings, type Profile } from '../settings/profiles';
 
@@ -14,7 +15,8 @@ export interface SavedDeck {
 }
 export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[];
   /** Spieler am Tisch, für die Testpartien. */
-  podSize: number }
+  podSize: number;
+  games: Game[] }
 
 const KEY = 'deckvergleich-v1';
 
@@ -28,9 +30,10 @@ export function load(): State {
       profiles: Array.isArray(x.profiles) ? x.profiles : [],
       pod: Array.isArray(x.pod) ? x.pod : [],
       podSize: cleanPodSize(x.podSize),
+      games: cleanGames(x.games),
     };
   } catch {
-    return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [], podSize: POD.normal };
+    return { players: [], decks: [], settings: DEFAULTS, profiles: [], pod: [], podSize: POD.normal, games: [] };
   }
 }
 export const cleanPodSize = (x: unknown) =>

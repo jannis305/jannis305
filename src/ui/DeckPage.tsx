@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { record, type Game } from '../analysis/gameLog';
 import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES } from '../rules/brackets';
@@ -16,8 +17,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; player?: string; settings: Settings; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view;
@@ -37,6 +38,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
   const min = a.bracket.min;
   const { fine, playsLike } = graded(a, saved.adjust);
   const c = a.commander;
+  const real = record(games, saved.id);
   // Die Angabe gilt für einzelne Commander, nicht für Paare.
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   const banned = [...new Set([...resolved.commanders, ...resolved.cards.map((x) => x.card)].filter((x) => x.banned).map((x) => x.name))];
@@ -83,6 +85,7 @@ export function DeckPage({ view, player, settings, onBack, onEdit, onPatch, onDe
       <section>
         <h2>When it wins</h2>
         <WinChart wonBy={a.sim.wonBy} />
+        {real.games > 0 && <p><strong>Real games: {real.wins} of {real.games} won</strong>{real.turn !== null && `, on Turn ${real.turn.toFixed(1).replace('.0', '')} on average`}</p>}
         {a.sim.burnShare >= 0.05 && <p>Burn: {Math.round(a.sim.burnShare * 100)}% of all damage</p>}
         {a.scaling.length > 0 && <p>Stronger with more players: {a.scaling.join(', ')}</p>}
         <details>

@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import { misrated, record, type Game } from '../analysis/gameLog';
+import { adjusted } from '../analysis/score';
+import type { DeckView } from '../data/useAnalyses';
+import { frame, identity, winRange } from './magic';
+
+const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
+
+/** Echte Partien: Bilanz je Deck und alle Einträge. */
+export function GamesPage({ games, views, gap, onRemove, onOpen, onPod }: {
+  games: Game[]; views: DeckView[];
+  /** Bis zu diesem Punkteabstand gelten Decks als gleich stark. */
+  gap: number;
+  onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void;
+}) {
+  const [asking, setAsking] = useState('');
+  const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
+    .sort((a, b) => b.r.wins / b.r.games - a.r.wins / a.r.games || b.r.games - a.r.games);
+  const points = new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, adjusted(v.analysis.raw, v.saved.adjust)] as const] : [])));
+  const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
+  return (
+    <>
+      <header className="top"><h1>Games</h1></header>
+      {!games.length ? (
+        <div className="empty">
+          <h2>No games yet</h2>
+          <p>After you play, open Pod and tap “Log a real game”. You'll see how often each deck really wins, and which ratings are off.</p>
+          <button className="primary" onClick={onPod}>Go to Pod</button>
+        </div>
+      ) : (
+        <>
+          {odd.length > 0 && (
+            <section>
+              <h2>Ratings to check</h2>
+              <ul className="notes">{odd.map(({ v, r, off }) => (
+                <li key={v.saved.id} className="warn">
+                  <p><strong>{v.saved.name}</strong> won {r.wins} of {r.games} games. Equally strong decks would win about {Math.round(r.expected)}. Its {points.get(v.saved.id)} points may be too {off}.</p>
+                  <button onClick={() => onOpen(v.saved.id)}>Adjust {v.saved.name}</button>
+                </li>
+              ))}</ul>
+            </section>
+          )}
+          <section>
+            <h2>Record</h2>
+            <ul className="records">{rows.map(({ v, r }) => (
+              <li key={v.saved.id}>
+                <button onClick={() => onOpen(v.saved.id)}>
+                  <i className="swatch" style={frame(identity(v.resolved.commanders), 180)} />
+                  <span><strong>{v.saved.name}</strong>
+                    <small>{r.turn !== null && `Wins on T${r.turn.toFixed(1).replace('.0', '')} on average`}{r.turn !== null && v.analysis && `, ${winRange(v.analysis)} in tests`}{r.turn === null && (r.wins ? 'Winning turns unknown' : 'No wins yet')}</small></span>
+                  <b>{r.wins} of {r.games}</b>
+                </button>
+              </li>
+            ))}</ul>
+            <p className="quiet">Test games have no opposition, so real wins usually come a few turns later.</p>
+          </section>
+          <section>
+            <h2>All games ({games.length})</h2>
+            <ul className="plain history">{[...games].reverse().map((g) => {
+              const w = g.seats.find((s) => s.deckId === g.winner);
+              return (
+                <li key={g.id}>
+                  <div><strong>{w ? `${w.deck} won` : 'Nobody won'}{w && g.turn > 0 && ` on Turn ${g.turn}`}</strong>
+                    <small>{day(g.date)}. {w ? 'Against' : 'Played by'} {g.seats.filter((s) => s !== w).map((s) => s.deck).join(', ')}</small></div>
+                  {asking === g.id ? <span className="row"><button className="danger" onClick={() => onRemove(g.id)}>Remove</button><button onClick={() => setAsking('')}>Keep</button></span>
+                    : <button className="link" aria-label={`Remove game from ${day(g.date)}`} onClick={() => setAsking(g.id)}>Remove</button>}
+                </li>
+              );
+            })}</ul>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
