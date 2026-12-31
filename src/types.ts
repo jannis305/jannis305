@@ -99,6 +99,8 @@ export interface Gear {
   /** Legt sich beim Eintritt selbst an. */
   auto?: 1;
   link?: 1;
+  /** Schützt den Träger (Hexproof, Shroud, …). In Partien ohne Gegenwehr bringt das nichts. */
+  guard?: 1;
   /** Bonus je geopferter Kreatur (Fallen Ideal). */
   feeds?: number;
 }

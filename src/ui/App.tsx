@@ -4,7 +4,7 @@ import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
 import { cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
 import { POD } from '../analysis/weights';
-import { tryList, useAnalyses } from '../data/useAnalyses';
+import { impactOf, tryList, useAnalyses } from '../data/useAnalyses';
 import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
@@ -109,7 +109,7 @@ export function App() {
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view && index && combos) {
-    page = <DeckPage view={view} index={index} onTry={(text) => tryList(view.saved, text, index, combos, state.settings, state.podSize)} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
+    page = <DeckPage view={view} index={index} onTry={(text) => tryList(view.saved, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
     page = <DeckList filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} onOpen={setOpen}

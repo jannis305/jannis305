@@ -161,6 +161,7 @@ function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
     const feeds = /"?sacrifice a creature: (?:this|enchanted|equipped) creature gets \+(\d+)\//.exec(text);
     if (feeds) gear.feeds = Number(feeds[1]);
     if (/(?:equipped|enchanted) creature [^.\n]*\blifelink\b/.test(text)) gear.link = 1;
+    if (/(?:equipped|enchanted) creature [^.\n]*\b(?:hexproof|shroud|indestructible|ward|protection from)\b/.test(text)) gear.guard = 1;
     if (gear.up || gear.twice || gear.haste || gear.infect || gear.feeds) out.gear = gear;
   }
   if (/equipment (?:you control )?enters[^.\n]*,[^.\n]*attach|attach any number of (?:auras and )?equipment|equipment you control have equip \{0\}|pay \{0\} rather than pay[^.\n]*equip/.test(text)) out.arms = 1;

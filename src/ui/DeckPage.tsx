@@ -12,6 +12,8 @@ import { CardNames, ImageButton, Meter, Pips, ShareButton, signed, Symbol } from
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { SwapTest } from './SwapTest';
+import { CardImpact } from './CardImpact';
+import type { Impacts } from '../analysis/cardImpact';
 import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
 
@@ -21,12 +23,13 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, onTry, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; onTry: (text: string) => Promise<Analysis>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, onTry, onImpact, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; onTry: (text: string) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view;
   const [confirm, setConfirm] = useState(false);
+  const [wish, setWish] = useState<{ id: string } | null>(null);
   const colors = identity(resolved.commanders);
   const title = <div className="plate"><h1>{saved.name}</h1><Pips colors={colors} /></div>;
   const art = (
@@ -121,7 +124,9 @@ export function DeckPage({ view, games, player, settings, index, onTry, onBack, 
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
-      <SwapTest key={saved.id} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
+      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ id })} />
+
+      <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 
       {a.combos.length > 0 && (
         <section>

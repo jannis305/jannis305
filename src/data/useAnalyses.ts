@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Deck } from '../types';
 import type { SimResult } from '../analysis/simulate';
+import type { Impacts } from '../analysis/cardImpact';
 import { analyze, type Analysis } from '../analysis/score';
 import type { Settings } from '../analysis/weights';
 import { parseDecklist } from '../import/parseDecklist';
@@ -14,15 +15,16 @@ export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Anal
 
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
 let nextId = 0;
-const pending = new Map<number, (s: SimResult) => void>();
-worker.onmessage = (e: MessageEvent<{ id: number; sim: SimResult }>) => {
-  pending.get(e.data.id)?.(e.data.sim);
+const pending = new Map<number, (s: never) => void>();
+worker.onmessage = (e: MessageEvent<{ id: number; result: unknown }>) => {
+  pending.get(e.data.id)?.(e.data.result as never);
   pending.delete(e.data.id);
 };
-const runSim = (deck: Deck, players: number) => new Promise<SimResult>((done) => {
+const ask = <T>(message: { deck: Deck; players: number; impact?: true }) => new Promise<T>((done) => {
   pending.set(++nextId, done);
-  worker.postMessage({ id: nextId, deck, players });
+  worker.postMessage({ id: nextId, ...message });
 });
+const runSim = (deck: Deck, players: number) => ask<SimResult>({ deck, players });
 
 export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: CardIndex): Resolved {
   const r = resolveDeck(parseDecklist(d.text), index);
@@ -39,6 +41,10 @@ export async function tryList(saved: SavedDeck, text: string, index: CardIndex, 
   const deck = deckOf(saved.name, resolveSaved({ ...saved, text }, index), combos);
   return analyze(deck, settings, await runSim(deck, players));
 }
+
+/** Misst, welche Karten das Deck schneller machen. */
+export const impactOf = (view: DeckView, combos: ComboIndex, players: number) =>
+  ask<Impacts>({ deck: deckOf(view.saved.name, view.resolved, combos), players, impact: true });
 
 /** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste oder die Pod-Größe ändert. */
 export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {

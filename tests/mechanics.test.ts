@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../src/analysis/simulate';
+import { cardImpact } from '../src/analysis/cardImpact';
 import { readable } from '../src/analysis/score';
 import type { Card } from '../src/types';
 import { loadData } from './reference';
@@ -140,6 +142,22 @@ describe('Regeln für das ganze Team', () => {
   });
   it('gibt mit Anger im Graveyard Haste', () => {
     expect(events(run('Meren of Clan Nel Toth', [['Forest', 40], ['Anger', 5], ['Stitcher\'s Supplier', 30], ['Gray Ogre', 24]]))).toMatch(/Haste from the graveyard/);
+  });
+});
+
+describe('Beste und schwächste Karten', () => {
+  it('findet die Karte, die das Deck trägt, und lässt Antworten weg', () => {
+    const { cards } = JSON.parse(readFileSync('public/cards.json', 'utf8')) as { cards: Card[] };
+    // 56 verschiedene Kreaturen ohne lesbare Fähigkeiten, dazu die Karten, um die es geht.
+    const plain = cards.filter((c) => /^Creature/.test(c.type) && c.mv === 2 && c.power === 3 && !readable({ ...c, power: undefined })).slice(0, 56);
+    const main: [Card, number][] = [[card('Forest'), 38], ...plain.map((c): [Card, number] => [c, 1]), ...['Sol Ring', 'Craterhoof Behemoth', 'Worldspine Wurm', 'Beast Within', 'Swiftfoot Boots'].map((n): [Card, number] => [card(n), 1])];
+    const deck = { name: 'x', combos: [], commanders: [card('Jedit Ojanen')], main: main.map(([c, qty]) => ({ card: c, qty })) };
+    const { best, weakest } = cardImpact(deck, 4, 6000);
+    expect(best[0].name).toBe('Sol Ring');
+    expect(best[0].turns).toBeLessThan(-0.3);
+    expect(weakest.map((x) => x.name)).toContain('Worldspine Wurm');
+    expect(weakest.map((x) => x.name)).not.toContain('Beast Within');
+    expect(weakest.map((x) => x.name)).not.toContain('Swiftfoot Boots');
   });
 });
 

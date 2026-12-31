@@ -50,6 +50,9 @@ Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens ein
 ## Karten austauschen
 Auf der Deckseite testet „Try card swaps“ Änderungen, ohne die Liste zu speichern. Die neue Karte steht im Listentext an derselben Stelle (`src/import/swapInText.ts`), dadurch werden beide Listen gleich gemischt und der Vergleich schwankt nur um etwa 1 Prozentpunkt. Die Suche zeigt beliebte Karten zuerst, dafür ist `public/cards.json` nach EDHREC-Rang sortiert.
 
+## Beste und schwächste Karten
+Auf der Deckseite unter „Best and weakest cards“ spielt die App 8.000 weitere Partien und vergleicht Partien, in denen eine Karte unter den ersten 14 lag, mit allen anderen. Gezeigt werden nur klare Unterschiede. Antworten, Schutz und Stax fehlen bei den schwächsten Karten, weil die Testpartien keine Gegenwehr kennen. Code: `src/analysis/cardImpact.ts`.
+
 ## Deckbild und Kartenansicht
 „Share as image“ zeichnet das Deck als Karte (PNG) und öffnet auf dem Handy das Teilen-Menü, am Computer wird es gespeichert. Unterstrichene Kartennamen zeigen beim Antippen das Kartenbild. Es kommt erst dann von Scryfall und braucht Internet.
 

@@ -83,6 +83,9 @@ export function fineMedian(wonBy: number[]): number {
 
 const quantile = (a: number[], q: number) => a[Math.min(a.length - 1, Math.floor(a.length * q))];
 
+/** Starthand und die ersten sieben Züge. */
+export const WATCHED = 14;
+
 /** Gibt allen Karten dieselben Felder in derselben Reihenfolge. Damit liest der Browser sie deutlich schneller. */
 function alike(deck: Deck): Deck {
   const all = [...new Set([...deck.commanders, ...deck.main.map((d) => d.card)])];
@@ -98,9 +101,10 @@ function alike(deck: Deck): Deck {
 /**
  * Vereinfachte Solo-Partien: Länder, Ramp, Commander, Kartenvorteil, Angriff und Combos.
  * Farben und Gegenwehr fehlen, deshalb ist das Ergebnis eine Schätzung, kein Messwert.
+ * `watch` bekommt je Partie die ersten Karten der gemischten Bibliothek samt Starthand und den Siegturn.
  * Mehr Gegner heißt mehr Leben am Tisch, aber auch mehr Schaden durch „jeder Gegner“ und mehr fremde Züge.
  */
-export function simulate(given: Deck, games = GAMES, seed = 7, players = 4): SimResult {
+export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watch?: (start: Card[], won: number) => void): SimResult {
   const deck = alike(given);
   const rivals = players - 1;
   const goal = 40 * rivals;
@@ -157,6 +161,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4): Sim
       for (let i = 1; i < mulligans; i++) order.push(...hand.splice(worstCard(hand), 1));
       if (mulligans === MAX_MULLIGANS || keeps(hand)) break;
     }
+    const start = watch ? order.slice(0, WATCHED) : [];
     let next = 7;
     let watched = false, seen: () => void = () => undefined;
     const drawCard = () => { if (next < Math.min(order.length, depth)) {
@@ -996,6 +1001,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4): Sim
       if (turn <= 7) cards = (gained / turn) * 7;
       if (!locked && stax >= LOCK_AT) locked = turn;
     }
+    if (!log) watch?.(start, Math.min(won || LAST_TURN, LAST_TURN));
     return { won: Math.min(won || LAST_TURN, LAST_TURN), locked, byCombo, mulligans, cards, burned, damage };
   };
 

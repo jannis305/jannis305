@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '../types';
 import type { Analysis } from '../analysis/score';
 import { compareLists } from '../analysis/compareLists';
@@ -10,13 +10,23 @@ import { identity } from './magic';
 const MAX_SWAPS = 15;
 
 /** Probiert Karten aus, ohne das Deck zu ändern. */
-export function SwapTest({ view, index, onTry, onSave }: {
+export function SwapTest({ view, index, wish, onTry, onSave }: {
+  /** Karte, die von außen zum Tauschen vorgeschlagen wird. */
+  wish: { id: string } | null;
   view: DeckView; index: CardIndex; onTry: (text: string) => Promise<Analysis>; onSave: (text: string) => void;
 }) {
   const { saved, resolved, analysis } = view;
   const [swaps, setSwaps] = useState<CardSwap[]>([]);
   const [out, setOut] = useState('');
   const [query, setQuery] = useState('');
+  const box = useRef<HTMLDetailsElement>(null), search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!wish || !box.current) return;
+    setOut(wish.id); setQuery('');
+    box.current.open = true;
+    box.current.scrollIntoView({ block: 'start' });
+    requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
+  }, [wish]);
   const [result, setResult] = useState<{ text: string; analysis: Analysis } | null>(null);
 
   const text = useMemo(() => swaps.reduce((t, s) => swapInText(t, s, index) ?? t, saved.text), [saved.text, swaps, index]);
@@ -43,7 +53,7 @@ export function SwapTest({ view, index, onTry, onSave }: {
   const unread = fresh ? swaps.map((s) => s.in.name).filter((n) => fresh.unread.includes(n)) : [];
   return (
     <section>
-      <details className="swaptest">
+      <details className="swaptest" ref={box}>
         <summary><h2>Try card swaps</h2></summary>
         <p className="quiet">See what a change does before you make it. Your saved list stays the same until you tap “Save to deck”.</p>
         {swaps.length > 0 && (
@@ -79,7 +89,7 @@ export function SwapTest({ view, index, onTry, onSave }: {
               </select>
             </label>
             <label className="field"><span>Put in</span>
-              <input value={query} disabled={!outCard} autoComplete="off" spellCheck={false} placeholder={outCard ? 'Card name' : 'First choose a card to take out'} onChange={(e) => setQuery(e.target.value)} />
+              <input ref={search} value={query} disabled={!outCard} autoComplete="off" spellCheck={false} placeholder={outCard ? 'Card name' : 'First choose a card to take out'} onChange={(e) => setQuery(e.target.value)} />
             </label>
             {outCard && query.trim().length > 1 && (
               <div className="row picks" role="group" aria-label="Matching cards">
