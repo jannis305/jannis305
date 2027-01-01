@@ -1044,7 +1044,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (c.draw && c.draw < 1.5) for (let i = Math.round(c.draw * 2) * n; i > 0; i--) extraCard();
       if (c.burn) burn(c.burn[0], c.burn[1], n);
     };
-    const wanted = (c: Card) => worth(c, now) + (need.has(c.id) ? 100 : 0);
+    const wanted = (c: Card) => worth(c, now) + lure(c);
     /** Oberste Karten ansehen und passende ins Spiel legen, der Rest kommt nach unten. */
     const peek = ([n, kinds, mv, most]: NonNullable<Trigger['peek']>, rush: boolean) => {
       const seen = order.slice(next, next + n);
@@ -1187,7 +1187,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       return Math.min(15, Math.max(0, Math.floor(n) - 1 - (c.bloomCost ?? 0)));
     };
     let place: (c: Card) => void = () => undefined;
-    let need = new Set<string>();
+    let need = new Set<string>(), later = new Set<string>();
+    /** Wie dringend eine Karte für eine Combo gesucht wird. Findet die Suche das nächste Teil nicht, zählt die nächstbeste Combo. */
+    const lure = (c: Card) => (need.has(c.id) ? 100 : later.has(c.id) ? 50 : 0);
     // Eminence: gilt schon aus der Command Zone.
     const zoned = new Set(waiting.filter((c) => c.zone));
     for (const c of zoned) {
@@ -1580,6 +1582,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         // Alle Combos, die gleich nah sind, teilen sich die Suche.
         const close = near.filter((x) => x.missing === bestMissing);
         need = new Set(close.flatMap((x) => x.ids));
+        later = new Set(near.filter((x) => x.missing === bestMissing + 1).flatMap((x) => x.lack));
         // Combo-Teile, die nur einmal wirken, warten auf die anderen: Demonic Consultation, Thassa's Oracle.
         const held = new Set(turn < 12 ? near.flatMap((x) => x.ids).filter((id) => oneShot.has(id)) : []);
         /** Sucht das fehlende Combo-Teil, sonst die beste Karte, die der Text erlaubt. */
@@ -1716,7 +1719,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           let at = -1;
           for (let i = next; i < order.length; i++) if (fits(order[i])) {
             if (need.has(order[i].id) && !reach(order[i].id)) { at = i; break; }
-            if (at < 0 || worth(order[i], turn) > worth(order[at], turn)) at = i;
+            if (at < 0 || lure(order[i]) + worth(order[i], turn) > lure(order[at]) + worth(order[at], turn)) at = i;
           }
           if (at >= 0) {
             const [hit] = order.splice(at, 1), k = big ? most : hit.mv;

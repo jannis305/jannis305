@@ -152,7 +152,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
             <summary><h2>Combos ({a.combos.length})</h2></summary>
             <ul className="plain">
               {a.combos.slice(0, 30).map((c) => (
-                <li key={c.cards.join()}><strong><CardNames names={c.cards} sep=" + " /></strong><br /><span className="quiet">{c.result}</span></li>
+                <li key={c.cards.join()}><strong><CardNames names={c.cards} sep=" + " /></strong><br /><span className="quiet">{c.result}{c.closers && <>. Wins with <CardNames names={c.closers} /></>}</span></li>
               ))}
             </ul>
             {a.combos.length > 30 && <p className="quiet">and {a.combos.length - 30} more</p>}

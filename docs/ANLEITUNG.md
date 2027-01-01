@@ -88,6 +88,9 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Regeln fürs Team (`readTeamRules`): Token-Kopien (Miirym), Schaden nach Widerstandskraft (Doran, Arcades), Defender greifen sonst nicht an, Shared Animosity, Anger im Graveyard, Rabatte nach Board (Affinity, Convoke, The Great Henge). Mill (`rout`) leert drei Bibliotheken zu je 90 Karten. „Whenever you draw a card“ löst bei jeder gezogenen Karte aus.
 - Tempo: `alike` in `simulate.ts` gibt allen Karten dieselben Felder, das spart rund ein Drittel Rechenzeit.
 - Combos mit einem Zusatzteil wie „eine Persist-Kreatur“ (`needs`) gelingen in den Testpartien erst, wenn eine passende Karte da ist, Tutoren suchen danach. Nicht prüfbare Zusatzteile klappen in zwei von drei Zügen.
+- Schleifen ohne eigenen Sieg (`LOOPS` in `src/data/combos.ts`) gewinnen erst mit der passenden Karte: endlos sterbende Kreaturen mit Blood Artist, endlose Karten mit Thassa's Oracle, endlose Zauber mit Grapeshot. Die App nennt sie bei „Combos“ hinter „Wins with“.
+- Aufwendige Voraussetzungen einer Combo (`HARD`), etwa vier Squirrels oder eine volle Hand, zählen wie ein Zusatzteil.
+- Findet eine Suche das nächste Combo-Teil nicht, weil es der falsche Typ ist, holt sie ein Teil der nächstbesten Combo (`lure`). Beispiel: Sisay findet nur legendäre Karten.
 - Combos: Unendliches Mana aus zwei Karten zählt nur als Zwei-Karten-Combo, wenn sie höchstens 4 zusätzliches Mana braucht (`MAX_MANA_COMBO` in `src/data/combos.ts`). `npm run data` bricht ab, wenn Commander Spellbook seine Felder ändert oder bekannte Combos fehlen.
 - `src/analysis/stax.ts`: Stax-Karten nach Härte.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
@@ -142,5 +145,5 @@ Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Ger
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Schreine und Planeswalker mit Emblemen können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
-- Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
+- Combos: alle mit zwei Karten, mit drei oder vier Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

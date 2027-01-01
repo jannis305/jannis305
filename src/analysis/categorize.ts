@@ -280,6 +280,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/(?:permanent|creature|\w+ you control)\b[^.\n]*\bentering\b[^.\n]*triggers an additional time/.test(text) && !/a land entering/.test(text)) c.doubles = 1;
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
+  if (/(?:your library has no cards in it|equal to the number of cards in your library),? (?:then )?you win the game/.test(text)) c.deckout = 1;
+  if (/is put into a graveyard from anywhere, (?:its owner shuffles|shuffle) (?:their|your) graveyard into (?:their|your) library/.test(text)) c.reshuffles = 1;
+
   Object.assign(c, readTeam(text, raw.name, isSpell), isLand ? {} : readSpells(text, isSpell));
   if (!isSpell) Object.assign(c, readRare(text, raw.name, c));
   if (lent?.gear) c.gear = lent.gear;

@@ -575,6 +575,10 @@ export interface Card {
   bodies?: number;
   /** Macht aus endlos eintretenden Kreaturen einen Sieg (z. B. Impact Tremors). */
   etbPayoff?: 1;
+  /** Gewinnt mit leerer Bibliothek (Thassa's Oracle). */
+  deckout?: 1;
+  /** Mischt den Graveyard in die Bibliothek, wenn sie dort landet (Kozilek, Butcher of Truth). */
+  reshuffles?: 1;
   /** Mittleres Bracket, das Spieler auf EDHREC Decks mit diesem Commander geben. */
   label?: number;
   banned?: 1;
@@ -590,6 +594,10 @@ export interface Combo {
   wins: boolean;
   /** Endlos eintretende Kreaturen, gewinnt nur mit passender Karte. */
   etb?: boolean;
+  /** Andere Schleifen, die erst mit einer passenden Karte gewinnen, als Bits (LOOPS in combos.ts). */
+  loop?: number;
+  /** Karten im Deck, die aus der Schleife einen Sieg machen. */
+  closers?: string[];
   /** Gewinnt erst im nächsten Zug, weil die Schleife nur das Spielfeld füllt. */
   slow?: boolean;
   /** Karte, die Commander sein muss. */

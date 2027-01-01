@@ -34,8 +34,8 @@ async function bulk<T>(type: string): Promise<T[]> {
 interface Tag { id: string; slug: string; parent_ids: string[]; taggings: { oracle_id: string }[] }
 
 const SPELLBOOK = 'https://backend.commanderspellbook.com/variants/';
-/** Alle Zwei-Karten-Combos und alle verbreiteten Combos mit drei Karten. */
-const COMBO_QUERIES = ['legal:commander cards=2 templates=0 popularity<100', 'legal:commander cards<=3 popularity>=100'];
+/** Alle Combos aus zwei Karten, auch mit „einem passenden Zauber“, und verbreitete Combos mit drei oder vier Karten. */
+const COMBO_QUERIES = ['legal:commander cards=2 templates=0 popularity<100', 'legal:commander cards=2 templates>=1 popularity<100', 'legal:commander cards<=3 popularity>=100', 'legal:commander cards=4 popularity>=1000'];
 
 async function combos(): Promise<ApiVariant[]> {
   const file = '.cache/combos.json';
@@ -63,9 +63,9 @@ async function combos(): Promise<ApiVariant[]> {
   }
   // Ändert Spellbook seine Felder, bricht das Update hier ab, statt falsche Daten zu veröffentlichen.
   if (!all.every((v) => typeof v.manaValueNeeded === 'number' && v.uses?.length && Array.isArray(v.requires) && v.produces?.every((p) => p.feature?.name))) throw new Error('Commander Spellbook liefert andere Felder als erwartet.');
-  const slim = all.map(({ uses, requires, produces, manaValueNeeded }) => ({
+  const slim = all.map(({ uses, requires, produces, manaValueNeeded, notablePrerequisites }) => ({
     uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander })),
-    requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded,
+    requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, ...(notablePrerequisites && { notablePrerequisites }),
   }));
   await mkdir('.cache', { recursive: true });
   await writeFile(file, JSON.stringify(slim));
