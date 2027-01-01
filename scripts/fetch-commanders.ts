@@ -3,6 +3,7 @@
  * und schreibt daraus eine Stärke von 0 bis 1 und das mittlere Bracket nach scripts/commander-strength.json.
  */
 import { writeFile } from 'node:fs/promises';
+import { CEDH_COMMANDERS } from './cedh-commanders';
 
 const HEADERS = { 'User-Agent': 'commander-deck-vergleich/0.1' };
 const PAGES = 5;
@@ -27,6 +28,8 @@ await Promise.all(Array.from({ length: 6 }, async () => {
   for (let v = queue.shift(); v; v = queue.shift()) {
     const counts = (await json(`average-decks/${v.slug ?? v.sanitized}.json`))?.bracket_counts as Record<string, number> | undefined;
     if (!counts) continue;
+    // Bracket 5 heißt auch „mit Mass Land Denial“. Norin mit Blood Moon landet dort, ohne cEDH zu sein. Außer bei cEDH-Commandern zählt 5 deshalb höchstens so oft wie 4.
+    if (!CEDH_COMMANDERS.includes(v.slug ?? v.sanitized)) counts['5'] = Math.min(counts['5'] ?? 0, counts['4'] ?? 0);
     let n = 0, sum = 0;
     for (const [level, c] of Object.entries(counts)) { n += c; sum += Number(level) * c; }
     // Wenige Decks ziehen den Wert Richtung Durchschnitt.

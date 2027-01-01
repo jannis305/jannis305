@@ -15,6 +15,14 @@ describe('Combos', () => {
     expect(find(loop, [], index)[0].wins).toBe(false);
     expect(find([...loop, 'Blood Artist'], [], index)[0]).toMatchObject({ wins: true, twoCard: false, extra: 1, closers: ['Blood Artist'], needs: [['Blood Artist']] });
   });
+  it('merkt sich, welche Karten von der Hand kommen', () => {
+    const v = variant(["Thassa's Oracle", 'Isochron Scepter', 'Sol Ring'], ['Win the game', 'Infinite death triggers']);
+    v.uses.forEach((u, i) => { u.zoneLocations = [['H'], ['B'], ['H', 'B']][i]; });
+    const [c] = find(["Thassa's Oracle", 'Isochron Scepter', 'Sol Ring'], [], only([v]));
+    expect(c).toMatchObject({ wins: true, hand: ["Thassa's Oracle"] });
+    expect(c.loop).toBeUndefined();
+    expect(data.combos.find(["Thassa's Oracle", 'Demonic Consultation'].map(card), [])[0]).toMatchObject({ mana: 3, hand: ['Demonic Consultation', "Thassa's Oracle"] });
+  });
   it('braucht keine zusätzliche Karte, wenn der Commander davon lebt', () => {
     const index = only([variant(loop, ['Infinite death triggers'])]);
     const [c] = find(loop, ['Syr Konrad, the Grim'], index);

@@ -67,9 +67,9 @@ async function combos(): Promise<ApiVariant[]> {
     }
   }
   // Ändert Spellbook seine Felder, bricht das Update hier ab, statt falsche Daten zu veröffentlichen.
-  if (!all.every((v) => typeof v.manaValueNeeded === 'number' && v.uses?.length && Array.isArray(v.requires) && v.produces?.every((p) => p.feature?.name))) throw new Error('Commander Spellbook liefert andere Felder als erwartet.');
+  if (!all.every((v) => typeof v.manaValueNeeded === 'number' && v.uses?.length && v.uses.every((u) => u.zoneLocations?.length) && Array.isArray(v.requires) && v.produces?.every((p) => p.feature?.name))) throw new Error('Commander Spellbook liefert andere Felder als erwartet.');
   const slim = all.map(({ uses, requires, produces, manaValueNeeded, notablePrerequisites }) => ({
-    uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander })),
+    uses: uses.map((u) => ({ card: { name: u.card.name }, mustBeCommander: u.mustBeCommander, zoneLocations: u.zoneLocations })),
     requires: requires.map((r) => ({ template: { name: r.template.name, scryfallQuery: r.template.scryfallQuery } })), produces: produces.map((p) => ({ feature: { name: p.feature.name } })), manaValueNeeded, ...(notablePrerequisites && { notablePrerequisites }),
   }));
   await mkdir('.cache', { recursive: true });

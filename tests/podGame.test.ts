@@ -8,7 +8,7 @@ import { botDecks, type BotFile } from '../src/data/bots';
 import { card, data } from './play';
 import { loadReference } from './reference';
 
-const signs = (more: Partial<Signs> = {}): Signs => ({ force: 0, hand: 0, mana: 0, engines: 0, stax: 0, walkers: 0, creatures: 0, board: 0, shown: 9, ...more });
+const signs = (more: Partial<Signs> = {}): Signs => ({ force: 0, heat: 0, hand: 0, mana: 0, engines: 0, stax: 0, walkers: 0, creatures: 0, board: 0, shown: 9, ...more });
 interface Actor extends Partial<Seat> { act?: (t: Table, me: { life: number; hand: Card[]; lost: string[]; spent: string[] }) => void; hold?: Card[]; mana?: () => number }
 /** Ein Spieler, der nur tut, was der Test vorgibt. So lassen sich die Regeln des Tischs einzeln prüfen. */
 function actor({ act, hold = [], ...more }: Actor = {}) {
@@ -45,6 +45,21 @@ describe('Regeln am Tisch', () => {
     expect(play(actor({ act: (t, me) => t.attack(hit(7, { boss: boss(me.life && t.marked() > 7 ? 'b' : 'a') })) }), actor()).turn).toBeGreaterThan(3);
   });
   it('tötet mit 10 Giftmarken', () => expect(play(actor({ act: (t) => t.poison(5) }), actor()).turn).toBe(2));
+  it('fürchtet auch ein Deck, das nur mit Direktschaden gewinnt', () => {
+    const burner = actor({ signs: () => signs({ heat: 30 }) }), calm = actor();
+    play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), calm, burner);
+    expect([calm.me.life, burner.me.life]).toEqual([40, 30]);
+  });
+  it('lässt Norin im Zug jedes Gegners zurückkommen', () => {
+    const norin = { name: 'x', commanders: [card('Norin the Wary')], combos: [], main: [{ card: card('Mountain'), qty: 50 }, { card: card('Impact Tremors'), qty: 49 }] };
+    const idle = () => actor().seat, r = playPod([prepare(norin, 4, 7, undefined, true), idle(), idle(), idle()], 3, NAMES);
+    const own = r.log.filter((t) => t.seat === 0), others = r.log.filter((t) => t.seat !== 0);
+    expect(others.some((t) => t.events.some((e) => /^Ann deals \d+ burn damage$/.test(e)))).toBe(true);
+    // Vor der ersten Impact Tremors passiert nichts, auch nicht rückwirkend.
+    const start = r.log.findIndex((t) => t.events.some((e) => e.includes('Cast Impact Tremors')));
+    expect(r.log.slice(0, start).some((t) => t.events.some((e) => e.includes('burn damage')))).toBe(false);
+    expect(own.some((t) => t.events.some((e) => e === 'Norin the Wary leaves and returns'))).toBe(true);
+  });
   it('greift den Stärksten an, außer jemand lässt sich ausschalten', () => {
     const strong = actor({ signs: () => signs({ force: 30, board: 60 }) }), weak = actor();
     play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), weak, strong);

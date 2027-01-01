@@ -624,8 +624,10 @@ export interface Combo {
   cards: string[];
   /** Zusätzlich nötige, nicht namentlich genannte Teile oder ein Abnehmer für unendliches Mana. */
   extra: number;
-  /** Mana, das über die ausgespielten Teile hinaus nötig ist. */
+  /** Mana, das der Ablauf kostet. Der Preis der Karten in `hand` ist darin schon enthalten. */
   mana: number;
+  /** Karten, die erst im Ablauf gewirkt werden. Alle anderen liegen vorher schon. */
+  hand?: string[];
   twoCard: boolean;
   wins: boolean;
   /** Endlos eintretende Kreaturen, gewinnt nur mit passender Karte. */

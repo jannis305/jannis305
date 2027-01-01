@@ -2,7 +2,8 @@ import type { Card, Combo } from '../types';
 
 /** Ausschnitt einer Combo aus der Commander-Spellbook-API. */
 export interface ApiVariant {
-  uses: { card: { name: string }; mustBeCommander?: boolean }[];
+  /** `zoneLocations`: wo die Karte am Anfang liegt, z. B. H = Hand, B = Battlefield, C = Command Zone. */
+  uses: { card: { name: string }; mustBeCommander?: boolean; zoneLocations?: string[] }[];
   requires: { template: { name: string; scryfallQuery?: string | null } }[];
   produces: { feature: { name: string } }[];
   manaValueNeeded: number;
@@ -14,7 +15,7 @@ export interface ComboFile {
   results: string[];
   /** Karten, die eine Zusatzbedingung erfüllen, z. B. alle Persist-Kreaturen. */
   needs: number[][];
-  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt, 4 endlos Eintritte, ab 8 siehe LOOPS), Ergebnisse, Position des Commanders oder -1, Bedingungen] */
+  /** [Karten, Zusatzteile, Mana, Bits (1 Zwei-Karten, 2 gewinnt, 4 endlos Eintritte, ab 8 siehe LOOPS, ab 1024 je Karte: kommt von der Hand), Ergebnisse, Position des Commanders oder -1, Bedingungen] */
   list: [number[], number, number, number, number[], number, number[]?][];
 }
 
@@ -31,6 +32,8 @@ const COUNT = '(?:three|four|five|six|seven|eight|nine|ten|[3-9]|[1-9]\\d)';
 const HARD = new RegExp(`number of cards in hand|number of goblins|cast at least \\w+ (?:other )?spells|(?:control|have) (?:at least )?${COUNT} (?:or more |additional |other |different )*(?!opponents|life|lands that|mana-producing)\\w+|${COUNT} or more [^.]*counters`, 'i');
 
 const DRAW = 16, MILL = 32, CAST = 64, COPY = 512;
+/** Ab diesem Bit steht je Karte, ob sie von der Hand oder aus der Command Zone gewirkt wird. */
+const HAND = 1024;
 const does = (on: string, of: RegExp) => (c: Card) => c.trig?.some((t) => t.on === on && of.test(t.of) && (t.hit || t.drain) && !t.once && !t.rivals);
 /** Schleifen, die erst mit einer passenden Karte gewinnen: [Bit, Ergebnis, welche Karte daraus einen Sieg macht]. */
 const LOOPS: [number, RegExp, (c: Card) => unknown][] = [
@@ -58,6 +61,7 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
   const results = new Map<string, number>();
   const ref = (m: Map<string, number>, k: string) => { if (!m.has(k)) m.set(k, m.size); return m.get(k)!; };
   const needIds = new Map([...templates.keys()].map((k, i) => [k, i]));
+  const cast = (u: ApiVariant['uses'][number]) => Boolean(u.zoneLocations?.length && u.zoneLocations.every((z) => z === 'H' || z === 'C'));
   const list: ComboFile['list'] = variants.map((v) => {
     const out = v.produces.map((p) => p.feature.name);
     const direct = out.some((r) => DIRECT.test(r) && !NARROW.test(r));
@@ -69,7 +73,7 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
     const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [
       v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0) + (HARD.test(v.notablePrerequisites ?? '') ? 1 : 0), v.manaValueNeeded + v.uses.reduce((s, u) => s + (equips.get(u.card.name) ?? 0), 0),
-      (two ? 1 : 0) | (wins ? 2 : 0) | (wins ? 0 : (out.some((r) => ETB.test(r)) ? 4 : 0) | LOOPS.reduce((s, [bit, re]) => s | (out.some((r) => re.test(r)) ? bit : 0), 0)), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
+      (two ? 1 : 0) | (wins ? 2 : 0) | (wins ? 0 : (out.some((r) => ETB.test(r)) ? 4 : 0) | LOOPS.reduce((s, [bit, re]) => s | (out.some((r) => re.test(r)) ? bit : 0), 0)) | v.uses.reduce((s, u, i) => s | (cast(u) ? HAND << i : 0), 0), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
       ...(needs.length ? [needs] as [number[]] : [] as []),
     ];
   });
@@ -90,7 +94,10 @@ export class ComboIndex {
         result: results.map((i) => file.results[i]).join(', '),
       };
       if (bits & 4) combo.etb = true;
-      if (bits >> 3) combo.loop = bits & ~7;
+      const loop = bits & (HAND - 1) & ~7;
+      if (loop) combo.loop = loop;
+      const hand = names.filter((_, i) => bits & (HAND << i));
+      if (hand.length) combo.hand = hand;
       if (cmd >= 0) combo.commander = names[cmd];
       if (needs) this.needs.set(combo, needs.map((i) => sets[i]));
       const have = this.byFirst.get(names[0]);

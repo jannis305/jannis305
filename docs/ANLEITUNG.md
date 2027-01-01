@@ -114,6 +114,9 @@ Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätze
 - `src/analysis/answers.ts`: liest Evasion, Boardwipes, Grenzen von Removal und Countern und Karten wie Propaganda.
 - `public/bots.json`: die Decks der Bots, 17 Durchschnittslisten von EDHREC je Bracket 2 bis 4 und cEDH-Listen, die die App selbst als cEDH erkennt. Neu bauen mit `npm run bots`.
 - `src/ui/PodReplay.tsx`: „Watch one game“ zeigt eine der 400 Partien Zug für Zug. Die Ereignisse entstehen nur, wenn `playPod` Namen bekommt, das Ergebnis bleibt gleich.
+- Was in fremden Zügen passiert (Norin, Rhystic Study, Sheoldred), löst am Tisch `passing` nach jedem Zug eines Gegners aus. Die anderen können die Karte also vorher entfernen. Allein gespielt zählt es weiter im eigenen Zug.
+- Die Bedrohung durch Direktschaden steht in `Signs.heat`. Removal trifft bevorzugt die Karte, die zuletzt am meisten Schaden gemacht hat (`harm`).
+- `mana` einer Combo ist der Preis des ganzen Ablaufs, Karten aus `hand` eingeschlossen. Die Simulation zieht deren Kosten ab, damit sie nicht doppelt zählen.
 - „How your decks lose“ (`Losses` in `src/ui/SimulatePage.tsx`): wie oft ein Deck rausfliegt und wie oft vorher jemand anders gewinnt. Die Vergleichszahlen `TYPICAL` sind Mediane der Bot-Decks, nach `npm run bots` neu zählen.
 - Nach Änderungen prüfen: gleiche Decks gewinnen gleich oft, stärkere Brackets öfter, höhere Brackets sind früher fertig (`tests/podGame.test.ts`).
 - Stax (`lock`, gelesen von `readLock` in `stax.ts`): Jede Karte verbietet den Gegnern, was ihr Text sagt, z. B. mehr als einen Zauber pro Zug, Suchen, Kartenziehen, Mana aus Artefakten oder den Commander. Steuern machen Zauber teurer. Mit Grand Abolisher und Teferi kann im eigenen Zug niemand antworten. Wie viel Mana Winter Orb und Co. kosten, ist geschätzt. Der Nachteil für den Besitzer fehlt, weil solche Decks darum herum gebaut sind.

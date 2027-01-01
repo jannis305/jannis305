@@ -170,7 +170,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const byName = new Map([...lib, ...deck.commanders].map((c) => [c.name, c]));
   const combos = deck.combos
     .filter((c) => c.wins)
-    .map((c) => ({ names: c.cards.map((n) => n.split(' // ')[0]), ids: c.cards.map((n) => byName.get(n)?.id ?? ''), mana: c.mana, extra: c.extra, slow: c.slow, breach: c.cards.some((n) => byName.has(n) && fades(byName.get(n)!)),
+    .map((c) => ({ names: c.cards.map((n) => n.split(' // ')[0]), ids: c.cards.map((n) => byName.get(n)?.id ?? ''), mana: Math.max(0, c.mana - (c.hand ?? []).reduce((s, n) => s + (byName.get(n)?.mv ?? 0), 0)), extra: c.extra, slow: c.slow,
+      // Dualcaster Mage und Thassa's Oracle wirken mit ihrem Zauber nur beim Eintreten. Liegen sie schon, fehlen sie der Combo. Reine Kreaturen-Schleifen gehen in beiden Reihenfolgen.
+      enters: new Set((c.cards.some((n) => /Instant|Sorcery/.test(byName.get(n)?.type ?? '')) ? c.hand ?? [] : []).flatMap((n) => { const x = byName.get(n); return x && /Creature/.test(x.type) && !cmdIds.has(x.id) ? [x.id] : []; })), breach: c.cards.some((n) => byName.has(n) && fades(byName.get(n)!)),
       needs: (c.needs ?? []).map((n) => n.map((x) => byName.get(x)).filter((x): x is Card => Boolean(x))) }))
     .filter((c) => c.ids.every(Boolean))
     .sort((a, b) => a.ids.length + a.extra - b.ids.length - b.extra || a.mana - b.mana)
@@ -178,7 +180,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const cardById = new Map([...lib, ...deck.commanders].map((c) => [c.id, c]));
 
   /** Combo-Teile, die nach dem Ausspielen nichts mehr nützen. */
-  const oneShot = new Set(combos.flatMap((c) => [...c.ids, ...c.needs.flatMap((n) => n.map((x) => x.id))]).filter((id) => { const c = cardById.get(id)!; return /Instant|Sorcery/.test(c.type) || fades(c) || (c.finisher === 1 && !c.wins && !c.overrun && /Creature/.test(c.type) && (c.power ?? 0) <= 2); }));
+  const oneShot = new Set(combos.flatMap((c) => [...c.ids, ...c.needs.flatMap((n) => n.map((x) => x.id))]).filter((id) => { const c = cardById.get(id)!; return /Instant|Sorcery/.test(c.type) || fades(c) || combos.some((co) => co.enters.has(id)) || (c.finisher === 1 && !c.wins && !c.overrun && /Creature/.test(c.type) && (c.power ?? 0) <= 2); }));
 
   // Wer die Bibliothek durchwühlt, braucht sie ganz gemischt.
   const digs = [...lib, ...deck.commanders].some((c) => c.dig || c.freebie !== undefined);
@@ -855,7 +857,15 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       power += x; surplus += x;
       board.delete(c.id); grave.push(c); died(1, c);
     };
+    /** Direktschaden je Karte in diesem Zug. Am Tisch sieht jeder, woher er kommt. */
+    const harm = new Map<Card, number>();
     const resolve = (t: Trigger, n = 1, might = 0): void => {
+      const was = burned;
+      settleTrigger(t, n, might);
+      const c = table && burned > was ? source.get(t) : undefined;
+      if (c) harm.set(c, (harm.get(c) ?? 0) + burned - was);
+    };
+    const settleTrigger = (t: Trigger, n: number, might: number): void => {
       if (busy > 120 || (t.min && amount(t.min[1]) < t.min[0]) || (t.src && !comes(t.src)) || (t.none && tally(t.none) >= 1)) return;
       if (t.fee) {
         if (t.on === 'turn') { if (!paid.has(t)) return; }
@@ -1315,6 +1325,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       fired.clear(); paid.clear(); sunk.clear();
       if (sale) { saleAge++; sold = rand() >= sale[3]; }
       spun = false;
+      harm.clear();
       storming = drawn = burnNow = busy = overrun = back = flares = drew = 0; plague = false;
       power = Math.max(0, power - surplus); surplus = 0; swole.clear(); times = strikes;
       dash = twin = stormed = false; chants = echoing = 0;
@@ -1744,7 +1755,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         for (const co of combos) {
           // Fehlt ein Zusatzteil, gilt jede passende Karte als gesucht.
           const lacking = co.needs.filter((n) => !n.some((c) => reach(c.id)));
-          const away = co.ids.filter((id) => !reach(id) && !spade(co, id)), missing = away.length + lacking.length;
+          const away = co.ids.filter((id) => (co.enters.has(id) && board.has(id) ? !hand.some((c) => c.id === id) : !reach(id)) && !spade(co, id)), missing = away.length + lacking.length;
           // Ein passendes Zusatzteil auf der Hand wird mit aufgehoben, das billigste.
           const spare = co.needs.flatMap((n) => { const got = n.some((c) => board.has(c.id)) ? [] : n.filter((c) => reach(c.id)); return got.length ? [got.reduce((a, b) => (cost(b) < cost(a) ? b : a)).id] : []; });
           if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra, ...spare], lack: [...away, ...extra], price: co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) }); }
@@ -2046,9 +2057,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const x = bodies.filter(match).length + freshBodies.filter(match).length;
         hitFor(bodies.filter(match).length * x);
       }
-      // Norin und Co.: einmal im eigenen Zug und einmal im Zug jedes Gegners.
-      for (const c of blinkers) { const n = rivals + (away ? 1 : 0); back += n; for (let i = 0; i < n; i++) entered(c.type, 1, c.power); }
-      if (back) say(`${front(blinkers[0])} leaves and returns ${back} times`);
+      // Norin und Co.: einmal im eigenen Zug und einmal im Zug jedes Gegners. Am Tisch kommt das in deren Zügen, siehe `passing`.
+      for (const c of blinkers) { const n = (table ? 0 : rivals) + (away ? 1 : 0); back += n; for (let i = 0; i < n; i++) entered(c.type, 1, c.power); }
+      if (back) say(`${front(blinkers[0])} leaves and returns${back > 1 ? ` ${back} times` : ''}`);
       if (trigs.some((t) => t.on === 'dies')) died();
       if (raider) for (let i = 0; i < flickers; i++) raid(raider.loot!);
       if (flickers && !digger && bodies.length) for (let i = 0; i < flickers; i++) entered(bodies[0].type, 1, strongest);
@@ -2122,7 +2133,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       };
       // Food essen, wenn eine Karte auf gewonnenes Leben wartet.
       while (foods >= 1 && mana >= 2 && trigs.some((t) => t.on === 'gain' || (t.min?.[1] === 'life' && healed < t.min[0]))) { foods--; mana -= 2; heal(3); offered('Food Artifact Token'); }
-      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t) && !booted(c))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) + (t.taps ? Math.min(seated(), freshBodies.filter((c) => isOf(c, t.of)).length) : 0) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
+      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t) && !booted(c))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay && !table) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) + (t.taps ? Math.min(seated(), freshBodies.filter((c) => isOf(c, t.of)).length) : 0) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
       // Bello: große Artefakte und Verzauberungen greifen an und ziehen Karten.
       for (const { stirs } of stirrers) {
         const n = [...board].filter((id) => { const c = cardById.get(id); return c && stirred(c, stirs![0]); }).length, x = n * (stirs![1] + anthem + flares);
@@ -2284,9 +2295,18 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       /** So viel verliert der Spieler durch Removal auf diese Karte. */
       const seen = (id: string) => board.has(id) || waiting.some((c) => c.id === id);
       const gaps = (co: (typeof combos)[number]) => co.ids.filter((id) => !seen(id)).length + co.needs.filter((l) => !l.some((c) => board.has(c.id))).length;
-      const value = (c: Card) => fear(c, now) + (bodies.includes(c) || freshBodies.includes(c) ? (counters.get(c) ?? 0) + (c === carrier() && gears.length ? 4 + worn(c) : 0) : 0) +
+      const value = (c: Card) => fear(c, now) + 0.8 * ((harm.get(c) ?? 0) + (c.amp ? burnNow * (1 - 1 / c.amp[0]) : 0)) + (bodies.includes(c) || freshBodies.includes(c) ? (counters.get(c) ?? 0) + (c === carrier() && gears.length ? 4 + worn(c) : 0) : 0) +
         (c.stax ? STAX_POINTS[c.stax] * 8 : 0) + (combos.some((co) => co.ids.includes(c.id) && gaps(co) <= 1) ? 15 : 0);
       table.join({
+        // Der Zug eines Gegners geht zu Ende: Norin kommt zurück, Rhystic Study und Sheoldred lösen aus.
+        passing: () => {
+          if (won || life <= 0) return 0;
+          const was = burned;
+          sync(); fired.clear(); busy = 0;
+          for (const t of [...trigs]) if (t.on === 'turn' && t.rivals) { const often = t.rivals / DATA_RIVALS; for (let n = Math.floor(often + rand()); n > 0; n--) resolve(t); }
+          for (const c of blinkers) { entered(c.type, 1, c.power); if (burned > was) say(`${front(c)} returns`); }
+          return burned - was;
+        },
         life: () => life, hurt: (n) => { life -= n; }, kill: () => { life = Math.min(life, 0); },
         won: () => won > 0, how: () => how, turn: () => turn, again: () => replay,
         hand: () => hand, open: () => open, mana: () => mana,
@@ -2300,7 +2320,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         ready: () => freshBodies.length + freshTokens, team,
         force, combos: () => combos.length > 0, chains: () => (chained.length ? chained.filter((c) => board.has(c.id)) : chained),
         signs: () => ({
-          force: Math.max(0, force()), hand: hand.length, mana: sources, engines, stax, walkers: walkers.length, creatures: Math.max(0, team() + freshBodies.length + freshTokens),
+          force: Math.max(0, force()), heat: burnNow, hand: hand.length, mana: sources, engines, stax, walkers: walkers.length, creatures: Math.max(0, team() + freshBodies.length + freshTokens),
           board: [...bodies, ...freshBodies, ...still()].reduce((x, c) => x + fear(c, now), 0),
           shown: combos.reduce((low, co) => Math.min(low, gaps(co)), 9),
         }),

@@ -39,7 +39,12 @@ describe('Schnelle Decks', () => {
     const list = (combo: number): Entry[] => [['Command Tower', 40], ['Dark Ritual', 20], ['Necropotence', 20], ["Thassa's Oracle", combo], ['Demonic Consultation', combo], ['Ornithopter', 19 - 2 * combo]];
     const plan = (n: number) => play(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], list(n), 300);
     expect(plan(1).cards).toBeGreaterThan(plan(0).cards * 1.3);
-    expect(plan(1).typical).toBeLessThan(plan(0).typical);
+    expect(plan(1).comboShare).toBeGreaterThan(0.35);
+  });
+  it('bezahlt Combo-Karten von der Hand nur einmal', () => {
+    // Thassa's Oracle und Demonic Consultation kosten zusammen 3 Mana. Commander Spellbook nennt diese 3 als Preis der ganzen Combo.
+    const list: Entry[] = [['Command Tower', 45], ["Thassa's Oracle", 18], ['Demonic Consultation', 18], ['Ornithopter', 18]];
+    expect(play(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], list, 300).wonBy[3]).toBeGreaterThan(0.6);
   });
   it('hebt austauschbare Combo-Teile auf: Stella Lee braucht einen Cantrip', () => {
     const r = play(['Stella Lee, Wild Card'], [['Command Tower', 40], ['Cerulean Wisps', 1], ['Refocus', 1], ['Twitch', 1], ['Grapeshot', 8], ['Ornithopter', 48]], 300);

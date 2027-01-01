@@ -10,10 +10,13 @@ export interface Prey { card: Card; value: number }
 export interface Attack { force: number; bodies: number; slip: number; boss: { id: string; hit: number; times: number; slip: number; infect: boolean } | null }
 
 /** Was alle am Tisch von einem Spieler sehen: Schaden pro Zug, Handkarten, Manaquellen, Kartenmotoren, Stax, Planeswalker, Kreaturen, Wert des Boards und Combo-Teile, die neben Board und Commander noch fehlen. */
-export interface Signs { force: number; hand: number; mana: number; engines: number; stax: number; walkers: number; creatures: number; board: number; shown: number }
+/** `heat`: Direktschaden aus der letzten Runde, z. B. Impact Tremors mit Norin. */
+export interface Signs { force: number; heat: number; hand: number; mana: number; engines: number; stax: number; walkers: number; creatures: number; board: number; shown: number }
 
 /** Was die anderen von einem Deck sehen und mit ihm tun können. */
 export interface Seat {
+  /** Was im Zug eines Gegners von selbst passiert. Ergebnis ist der Direktschaden. */
+  passing?(): number;
   life(): number; hurt(n: number): void; kill(): void;
   won(): boolean; how(): Win; turn(): number; again(): boolean;
   hand(): Card[];
@@ -94,7 +97,7 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     const x = look(i);
     let left = 0;
     for (let k = 0; k < n; k++) if (k !== i && !out[k]) left += Math.max(0, seats[k].life());
-    return Math.exp(Math.min(300, 1.5 * Math.min(1, x.force / Math.max(1, left)) + 0.14 * x.hand + 0.05 * x.mana + 0.22 * x.stax + 0.16 * Math.sqrt(x.board) + 0.28 * Math.sqrt(x.creatures) + (x.shown === 0 ? 1.7 : x.shown === 1 ? 0.45 : 0)));
+    return Math.exp(Math.min(300, 1.5 * Math.min(1, (x.force + x.heat) / Math.max(1, left)) + 0.14 * x.hand + 0.05 * x.mana + 0.22 * x.stax + 0.16 * Math.sqrt(x.board) + 0.28 * Math.sqrt(x.creatures) + (x.shown === 0 ? 1.7 : x.shown === 1 ? 0.45 : 0)));
   };
   const chance = (i: number) => might(i) * Math.exp(LIFE * Math.min(200, seats[i].life()));
   const scaled = (w: [number, number][]) => { const most = Math.max(...w.map(([, x]) => x)); return new Map(w.map(([i, x]) => [i, x / most])); };
@@ -320,6 +323,11 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       sights[active] = null;
       if (kept[active] < 0) kept[active] = s.team();
       if (!s.won()) check(active);
+      if (!s.won()) for (const i of foes(active)) {
+        const x = seats[i].passing?.() ?? 0;
+        sights[i] = null;
+        if (x >= 1) say(`${name(i)} deals ${Math.round(x)} burn damage`);
+      }
       if (names) log.push({ seat: active, turn: s.turn(), events: tidy(events), after: state() });
       if (s.won()) return over(active);
       const left = out.flatMap((x, i) => (x ? [] : [i]));
