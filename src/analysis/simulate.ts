@@ -258,6 +258,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     let healed = 0, healTwice = 1, healMore = 0;
     const heal = (n: number) => { if (!healing) return; n = n * healTwice + healMore; healed += n; life += n; for (const t of [...trigs]) if (t.on === 'gain') resolve(t, 1, n); };
     let life = 40, nuke = 0;
+    /** X des letzten X-Zaubers und was X verdoppelt. */
+    let lastX = 0, spirals = 0, doubleX = false, spun = false;
     /** Erzeugte Token, auch Schätze. */
     const minted = (n: number) => { for (const t of [...trigs]) if (t.on === 'token') resolve(t, t.of === 'event' ? 1 : n); };
     const team = () => bodies.length + tokens;
@@ -266,6 +268,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const blinkers: Card[] = [];
     let away = false, back = 0;
     /** Direktschaden, n-mal einzeln, damit jede Auslösung zählt. */
+    const burnt = (c: Card, k: number) => { const all = c.x!.burn! >= 3; return (Math.max(all ? (c.x!.burn! / 3) * k : k, least) + plus) * amp * (all ? rivals : 1); };
     const burn = (hit: number, per: number, n = 1, drain = false) => {
       const each = drain ? per : (Math.max(per, least) + plus) * amp;
       const total = each * (hit > per ? rivals : 1) * n;
@@ -317,7 +320,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const tally = (kinds: string) => kinds.split('|').reduce((x, k) => x + count(k, true) + (k === 'Creature' ? 0 : landTypes.filter((t) => t.includes(k)).length) + (k === 'Artifact' ? treasure : 0), 0) +
       [...board].filter((id) => { const c = cardById.get(id); return c && !c.land && !/Creature/.test(c.type) && kinds.split('|').some((k) => c.type.includes(k)); }).length;
     /** So viel gibt es von einer Art, nach der sich eine Menge richtet. */
-    const amount = (k: string): number => k === 'Land' ? lands : k === 'hand' ? hand.length : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'life' ? healed
+    const amount = (k: string): number => k === 'Land' ? lands : k === 'hand' ? hand.length : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'x' ? lastX : k === 'life' ? healed
       : k === 'mine' ? grave.length + spent + scrap : k === 'foes' ? 90 * rivals - shelf : k === 'graves' ? grave.length + spent + scrap + 90 * rivals - shelf
       : k === 'tribe' ? count(taste.tribe, true)
       : k.startsWith('pips:') ? [...bodies, ...freshBodies, ...[...board].map((id) => cardById.get(id)!).filter((c) => c && !/Creature/.test(c.type))].reduce((x, c) => x + [...c.pips].filter((p) => k.includes(p, 5)).length, 0)
@@ -579,7 +582,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (token) minted(n);
       for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of)) && !(t.other && self && source.get(t) === self)) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
-    const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k)));
+    const fits = (t: Trigger, c: Card) => !t.of || (t.of === '{X}' ? Boolean(c.cost?.includes(t.of)) : (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k))));
     /** Heroic: Ein Zauber zielt auf eine Kreatur, am liebsten auf den Commander. */
     const aimed = () => {
       const own = trigs.filter((t) => t.on === 'aim' && t.of);
@@ -634,6 +637,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       settle();
       restar();
       fired.clear(); paid.clear();
+      spun = false;
       storming = drawn = burnNow = busy = overrun = back = flares = drew = 0;
       power = Math.max(0, power - surplus); surplus = 0; swole.clear();
       dash = twin = false;
@@ -706,6 +710,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.ramp && !c.ripens && !c.flow) { sources += c.ramp; if (!c.lays && !/Sorcery/.test(c.type) && (!/Creature/.test(c.type) || haste || quick || c.swift)) mana += c.ramp; }
         if (c.stash) { earn(c.stash); minted(c.stash); }
         if (c.nuke) nuke = c.nuke;
+        if (c.doubleX === 1) doubleX = true; else if (c.doubleX) spirals++;
         if (c.rewind) mana += Math.min(c.rewind, lands);
         if (c.grants) granters.push(c);
         if (c.myriad === 2) legion = true;
@@ -737,6 +742,10 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           freshTokens += n; fresh += m; entered('', n, 1, true);
         }
         if (c.marks) fresh += c.marks < 0 ? grave.length : c.marks;
+        if (c.wave) for (let i = 0; i < c.wave && next < order.length; i++) {
+          const x = order[next++];
+          if (x.land) { sources++; landed(x.type); } else if (!/Instant|Sorcery/.test(x.type) && x.mv <= c.wave) { gained++; say(`Reveals ${front(x)}`); enter(x); }
+        }
         if (c.mill) mill(c.mill);
         if (c.relands === 1) {
           // Zurückgeholte Fetchlands gehen gleich wieder in den Graveyard.
@@ -905,11 +914,27 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (won) break;
         need = new Set(best && bestMissing <= 2 ? best.ids : []);
 
-        const cast = hand.filter((c) => !c.land && cost(c) <= mana);
+        /** So groß kann X gerade werden. X-Zauber kommen zuletzt, mit dem ganzen übrigen Mana. */
+        const room = (c: Card) => Math.min(40, Math.floor((mana - cost(c)) / c.x!.n));
+        const twofoldX = (k: number) => {
+          let n = k;
+          if (doubleX) n *= 2;
+          if (spirals && !spun) { spun = true; n *= 1 + spirals; }
+          return Math.min(40, n);
+        };
+        const kills = (c: Card, k: number) => Boolean(c.x!.burn && burnt(c, k) >= goal - damage);
+        /** Bezahlt eine Handkarte und gibt sie so zurück, wie sie mit diesem X wirkt. */
+        const play = (c: Card): Card => {
+          const k = c.x ? room(c) : 0;
+          lastX = k; take(c); mana -= cost(c) + k * (c.x?.n ?? 0);
+          say(`Cast ${front(c)}${c.x ? `, X = ${k}` : ''}`); casted(c);
+          return c.x ? solid(c, twofoldX(k)) : c;
+        };
+        const cast = hand.filter((c) => !c.land && cost(c) <= mana && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
         const pick =
-          cast.filter((c) => (c.ramp || (c.lends && count(c.lends[0], true) >= 2)) && c.mv <= 4 && (turn <= 3 || sources < enough || c.mv === 0)).sort((a, b) => a.mv - b.mv)[0] ??
+          cast.filter((c) => (c.ramp || (c.lends && count(c.lends[0], true) >= 2)) && c.mv <= 4 && (turn <= 3 || sources < enough || c.mv === 0) && (!c.x || c.x.ramp)).sort((a, b) => a.mv - b.mv + (a.x ? 9 : 0) - (b.x ? 9 : 0))[0] ??
           cast.filter((c) => c.stax).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
-        if (pick) { take(pick); mana -= cost(pick); say(`Cast ${front(pick)}`); casted(pick); bonus(pick); enter(pick); continue; }
+        if (pick) { const c = play(pick); bonus(c); enter(c); continue; }
 
         // Commander wie Nethroi: aufs Mutieren warten, bis sich der Graveyard lohnt, nach dem Opfern erneut.
         const boss = waiting.find((c) => c.mutRaise);
@@ -962,17 +987,37 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             continue;
           }
         }
-        const cmd = waiting.find((c) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && (!c.mutRaise || turn >= 9));
+        const cmd = waiting.find((c) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8));
         if (cmd) {
           if (cost(cmd) > mana) for (const b of hand.filter((c) => c.burst && c.mv <= mana)) { take(b); mana += b.burst!; }
           waiting.splice(waiting.indexOf(cmd), 1);
           mana -= cost(cmd) + (cmd.mutRaise ? tax : 0);
           if (cmd.mutRaise) pile = cmd;
-          say(`Commander: ${front(cmd)}`); casted(cmd);
-          enter(cmd, true);
+          const k = cmd.x ? Math.max(0, Math.min(40, Math.floor(mana / cmd.x.n))) : 0;
+          if (cmd.x) { mana -= k * cmd.x.n; lastX = k; }
+          say(`Commander: ${front(cmd)}${cmd.x ? `, X = ${k}` : ''}`); casted(cmd);
+          enter(cmd.x ? solid(cmd, k) : cmd, true);
           continue;
         }
-        const tutor = cast.find((c) => c.tutor && !c.legacy && !c.swaps);
+        // Green Sun's Zenith und Co. legen die gesuchte Karte gleich ins Spiel.
+        const seek = cast.find((c) => c.x?.find);
+        if (seek) {
+          const most = room(seek), fits = (c: Card) => c.type.includes(seek.x!.find!) && c.mv <= most && !board.has(c.id);
+          const big = seek.x!.over && most >= seek.x!.over && team() >= 3;
+          let at = -1;
+          for (let i = next; i < order.length; i++) if (fits(order[i])) {
+            if (best && bestMissing <= 2 && best.ids.includes(order[i].id)) { at = i; break; }
+            if (at < 0 || worth(order[i], turn) > worth(order[at], turn)) at = i;
+          }
+          if (at >= 0) {
+            const [hit] = order.splice(at, 1), k = big ? most : hit.mv;
+            lastX = k; take(seek); mana -= cost(seek) + k * seek.x!.n; gained++;
+            say(`Cast ${front(seek)}, X = ${k}: ${front(hit)}`); casted(seek);
+            if (big) overrun = Math.max(overrun, k);
+            enter(hit); continue;
+          }
+        }
+        const tutor = cast.find((c) => c.tutor && !c.legacy && !c.swaps && !c.x?.find);
         if (tutor) {
           take(tutor); mana -= cost(tutor); enter(tutor);
           say(`Tutor: ${front(tutor)}`);
@@ -999,26 +1044,25 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (arm) { idle.splice(idle.indexOf(arm), 1); if (!arms) mana -= arm.gear!.equip!; wear(arm); continue; }
         const pays = () => trigs.some((t) => t.on === 'etb');
         const pieces = new Set(best && bestMissing <= 1 ? best.ids : []);
-        const rank = (c: Card) => worth(c, turn) - (c.storm ? 99 : 0) + (c.relands ? 20 : 0) + (c.aims && (fans || refunds) ? ((c.draw ?? 0) * 6 + (c.stash ?? 0) * 3) * (fans ? Math.min(10, team() + freshBodies.length + freshTokens) : 1) : 0) + (c.burnX ? c.burnX * (mana - cost(c)) * 0.5 : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
+        const rank = (c: Card) => worth(c, turn) - (c.storm ? 99 : 0) + (c.relands ? 20 : 0) + (c.aims && (fans || refunds) ? ((c.draw ?? 0) * 6 + (c.stash ?? 0) * 3) * (fans ? Math.min(10, team() + freshBodies.length + freshTokens) : 1) : 0) + (c.x ? (kills(c, room(c)) ? 999 : worth(solid(c, room(c)), turn) - worth(c, turn) - 60) : 0) + ((c.clone || c.flicker || c.doubles) && (digger || raider) ? 10 : c.clone ? strongest : 0) +
           (blinkers.length && c.trig?.some((t) => t.on === 'etb' && (t.hit || t.might || t.bodies)) ? 15 : 0) + (c.doubles && pays() ? 12 : 0) +
           (c.raise ? Math.min(6, picks(c.raise, turn).length) * 4 : 0) + (buries ? (c.mill ?? 0) * 1.5 : 0) + (c.outlet && (bleeds() || pile) ? 8 : 0);
         const heroic = trigs.some((t) => t.on === 'aim');
         let other: Card | undefined, most = -Infinity;
         for (const c of cast.filter((c) => {
-          if (c.gear && c.gear.equip === undefined && !ready) return false;
+          if (c.x?.find || (c.gear && c.gear.equip === undefined && !ready)) return false;
           if (c.storm && storming < 3 && turn < 12) return false;
           if (c.relands === 2 || (c.relands && !/Creature/.test(c.type))) return c.relands === 2 ? lands >= 6 && trigs.some((t) => t.on === 'land') : scrap >= 2;
           if (c.aims && saves && !fans && !refunds && !heroic) return false;
           return worthy.has(c) || (c.strip && trigs.some((t) => t.on === 'strip')) || (c.proliferate && venom >= 1) || (c.harvest && tokens + freshTokens >= 3) || (c.mill && buries) || (c.raise && ripe(c.raise)) ||
-            (c.untaps && dorkMana() + lent >= cost(c) + 2) || (c.overrun && team() >= 4) || (c.burnX && mana >= cost(c) + 3) ||
+            (c.untaps && dorkMana() + lent >= cost(c) + 2) || (c.overrun && team() >= 4) || c.x !== undefined ||
             (c.cheat && ((turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)))) ||
             (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || ((c.aims || (c.gear && /Aura/.test(c.type))) && (fans || refunds || heroic)) ||
             (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || (c.doubles && (digs || pays())) || (freebie !== undefined && c.type.includes(freebie)) ||
             c.gear || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
         if (!other) break;
-        take(other); mana -= cost(other); say(`Cast ${front(other)}`); casted(other);
-        if (other.burnX) { say(`X = ${mana}`); burn(other.burnX * mana, mana); mana = 0; }
+        other = play(other);
         bonus(other); enter(other);
         if (other.storm) { const n = Math.min(30, storming - 1); if (n) say(`Storm: ${n} ${n === 1 ? 'copy' : 'copies'}`); for (let i = 0; i < n; i++) enter(stormCopy(other)); }
         if (other.flashback !== undefined) { const x = fromGrave(other); if (worthy.has(other)) worthy.add(x); hand.push(x); }
@@ -1216,7 +1260,7 @@ export function discount(by: Card, c: Card, taste: { tribe: string; kind: string
 
 const front = (c: Card) => c.name.split(' // ')[0];
 const STEADY = ['venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'swaps', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
-  'doubleTokens', 'cheaper', 'lends', 'twin', 'flock', 'burn', 'loot', 'draw', 'power', 'grow', 'ramp', 'arms', 'stash', 'encore', 'ninja', 'ninjas', 'star', 'prism', 'flat', 'walk', 'cascade', 'grants', 'myriad'] as const satisfies readonly (keyof Card)[];
+  'doubleTokens', 'cheaper', 'lends', 'twin', 'flock', 'burn', 'loot', 'draw', 'power', 'grow', 'ramp', 'arms', 'stash', 'encore', 'ninja', 'ninjas', 'star', 'prism', 'flat', 'walk', 'cascade', 'grants', 'myriad', 'doubleX'] as const satisfies readonly (keyof Card)[];
 /** Mana, das eine Karte jeden Zug selbst macht. */
 const dork = (c: Card) => (c.flow || c.lays ? 0 : c.ramp ?? 0);
 /** Ungefährer Wert einer einzelnen Wirkung. */
@@ -1225,12 +1269,32 @@ const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) 
 /** Kopien durch Storm und das zweite Mal durch Flashback, je Karte nur einmal angelegt. */
 const memo = (make: (c: Card) => Card) => { const known = new WeakMap<Card, Card>(); return (c: Card) => { let x = known.get(c); if (!x) known.set(c, (x = make(c))); return x; }; };
 const stormCopy = memo((c) => ({ ...c, storm: undefined }));
+/** Ein X-Zauber mit festem X als gewöhnliche Karte. */
+const solids = new WeakMap<Card, Card[]>();
+const solid = (c: Card, k: number): Card => {
+  const known = solids.get(c) ?? [];
+  if (!known.length) solids.set(c, known);
+  return (known[k] ??= fix(c, k));
+};
+const fix = (c: Card, k: number): Card => {
+  const x = c.x!, v: Card = { ...c, x: undefined };
+  if (x.power) v.power = (c.power ?? 0) + Math.floor(x.power * k);
+  if (x.bodies) { v.bodies = Math.min(40, Math.floor(x.bodies * k)); if (!/Creature/.test(c.type)) v.power = v.bodies * (x.might! < 0 ? k : x.might!); }
+  else if (x.tall) { v.bodies = 1; if (!/Creature/.test(c.type)) v.power = k; }
+  if (x.cards) { v.draw = undefined; v.now = { cards: Math.floor(x.cards * k) }; }
+  if (x.burn) v.burn = [x.burn * k, x.burn >= 3 ? (x.burn / 3) * k : k];
+  if (x.ramp) v.ramp = Math.round(x.ramp * k);
+  if (x.raise !== undefined) v.raise = [k, 99, x.raise];
+  if (x.mill) v.rout = [k, x.mill === 2 ? 1 : 0];
+  if (x.wave) v.wave = k;
+  return v;
+};
 const fromGrave = memo((c) => ({ ...c, mv: c.flashback!, pips: '', flashback: undefined }));
 /** Wert einer Karte ohne den Teil, der vom Zug abhängt. */
 const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.find ? 5 : 0)) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3, 0) +
-  (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
 const worths = new WeakMap<Card, number>();
 const worth = (c: Card, turn: number) => {
   let x = worths.get(c);

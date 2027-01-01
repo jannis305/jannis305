@@ -296,8 +296,26 @@ export interface Card {
   fire?: [number, number];
   /** Einmaliger Direktschaden: [am ganzen Tisch, je Gegner]. */
   burn?: [number, number];
-  /** X-Zauber: Schaden am Tisch je Mana in X. */
-  burnX?: number;
+  /** X in den Kosten, `n`-mal: je Punkt X gibt es Stärke, Token, Karten, Schaden am ganzen Tisch, Mana usw. Ausgespielt wird ab `min`. */
+  x?: {
+    n: number; min: number; power?: number;
+    /** Token je X mit dieser Stärke (-1 = X/X). `tall` ist ein einzelnes X/X-Token. */
+    bodies?: number; might?: number; tall?: 1;
+    cards?: number; burn?: number; ramp?: number;
+    /** Sucht eine Karte dieser Art mit Manawert X und legt sie ins Spiel. */
+    find?: string;
+    /** Deckt X Karten auf, alle bleibenden kommen ins Spiel (Genesis Wave). */
+    wave?: 1;
+    /** Holt X Kreaturen bis zu diesem Manawert zurück. */
+    raise?: number;
+    mill?: 1 | 2;
+    /** Ab diesem X bekommt das Team +X/+X (Finale of Devastation). */
+    over?: number;
+  };
+  /** Verdoppelt oder kopiert X-Zauber: 1 = jeden, 2 = den ersten im Zug. */
+  doubleX?: 1 | 2;
+  /** Nur in der Testpartie: so viele Karten deckt Genesis Wave gerade auf. */
+  wave?: number;
   /** +N für alle eigenen Kreaturen. */
   anthem?: number;
   haste?: 1;

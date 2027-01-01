@@ -9,7 +9,7 @@ import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
 import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
-import { Stepper } from './parts';
+import { Stepper, Symbol } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -196,12 +196,12 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
               <tbody>
                 {AXES.map((k) => {
                   const best = Math.max(...ready.map((v) => v.analysis!.axes[k].score));
-                  return <tr key={k}><th scope="row">{AXIS_LABELS[k]}</th>{ready.map((v) => {
+                  return <tr key={k}><th scope="row"><Symbol name={k} />{AXIS_LABELS[k]}</th>{ready.map((v) => {
                     const s = v.analysis!.axes[k].score;
                     return <td key={v.saved.id} className={s === best && ready.some((x) => x.analysis!.axes[k].score < best) ? 'best' : ''}>{s}</td>;
                   })}</tr>;
                 })}
-                <tr><th scope="row">Stax</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
+                <tr><th scope="row"><Symbol name="stax" />Stax</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
                 <tr><th scope="row">Solo win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
                 <tr><th scope="row">Earliest win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(winTurns(v.analysis!.sim.wonBy)[0]?.turn ?? LAST_TURN)}</td>)}</tr>
                 <tr><th scope="row">Answers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>

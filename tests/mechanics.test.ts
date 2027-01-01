@@ -331,3 +331,33 @@ describe('Länder, Token und „choose one“', () => {
     expect(card('Aetherflux Reservoir').nuke).toBe(50);
   });
 });
+
+describe('X-Zauber', () => {
+  it('liest, was X bewirkt', () => {
+    expect(card('Walking Ballista').x).toMatchObject({ n: 2, power: 1 });
+    expect(card('Hydroid Krasis').x).toMatchObject({ power: 1, cards: 0.5 });
+    expect(card('Exsanguinate').x).toEqual({ n: 1, min: 5, burn: 3 });
+    expect(card('Crackle with Power').x).toMatchObject({ n: 3, burn: 15 });
+    expect(card('Secure the Wastes')).toMatchObject({ x: { bodies: 1, might: 1 } });
+    expect(card('Secure the Wastes').bodies).toBeUndefined(); // gab früher immer drei Token für eine Mana
+    expect(card("Green Sun's Zenith").x).toMatchObject({ find: 'Creature' });
+    expect(card('Finale of Devastation').x).toMatchObject({ find: 'Creature', over: 10 });
+    expect(card('Genesis Wave').x).toMatchObject({ wave: 1 });
+    expect(card('Exocrine').x).toMatchObject({ power: 1 }); // Ravenous
+    expect(card('Astral Cornucopia').x).toMatchObject({ n: 3, ramp: 1 });
+    expect(card('Zaxara, the Exemplary').trig).toEqual([expect.objectContaining({ on: 'cast', of: '{X}', bodies: 1, tall: 1, by: 'x' })]);
+    expect(card('Nev, the Practical Dean').trig).toEqual([{ on: 'cast', of: '{X}', once: 1, power: 1, by: 'x' }]);
+    expect(card('Lightning Bolt').x).toBeUndefined();
+  });
+  it('zahlt X mit dem übrigen Mana und nie X = 0 ohne Grund', () => {
+    const log = events(run('Norin the Wary', [['Mountain', 60], ['Hungering Hydra', 39]].map(([n, q]) => [n === 'Mountain' ? n : { ...card(n as string), pips: '' }, q]) as Entry[], 50));
+    const xs = [...log.matchAll(/Cast Hungering Hydra, X = (\d+)/g)].map((m) => Number(m[1]));
+    expect(xs.length).toBeGreaterThan(2);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(3);
+  });
+  it('sucht mit Green Sun’s Zenith direkt ins Spiel und wirkt Exsanguinate groß', () => {
+    expect(events(run('Azusa, Lost but Seeking', [['Forest', 50], ["Green Sun's Zenith", 20], ['Gigantosaurus', 29]], 50))).toMatch(/Cast Green Sun's Zenith, X = 5: Gigantosaurus/);
+    expect(events(run('Norin the Wary', [['Swamp', 60], ['Exsanguinate', 39]], 50))).toMatch(/Cast Exsanguinate, X = [5-9]/);
+  });
+  it('gibt Zaxara eine Hydra so groß wie X', () => faster('Zaxara, the Exemplary', ['trig'], [['Forest', 60], ['Hungering Hydra', 39]]));
+});

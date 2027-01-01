@@ -67,7 +67,7 @@ describe('Mulligan', () => {
 
 describe('Burn', () => {
   it.each([
-    ['Lightning Bolt', 'burn', [3, 3]], ['Gray Merchant of Asphodel', 'burn', [6, 2]], ['Exsanguinate', 'burnX', 3],
+    ['Lightning Bolt', 'burn', [3, 3]], ['Gray Merchant of Asphodel', 'burn', [6, 2]], ['Exsanguinate', 'x', { n: 1, min: 5, burn: 3 }],
   ])('%s', (name, key, want) => expect(card(name)[key as 'burn']).toEqual(want));
   it('liest Auslöser durch Gegner', () => {
     expect(card('Fate Unraveler').trig?.[0]).toMatchObject({ rivals: 3, hit: 1, per: 1 });

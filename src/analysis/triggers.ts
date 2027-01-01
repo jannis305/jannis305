@@ -193,6 +193,33 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
 }
 
 /** Zauber, die mehr tun als auf der Karte steht: Cascade, Flashback, Storm, Myriad und enttappte Länder. */
+/** Was X in den Kosten bewirkt. `n` ist, wie oft X in den Kosten steht, `min` das kleinste X, für das sich der Zauber lohnt. */
+export function readX(text: string, cost: string, c: Partial<Card>, isCreature: boolean): Card['x'] {
+  const n = cost.match(/\{X\}/g)?.length;
+  if (!n) return undefined;
+  const x: NonNullable<Card['x']> = { n, min: 0 }, half = (w?: string) => (w === 'twice ' ? 2 : w === 'half ' ? 0.5 : 1);
+  let m = /enters with (twice )?(?:x|a number of) \+1\/\+1 counters/.exec(text) ?? /(?:^|\n)()ravenous|enters, put ()x \+1\/\+1 counters on it/.exec(text);
+  if (isCreature && m) { x.power = half(m[1]); x.min = (c.power ?? 0) >= 1 ? 1 : Math.ceil(3 / x.power); }
+  if ((m = /create (twice )?x (?:tapped )?(?:and attacking )?(\d+|x)\/(?:\d+|x)/.exec(text))) { x.bodies = half(m[1]); x.might = m[2] === 'x' ? -1 : Number(m[2]); x.min ||= Math.ceil(3 / x.bodies); }
+  else if (/create (?:a|an) x\/x|create a 0\/0 [^.]*token\. put x \+1\/\+1 counters on it/.test(text)) { x.tall = 1; x.min ||= 3; }
+  if ((m = /draws? (half )?x cards/.exec(text))) { x.cards = half(m[1]); x.min ||= 3; }
+  if (/each player mills x cards\. for each creature card put into a graveyard this way, you create a tapped 2\/2/.test(text)) { x.bodies = 1; x.might = 2; x.min = 3; } // vier Decks, gut ein Viertel Kreaturen
+  if (/target opponent exiles the top x cards of their library\. you may cast any number of spells with mana value x or less/.test(text)) { x.bodies = 0.3; x.might = 3; x.min = 4; }
+  if (/(?:^|\n)exile the top x cards of your library\. until the end of your next turn, you may play those cards/.test(text)) { x.cards = 0.8; x.min = 4; }
+  const burn = /five times x damage to each of up to x targets/.test(text) ? 15 : /each opponent loses two times x life/.test(text) ? 6
+    : /\bx damage to each opponent|each opponent loses x life|repeat the following process x times|x damage to each of up to three targets/.test(text) ? 3
+    : /\bx damage (?:to (?:any target|target (?:player|opponent)|each of them)|divided)|target (?:player|opponent) loses x life/.test(text) ? 1 : 0;
+  if (burn) { x.burn = burn; x.min ||= burn > 6 ? 3 : 5; }
+  if ((m = /search your library(?: and\/or graveyard)? for an? (?:\w+ )?(creature|artifact|enchantment|permanent) card with mana value x or less(?:,| and) put (?:it|that card) onto the battlefield/.exec(text))) { x.find = cap(m[1]); x.min ||= 2; }
+  if (/reveal the top x cards of your library\. you may put any number of permanent cards/.test(text)) { x.wave = 1; x.min ||= 4; }
+  if ((m = /return x target creature cards (?:with mana value (\d) or less )?from your graveyard to the battlefield/.exec(text))) { x.raise = Number(m[1] ?? 99); x.min ||= 2; }
+  if ((m = /(each opponent|target (?:player|opponent)) mills x cards/.exec(text))) { x.mill = m[1][0] === 'e' ? 2 : 1; x.min ||= 5; }
+  if (/enters with x charge counters[^]*add (?:one|x) mana[^.]* for each charge counter/.test(text) || /until you reveal x land cards/.test(text)) { x.ramp = 1; x.min ||= 1; }
+  else if (c.ramp && /top x cards[^]*lands? cards?[^.]*onto the battlefield/.test(text)) { x.ramp = 0.4; x.min ||= 4; }
+  if ((m = /if x is (\d+) or more, creatures you control get \+x\/\+x/.exec(text))) x.over = Number(m[1]);
+  return x.min ? x : undefined;
+}
+
 export function readSpells(text: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
   const own = /(?:^|\n)((?:[a-z ]+, )*cascade(?:, cascade)*) *(?=\n|$)/.exec(text);
@@ -230,7 +257,7 @@ export function readWalk(text: string, loyalty: number): Card['walk'] {
 }
 
 /** Wird stärker, je mehr Gegner am Tisch sitzen. */
-export const scales = (c: Card): boolean => Boolean(c.blink || c.loot || c.rout?.[1] || (c.burnX ?? 0) > 1 || (c.burn && c.burn[0] > c.burn[1]) ||
+export const scales = (c: Card): boolean => Boolean(c.blink || c.loot || c.rout?.[1] || (c.x?.burn ?? 0) > 1 || (c.burn && c.burn[0] > c.burn[1]) ||
   c.trig?.some((t) => t.rivals || t.perRival || t.loot || t.spoils || t.rout?.[1] || (t.venom ?? 0) >= 3 || (t.hit ?? 0) > (t.per ?? 1)));
 
 /** Gratis-Zauber aus den Bibliotheken aller Spieler, z. B. Etali. Oben liegt zu gut 60 % kein Land. */
@@ -416,6 +443,12 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     const free = loot(m[2]);
     if (free) what.loot = free;
     if (when?.on === 'dies' && /creature card is put into a graveyard/.test(line)) what.churn = 1;
+    if (when && !when.rivals && /with \{x\} in its mana cost/.test(m[1])) {
+      when.on = 'cast'; when.of = '{X}';
+      if (/your first spell/.test(m[1])) what.once = 1;
+      if (/create a 0\/0 [^.]*token, then put x \+1\/\+1 counters on it/.test(m[2])) Object.assign(what, { bodies: 1, power: 1, tall: 1, by: 'x' });
+      else if (/put x \+1\/\+1 counters on/.test(m[2])) Object.assign(what, { power: 1, by: 'x' });
+    }
     if (/for each opponent(?! who)/.test(m[2]) && (what.bodies || what.power || what.cards)) what.perRival = 1;
     if (when?.on === 'gain' && /loses? that much life|deals? that much damage/.test(m[2])) { delete what.hit; delete what.per; what.might = 1; what.drain = 1; }
     if (/if you control six or more lands, create a token that's a copy of this creature instead/.test(m[2])) what.splits = 1;
@@ -497,6 +530,8 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (legacy) out.legacy = Number(legacy[1]);
   if (/whenever this creature attacks, double the number of \+1\/\+1 counters/.test(text)) out.swells = 1;
   const rally = /put (\w+) \+1\/\+1 counters? on each of any number of target creatures that entered this turn/.exec(text);
+  if (/whenever you cast a permanent spell with a mana cost that contains \{x\}, double the value of x/.test(text)) out.doubleX = 1;
+  else if (/when you next cast a spell with \{x\} in its mana cost[^.]*, copy that spell|cast your first spell with \{x\} in its mana cost each turn, you may copy it/.test(text)) out.doubleX = 2;
   if (rally) out.rally = num(rally[1]);
   if (/\{t\}, discard a creature card: search your library for a creature card/.test(text)) out.swaps = 1;
   // Leben gegen Millen, z. B. Doom Whisperer: anfangs mehrfach, danach etwas weniger.
@@ -511,8 +546,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (/if you would draw a card, instead look at the top three[^]*rest into your graveyard/.test(text)) trig.push({ on: 'turn', of: '', mill: 2 });
   const free = once && loot(once);
   if (free) out.loot = free;
-  if (x) out.burnX = x;
-  else if (once) {
+  if (!x && once) {
     const b = plain(once);
     if (b.hit) out.burn = [b.hit, b.per ?? 1];
   }

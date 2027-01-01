@@ -1,6 +1,6 @@
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readSpells, readStar, readTeam, readWalk } from './triggers';
+import { readSpells, readX, readStar, readTeam, readWalk } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -244,7 +244,15 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
   // Die grobe Token-Schätzung weicht der genauen Zahl.
   if (c.sprout) { if (isCreature) c.power = Number.isFinite(power) ? power : 2; else delete c.power; delete c.bodies; delete c.flock; }
-  if (!/\{X\}/.test(cost)) delete c.burnX;
+  const x = isLand ? undefined : readX(text, printed, c, isCreature);
+  if (x) {
+    c.x = x;
+    // Was erst mit X entsteht, zählt nicht schon pauschal mit.
+    if (x.bodies || x.tall) { delete c.bodies; if (!isCreature) delete c.power; }
+    if (x.over) { delete c.overrun; delete c.rewind; }
+    if (/if x is \d+ or more[^.]*[^]*untap up to five lands/.test(text)) delete c.rewind;
+    if (x.ramp && !isCreature) { delete c.lays; delete c.rewind; }
+  }
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout)) delete c.grow;
