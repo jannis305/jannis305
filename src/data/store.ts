@@ -1,4 +1,5 @@
 import { cleanGames, type Game } from '../analysis/gameLog';
+import { cleanGuess, type Guess } from '../analysis/guess';
 import { MAX_ADJUST, POD, type Settings } from '../analysis/weights';
 import { dropResults } from './results';
 import { cleanSettings, type Profile } from '../settings/profiles';
@@ -16,6 +17,8 @@ export interface SavedDeck {
   note: string;
   /** Die Liste vor der letzten Änderung, zum Vergleichen und Zurückholen. */
   before?: { text: string; commanders: string[] };
+  /** Gesetzt, solange niemand die echte Liste kennt. `text` ist dann eine typische Liste. */
+  guess?: Guess;
 }
 export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[];
   /** Spieler am Tisch, für die Testpartien. */
@@ -42,6 +45,7 @@ export function cleanState(input: unknown): State {
     ...(typeof d.playerId === 'string' && known.has(d.playerId) ? { playerId: d.playerId } : {}),
     commanders: leaders(d.commanders),
     adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, Math.round(Number(d.adjust)) || 0)), note: words(d.note, 140),
+    ...(d.guess ? { guess: cleanGuess(d.guess) } : {}),
     ...list([d.before]).filter((b) => typeof b.text === 'string').map((b) => ({ before: { text: b.text as string, commanders: leaders(b.commanders) } }))[0],
   }));
   return {
@@ -113,4 +117,4 @@ export function sortShared(s: State, decks: SharedDeck[], same: (a: SavedDeck, b
 }
 /** Übernimmt geteilte Decks. Korrektur und Notiz an vorhandenen Decks bleiben die eigenen. */
 export const takeShared = (s: State, arrivals: (Arrival & { id: string })[]): State => arrivals.reduce((now, { deck: { player = '', ...deck }, have, kind, id }) =>
-  (kind === 'same' ? now : putDeck(now, have ? { ...have, text: deck.text, commanders: deck.commanders } : { id, ...deck }, player)), s);
+  (kind === 'same' ? now : putDeck(now, have ? { ...have, text: deck.text, commanders: deck.commanders, guess: deck.guess } : { id, ...deck }, player)), s);

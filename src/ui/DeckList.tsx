@@ -22,9 +22,9 @@ function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artw
                 <span className="plate"><strong>{saved.name}</strong><Pips colors={colors} /></span>
                 {works.length > 0 && <span className="art"><Picture works={works} /></span>}
                 <span className="strip">{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</span>
-                <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.cedh.level === 'yes' ? ' · cEDH' : ''}{a.stax.plan ? ' · Stax' : ''}</span> : <Playing>Playtesting…</Playing>}</span>
+                <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.cedh.level === 'yes' ? ' · cEDH' : ''}{a.stax.plan ? ' · Stax' : ''}{saved.guess ? ' · estimated' : ''}</span> : <Playing>Playtesting…</Playing>}</span>
               </span>
-              <span className="pt">{a ? adjusted(a.raw, saved.adjust) : '…'}</span>
+              <span className="pt">{a ? `${saved.guess ? '≈' : ''}${adjusted(a.raw, saved.adjust)}` : '…'}</span>
             </button>
           </li>
         );
@@ -54,10 +54,10 @@ function Ranking({ views, players, art, gap, onOpen }: { views: DeckView[]; play
                 {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
                 <span>
                   <strong>{i + 1}. {saved.name}</strong>
-                  <small>{owner && `${owner} · `}Bracket {graded(a, saved.adjust).fine} · wins {winRange(a)}</small>
+                  <small>{owner && `${owner} · `}Bracket {graded(a, saved.adjust).fine} · wins {winRange(a)}{saved.guess && ' · estimated'}</small>
                   <span className="meter" aria-hidden="true"><span style={{ width: `${points}%` }} /></span>
                 </span>
-                <b>{points}</b>
+                <b>{saved.guess && '≈'}{points}</b>
               </button>
             </li>
           );

@@ -6,6 +6,7 @@ import { impactOf, knownTests, sameList, suggestFor, testHand, tryList, useAnaly
 import { usePodSim } from '../data/usePodSim';
 import { readShared, sharedPart, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
+import { GuessPage } from './GuessPage';
 import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
 import { GamesPage } from './GamesPage';
@@ -30,7 +31,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>('decks');
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string; text?: string } | null>(null);
+  const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string; text?: string; /** Ohne Liste: Das Deck wird geschätzt. */ guess?: boolean } | null>(null);
   const [incoming, setIncoming] = useState<(Shared & { hash: string }) | null>(null);
   const [storageFull, setStorageFull] = useState(false);
   // Eine laufende Partie geht nach dem Neuladen genau dort weiter.
@@ -61,7 +62,7 @@ export function App() {
   useLayer(seating, () => setSeating(false));
   useLayer(editing !== null, () => leave(() => setEditing(null)));
   useLayer(playing, () => setLife((g) => g && { ...g, open: false }));
-  useScroll([tab, open, seating, Boolean(editing), playing].join(), [tab !== 'decks', open, seating, editing, playing].filter(Boolean).length);
+  useScroll([tab, open, seating, Boolean(editing), Boolean(editing?.guess), playing].join(), [tab !== 'decks', open, seating, editing, playing].filter(Boolean).length);
   useEffect(() => { saveLife(life); }, [life]);
 
   /** Liest einen geteilten Link und fragt, ob er übernommen werden soll. Sagt, ob das ging. */
@@ -124,14 +125,19 @@ export function App() {
   );
   const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
-  if (editing && index) {
-    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} start={editing.text} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }} onLink={(hash) => void receive(hash).then((ok) => { if (ok) setEditing(null); })}
+  if (editing?.guess && index && combos) {
+    page = <GuessPage index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }}
+      onTest={(text, commanders, guess) => tryList({ id: '', name: '', text, commanders, adjust: 0, note: '', guess }, text, index, combos, state.settings, state.podSize)}
       onCancel={() => leave(() => setEditing(null))}
+      onSave={(d, player) => { store(d, player); setEditing(null); if (tab !== 'pod') { setTab('decks'); setOpen(d.id); } }} />;
+  } else if (editing && index) {
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} start={editing.text} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }} onLink={(hash) => void receive(hash).then((ok) => { if (ok) setEditing(null); })}
+      onCancel={() => leave(() => setEditing(null))} onGuess={() => setEditing({ ...editing, guess: true })}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (seating) {
     page = <LifeSetup views={views} pod={state.pod} players={state.players} size={state.podSize} onCancel={() => setSeating(false)} onStart={(g) => { setLife(g); setSeating(false); }} />;
   } else if (view && index && combos) {
-    page = <DeckPage view={view} tests={knownTests(view, state.podSize)} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onHand={(hand) => testHand(view, state.podSize, hand)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} from={tab === 'decks' ? 'All decks' : TABS.find(([key]) => key === tab)![1]} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
+    page = <DeckPage view={view} tests={knownTests(view, state.podSize)} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onHand={(hand) => testHand(view, state.podSize, hand)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} from={tab === 'decks' ? 'All decks' : TABS.find(([key]) => key === tab)![1]} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })} onRefine={() => setEditing({ deck: view.saved, playerId: view.saved.playerId, guess: true })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={index?.date ?? ''} index={index} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
@@ -143,7 +149,7 @@ export function App() {
       index={index} combos={combos} run={sim.run} onStart={(key, seats) => void sim.start(key, seats)} onCancel={sim.cancel} onAdd={() => setEditing({ deck: null })} />;
   } else if (tab === 'pod') {
     page = <PodPage counter={counter} art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
-      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={setOpen} onAdd={() => setEditing({ deck: null })}
+      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={setOpen} onAdd={() => setEditing({ deck: null })} onGuess={() => setEditing({ deck: null, guess: true })}
       onSimulate={() => { setTable(simTable(state.pod, state.podSize)); setTab('simulate'); }}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else {

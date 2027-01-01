@@ -2,7 +2,7 @@ import type { Analysis } from './score';
 import { adjusted } from './score';
 import type { Settings } from './weights';
 
-export interface PodDeck { name: string; analysis: Analysis; adjust: number }
+export interface PodDeck { name: string; analysis: Analysis; adjust: number; /** Nur geschätzt: Tipps zu einzelnen Karten wären geraten. */ guessed?: boolean }
 export type Verdict = 'ok' | 'near' | 'far';
 export interface PodNote { level: 'info' | 'warn'; text: string }
 export interface PodResult {
@@ -25,7 +25,8 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
   const points = decks.map((d) => adjusted(d.analysis.raw, d.adjust));
   const spread = spreadOf(points);
   const verdict = verdictOf(spread, s);
-  const flippedByAdjust = verdictOf(spreadOf(decks.map((d) => d.analysis.raw)), s) !== verdict;
+  // Bei geschätzten Decks gehört der Ausgleich zur Schätzung, nicht zu den Korrekturen von Hand.
+  const flippedByAdjust = verdictOf(spreadOf(decks.map((d, i) => (d.guessed ? points[i] : d.analysis.raw))), s) !== verdict;
   const ranking = points
     .map((p, index) => {
       const others = points.filter((_, i) => i !== index);
@@ -84,7 +85,8 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     const strong = top.delta >= -low.delta;
     const d = decks[strong ? top.index : low.index];
     const a = d.analysis;
-    if (strong) {
+    if (d.guessed) suggestions.push({ lead: `${d.name} is only estimated. Ask for the real list before changing anything.`, names: [], tail: '' });
+    else if (strong) {
       const cards = [...a.axes.power.drivers.slice(0, 3), ...(a.stax.plan ? a.stax.drivers.slice(0, 2) : []), ...a.axes.wins.drivers.slice(0, 1)];
       // Combos stehen als „A + B“ in der Liste.
       const names = [...new Set(cards.flatMap((c) => c.name.split(' + ')))].slice(0, 6);

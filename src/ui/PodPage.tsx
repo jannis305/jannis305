@@ -89,18 +89,18 @@ function FairPods({ players, options, settings, start, onUse }: {
   );
 }
 
-export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog, onSimulate }: {
+export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onGuess, onLog, onSimulate }: {
   counter: ReactNode; art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
-  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void; onSimulate: () => void;
+  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onGuess: () => void; onLog: (g: Game) => void; onSimulate: () => void;
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
   const ready = chosen.filter((v) => v.analysis);
   const [choosing, setChoosing] = useState(chosen.length < 2);
   const options = useMemo(() => views.filter((v) => v.analysis).map((v): Option => ({
     id: v.saved.id, playerId: v.saved.playerId, owner: players.find((p) => p.id === v.saved.playerId)?.name ?? '',
-    name: v.saved.name, analysis: v.analysis!, adjust: v.saved.adjust,
+    name: v.saved.name, analysis: v.analysis!, adjust: v.saved.adjust, guessed: Boolean(v.saved.guess),
   })), [views, players]);
   const { result, swaps, levels } = useMemo(() => {
     const seats = options.filter((o) => pod.includes(o.id));
@@ -129,7 +129,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
   const withDecks = players.map((p) => ({ p, decks: views.filter((v) => v.saved.playerId === p.id) })).filter((x) => x.decks.length);
   const tested = players.filter((p) => options.some((o) => o.playerId === p.id));
   const several = withDecks.some((x) => x.decks.length > 1);
-  const label = (v: DeckView) => `${v.saved.name}${v.analysis ? ` (${adjusted(v.analysis.raw, v.saved.adjust)})` : ''}`;
+  const label = (v: DeckView) => `${v.saved.name}${v.analysis ? ` (${v.saved.guess ? '≈' : ''}${adjusted(v.analysis.raw, v.saved.adjust)})` : ''}`;
   const turn = (x: number) => (x >= 16 ? '15+' : x);
 
   const setup = (
@@ -157,6 +157,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
             </div>
           ))}
         </fieldset>
+          <p className="row nolist"><span>Someone without a deck list?</span><button onClick={onGuess}>Estimate their deck</button></p>
           <Stepper label="Pod size" note="Players at the table, including you" value={size} min={POD.min} max={POD.max} step={1} onChange={onSize} />
           <p className="quiet">All decks are tested for this many players. More players help decks that hit every opponent at once and slow down decks that attack.</p>
           {chosen.length !== size && chosen.length >= 3 && (
@@ -170,7 +171,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
       <header className="top"><h1>Pod</h1>{counter}</header>
       {views.length === 0 ? (
         <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
-          <button className="primary" onClick={onAdd}>Add deck</button></div>
+          <div className="row"><button className="primary" onClick={onAdd}>Add deck</button><button onClick={onGuess}>Estimate without a list</button></div></div>
       ) : (
         setup
       )}

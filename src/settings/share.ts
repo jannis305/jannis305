@@ -1,8 +1,9 @@
+import { cleanGuess, type Guess } from '../analysis/guess';
 import { MAX_ADJUST } from '../analysis/weights';
 import type { CardIndex, Resolved } from '../import/resolve';
 import { cleanSettings, type Profile } from './profiles';
 
-export interface SharedDeck { name: string; text: string; commanders: string[]; adjust: number; note: string; player?: string }
+export interface SharedDeck { name: string; text: string; commanders: string[]; adjust: number; note: string; player?: string; guess?: Guess }
 export type Shared = { kind: 'decks'; decks: SharedDeck[] } | { kind: 'profile'; profile: Profile };
 /** Ein Deck zum Verschicken: die erkannten Karten statt des Textes. */
 export type Outgoing = Omit<SharedDeck, 'text' | 'commanders'> & { resolved: Pick<Resolved, 'commanders' | 'cards' | 'unknown'> };
@@ -47,8 +48,8 @@ function bookOf(index: CardIndex) {
   return book;
 }
 
-/** [Name, Zahl der Commander, Zahl der Karten, Korrektur, Notiz, Spieler, Anzahlen ungleich 1 als [Stelle, Anzahl, …], Namen ohne eigene Kennung als [Stelle, Name, …], unbekannte Zeilen] */
-type Head = [string, number, number, number, string, string, number[], (number | string)[], string[]];
+/** [Name, Zahl der Commander, Zahl der Karten, Korrektur, Notiz, Spieler, Anzahlen ungleich 1 als [Stelle, Anzahl, …], Namen ohne eigene Kennung als [Stelle, Name, …], unbekannte Zeilen, Angaben zu einem geschätzten Deck] */
+type Head = [string, number, number, number, string, string, number[], (number | string)[], string[], Guess?];
 
 /**
  * Mehrere Decks in einem Link: vorn ein gepackter Kopf, dahinter drei Byte je Karte.
@@ -56,12 +57,14 @@ type Head = [string, number, number, number, string, string, number[], (number |
  */
 export async function shareDecks(decks: Outgoing[], index: CardIndex): Promise<string> {
   const book = bookOf(index), codes: number[] = [];
-  const heads = decks.map(({ name, adjust, note, player, resolved: r }): Head => {
+  const heads = decks.map(({ name, adjust, note, player, guess, resolved: r }): Head => {
     const list = [...r.commanders.map((card) => ({ card, qty: 1 })), ...r.cards.filter((x) => !r.commanders.includes(x.card))];
     codes.push(...list.map((x) => codeOf(x.card.name)));
-    return [name, r.commanders.length, list.length, adjust, note, player ?? '',
+    const h: Head = [name, r.commanders.length, list.length, adjust, note, player ?? '',
       list.flatMap((x, i) => (x.qty === 1 ? [] : [i, x.qty])), list.flatMap((x, i) => (book.get(codeOf(x.card.name)) === x.card.name ? [] : [i, x.card.name])),
       r.unknown.map((u) => `${u.qty} ${u.name}`)];
+    if (guess) h[9] = guess;
+    return h;
   });
   const head = await pack(heads), out = new Uint8Array(2 + head.length + codes.length * 3);
   out.set([head.length >> 8, head.length & 255]); out.set(head, 2);
@@ -75,7 +78,7 @@ async function readDecks(bytes: Uint8Array, index: CardIndex): Promise<SharedDec
   if (!Array.isArray(heads) || !heads.length || heads.length > MAX_DECKS) throw new Error('Link is damaged');
   let at = 2 + size;
   return (heads as Head[]).map((h) => {
-    const [name, leaders, count, adjust, note, player, amounts, named, extra] = h;
+    const [name, leaders, count, adjust, note, player, amounts, named, extra, guess] = h;
     if (!(count >= 0 && count <= 2000) || at + count * 3 > bytes.length) throw new Error('Link is damaged');
     const pairs = <T>(list: unknown) => { const m = new Map<number, T>(); if (Array.isArray(list)) for (let i = 0; i + 1 < list.length; i += 2) m.set(Number(list[i]), list[i + 1] as T); return m; };
     const qty = pairs<number>(amounts), own = pairs<string>(named);
@@ -86,13 +89,13 @@ async function readDecks(bytes: Uint8Array, index: CardIndex): Promise<SharedDec
     });
     const line = (c: { name: string; qty: number }) => `${c.qty} ${c.name}`, n = Math.max(0, Math.min(2, Number(leaders) || 0));
     const rest = [...cards.slice(n).map(line), ...(Array.isArray(extra) ? extra.slice(0, 500).map(String) : [])].join('\n');
-    return clean({ name, commanders: cards.slice(0, n).map((c) => c.name), adjust, note, player, text: n ? `Commander\n${cards.slice(0, n).map(line).join('\n')}\n\nDeck\n${rest}` : rest });
+    return clean({ name, commanders: cards.slice(0, n).map((c) => c.name), adjust, note, player, guess, text: n ? `Commander\n${cards.slice(0, n).map(line).join('\n')}\n\nDeck\n${rest}` : rest });
   });
 }
-const clean = (d: { name: unknown; text: string; commanders: string[]; adjust: unknown; note: unknown; player: unknown }): SharedDeck => ({
+const clean = (d: { name: unknown; text: string; commanders: string[]; adjust: unknown; note: unknown; player: unknown; guess?: unknown }): SharedDeck => ({
   name: String(d.name || 'Shared deck').slice(0, 60), text: d.text, commanders: d.commanders.map(String).slice(0, 2),
   adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, Math.round(Number(d.adjust)) || 0)), note: String(d.note ?? '').slice(0, 140),
-  ...(d.player ? { player: String(d.player).slice(0, 40) } : {}),
+  ...(d.player ? { player: String(d.player).slice(0, 40) } : {}), ...(d.guess ? { guess: cleanGuess(d.guess) } : {}),
 });
 
 export const shareProfile = async (p: Profile) => `#profile=${toText(await pack(p))}`;

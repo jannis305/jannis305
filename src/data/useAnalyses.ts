@@ -4,6 +4,7 @@ import type { SimResult } from '../analysis/simulate';
 import type { Impact, Impacts } from '../analysis/cardImpact';
 import { candidates } from '../analysis/suggestCards';
 import { analyze, type Analysis } from '../analysis/score';
+import { guessBracket, type Guess } from '../analysis/guess';
 import type { Settings } from '../analysis/weights';
 import { parseDecklist } from '../import/parseDecklist';
 import { resolveDeck, type CardIndex, type Resolved } from '../import/resolve';
@@ -42,10 +43,13 @@ export const deckOf = (name: string, r: Resolved, combos: ComboIndex): Deck => (
   name, commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders),
 });
 
+/** Bei geschätzten Decks gilt das angegebene Bracket statt dem aus der typischen Liste. */
+const entered = (a: Analysis, deck: Deck, guess?: Pick<Guess, 'bracket' | 'seen'>): Analysis => { const bracket = guess && guessBracket(guess, deck); return bracket ? { ...a, bracket } : a; };
+
 /** Testet eine geänderte Liste, ohne sie zu speichern. */
-export async function tryList(saved: SavedDeck, text: string, index: CardIndex, combos: ComboIndex, settings: Settings, players: number): Promise<Analysis> {
+export async function tryList(saved: Omit<SavedDeck, 'guess'> & { guess?: Pick<Guess, 'bracket' | 'seen'> }, text: string, index: CardIndex, combos: ComboIndex, settings: Settings, players: number): Promise<Analysis> {
   const deck = deckOf(saved.name, resolveSaved({ ...saved, text }, index), combos);
-  return analyze(deck, settings, await runSim(deck, players));
+  return entered(analyze(deck, settings, await runSim(deck, players)), deck, saved.guess);
 }
 
 const impactKey = (view: DeckView, players: number) => `impact:${players}|${view.list}`, tryKey = (view: DeckView, players: number) => `try:${players}|${view.list}`;
@@ -88,7 +92,8 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
   const prepared = useMemo(() => !index || !combos ? [] : decks.map((d) => {
     const resolved = resolveSaved(d, index);
     const deck = deckOf(d.name, resolved, combos);
-    const from = minBracket([...resolved.commanders, ...resolved.cards.map((c) => c.card)], deck.combos).cards;
+    // Ein angegebenes Bracket prüft niemand am Sieg-Turn nach.
+    const from = d.guess?.bracket ? 5 : minBracket([...resolved.commanders, ...resolved.cards.map((c) => c.card)], deck.combos).cards;
     const list = listKey(deck);
     return { saved: d, resolved, key: `${players}|${list}`, deck, from, list, players, empty: !resolved.cards.length };
   }), [decks, index, combos, players]);
@@ -137,8 +142,8 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
   const views = useMemo(() => prepared.map((p): DeckView => {
     const sim = sims[p.key] ?? saved.get(p.key);
     const pace = p.from >= 5 ? undefined : paces[p.list] ?? knownPace(p.list, p.from);
-    return { saved: p.saved, resolved: p.resolved, deck: p.deck, list: p.list, old: Boolean(sim?.old || pace?.old), analysis: sim ? analyze(p.deck, settings, sim.value, pace?.value) : null,
-      rate: sim && ((s: Settings) => analyze(p.deck, s, sim.value, pace?.value)) };
+    return { saved: p.saved, resolved: p.resolved, deck: p.deck, list: p.list, old: Boolean(sim?.old || pace?.old), analysis: sim ? entered(analyze(p.deck, settings, sim.value, pace?.value), p.deck, p.saved.guess) : null,
+      rate: sim && ((s: Settings) => entered(analyze(p.deck, s, sim.value, pace?.value), p.deck, p.saved.guess)) };
   }), [prepared, sims, settings, paces]);
   return { views, refreshing, refresh };
 }

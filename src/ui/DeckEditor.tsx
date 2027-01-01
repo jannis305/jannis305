@@ -13,9 +13,9 @@ const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, players, playerId, start = '', count, art: showArt, onSave, onCancel, onDirty, onLink }: {
+export function DeckEditor({ index, deck, players, playerId, start = '', count, art: showArt, onSave, onCancel, onGuess, onDirty, onLink }: {
   index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; /** Aus einer anderen App geteilter Text. */ start?: string; count: number; art: boolean;
-  onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
+  onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; /** Es gibt keine Liste, das Deck soll geschätzt werden. */ onGuess: () => void; onDirty: (dirty: boolean) => void;
   /** Jemand hat statt einer Liste einen geteilten Link eingefügt. */
   onLink: (hash: string) => void;
 }) {
@@ -59,6 +59,8 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
         <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too. So do links shared from this app.</small>
       </div>
 
+      {!text.trim() && !deck && <p className="row nolist"><span>A friend's deck, and you only know the commander?</span><button onClick={onGuess}>Estimate without a list</button></p>}
+      {deck?.guess && !isLink && <p className="banner">This list is only an estimate. Replace it with the real one, and the app rates the real deck.</p>}
       {isLink && <p className="banner">A link alone isn't enough, the app needs the card names. {site ? <><a href={site.url} target="_blank" rel="noreferrer">Open the deck on {site.site}</a>, copy the list from its export and paste it here.</> : 'Copy the list from the export and paste it here.'}</p>}
       {total > 0 && (
         <section>
@@ -128,6 +130,8 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
           id: deck?.id ?? crypto.randomUUID(), text, adjust: deck?.adjust ?? 0, note: deck?.note ?? '',
           name: name.trim() || auto,
           commanders: chosen.length ? chosen : r.commanders.map((c) => c.name),
+          // Mit einer anderen Liste ist es keine Schätzung mehr, und die Korrektur dafür entfällt.
+          ...(deck?.guess && text.trim() === deck.text.trim() ? { guess: deck.guess } : { guess: undefined, ...(deck?.guess && deck.adjust === deck.guess.auto ? { adjust: 0 } : {}) }),
         }, player)}>Save deck</button>
       </div>
     </>

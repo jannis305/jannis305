@@ -413,6 +413,11 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .page > .row { margin: .75rem 0 0; }
 .page > .row [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: #1c1608; font-weight: 700; }
 .page > details { margin-top: .5rem; }
+.nolist { align-items: center; }
+.after { margin-bottom: 1.2rem; }
+.estimate { border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; }
+.estimate h2, .estimate p:last-of-type { margin-top: 0; }
+.seen { margin: -.5rem 0 1rem; }
 .talk { list-style: none; padding: 0; margin: 0 0 1rem; }
 .talk li { padding: .8rem 0; border-top: 1px solid var(--line); }
 .talk h3, .talk p, .talk dl, .talk dd { margin: 0; }

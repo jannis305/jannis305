@@ -4,6 +4,7 @@ import { CEDH_FROM } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES, EARLY_LIMIT, EXPECTED_TURN, type BracketResult, type Pace } from '../rules/brackets';
+import type { Guess } from '../analysis/guess';
 import type { SavedDeck } from '../data/store';
 import { resolveSaved, type DeckView, type knownTests } from '../data/useAnalyses';
 import { QrButton } from './QrCode';
@@ -14,6 +15,7 @@ import { frame, identity } from './magic';
 import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symbol } from './parts';
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
+import { Basis } from './GuessPage';
 import { LastChange } from './LastChange';
 import { Cedh } from './Cedh';
 import { Standing } from './Standing';
@@ -48,11 +50,17 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, tests, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onHand, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; tests: ReturnType<typeof knownTests>; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onHand: (hand?: string[]) => Promise<number>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
+/** Was die Spieler über ein geschätztes Deck angegeben haben. */
+function known({ bracket, theme, turn, seen }: Guess): string {
+  const facts = [bracket ? `Bracket ${bracket}` : '', theme?.name ?? '', turn ? `wins around Turn ${turn}` : '', seen.length ? `${seen.length} ${seen.length === 1 ? 'card' : 'cards'} seen` : ''].filter(Boolean);
+  return facts.length ? `You entered: ${facts.join(', ')}.` : 'You only entered the commander.';
+}
+
+export function DeckPage({ view, tests, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onHand, onSuggest, from, onBack, onEdit, onRefine, onPatch, onDelete }: {
+  view: DeckView; tests: ReturnType<typeof knownTests>; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onHand: (hand?: string[]) => Promise<number>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void; onRefine: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
-  const { saved, resolved, analysis: a } = view, { before } = saved;
+  const { saved, resolved, analysis: a } = view, { before, guess } = saved;
   const old = useMemo(() => before && resolveSaved(before, index), [before, index]);
   const [confirm, setConfirm] = useState(false);
   const [wish, setWish] = useState<Wish | null>(null);
@@ -119,10 +127,21 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
           </div>
         </div>
         <p className="foot">{[player, `${a.cardCount} cards`, `${a.sim.players}-player pod`].filter(Boolean).join(' · ')}{works.length > 0 && <small>{credit(works)}</small>}</p>
-        <p className="pt">{points}<span>/100</span></p>
+        <p className="pt">{guess && '≈'}{points}<span>/100</span></p>
       </article>
+      {guess && (
+        <section className="estimate">
+          <h2>This is an estimate</h2>
+          <p>Nobody has entered the real list. {known(guess)}</p>
+          <Basis guess={guess} />
+          <p className="quiet">{saved.adjust === guess.auto
+            ? guess.auto !== 0 && `The typical deck rates ${a.raw}. ${Math.abs(guess.auto)} ${Math.abs(guess.auto) === 1 ? 'point' : 'points'} ${guess.auto < 0 ? 'less' : 'more'} because ${guess.turn === undefined ? 'real decks are usually less tuned than the typical one' : 'of how early it usually wins'}. `
+            : `The typical deck rates ${a.raw}, ${signed(saved.adjust)} adjusted by hand. `}Half of such estimates are within 5 points of the real deck, four in five within 11.</p>
+          <div className="row"><button className="primary" onClick={onRefine}>Add what you know</button><button onClick={onEdit}>Enter the real list</button></div>
+        </section>
+      )}
       <p className="quiet">Tap a line to see the cards behind it, and a card name to see the card.</p>
-      {saved.adjust !== 0 && <p className="quiet">{a.raw} calculated, {signed(saved.adjust)} adjusted</p>}
+      {saved.adjust !== 0 && !guess && <p className="quiet">{a.raw} calculated, {signed(saved.adjust)} adjusted</p>}
       {min > a.bracket.cards && <p className="hint">Bracket {min} because it often wins early. Its cards fit Bracket {a.bracket.cards}.</p>}
       {playsLike !== min && !(min > a.bracket.cards && playsLike < min) && <p className="hint">Plays more like Bracket {playsLike}</p>}
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
@@ -146,7 +165,7 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
         <details>
           <summary>How this deck was tested</summary>
           <ul className="plain">
-            <li>1,500 games with your real list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down. The Simulate tab plays with opponents.</li>
+            <li>1,500 games with {guess ? 'the estimated' : 'your real'} list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down. The Simulate tab plays with opponents.</li>
             <li>Hands with too few or too many lands, or nothing to play early, are mulliganed. The first mulligan is free, then it's one card less each time. Combo decks with many tutors also mulligan slow hands. Average: {a.sim.mulligans.toFixed(1)} per game.</li>
             <li>Each turn the app plays a land, then casts what its mana and colors allow: ramp, the commander, tutors, card draw and creatures. Triggers, tokens, planeswalkers, Equipment, burn, mill, poison, lifegain and the graveyard all count, and it checks whether a combo is ready.</li>
             <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent, and cards that win the game by themselves count too. You can change the pod size under Pod.</li>
@@ -159,22 +178,25 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} stuck={a.sim.stuck} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
-      <CardList resolved={resolved} />
+      <CardList resolved={resolved} title={guess ? 'Typical decklist' : undefined} />
 
-      <OpeningHand key={`hand ${saved.id} ${a.sim.players} ${saved.text}`} deck={view.deck} onTest={onHand} />
+      {/* Einzelne Karten zu prüfen lohnt sich nur bei einer echten Liste. */}
+      {!guess && <>
+        <OpeningHand key={`hand ${saved.id} ${a.sim.players} ${saved.text}`} deck={view.deck} onTest={onHand} />
 
-      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} known={tests.impact} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
+        <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} known={tests.impact} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
 
-      <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} known={tests.toTry} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
+        <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} known={tests.toTry} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
 
-      <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
+        <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 
-      {(a.cedh.level !== 'no' || points >= CEDH_FROM || min >= 4) && <Cedh analysis={a} resolved={resolved} />}
+        {(a.cedh.level !== 'no' || points >= CEDH_FROM || min >= 4) && <Cedh analysis={a} resolved={resolved} />}
+      </>}
 
       {a.combos.length > 0 && (
         <section>
           <details>
-            <summary><h2>Combos ({a.combos.length})</h2></summary>
+            <summary><h2>{guess ? 'Possible combos' : 'Combos'} ({a.combos.length})</h2></summary>
             <ul className="plain">
               {a.combos.slice(0, 30).map((c) => (
                 <li key={c.cards.join()}><strong><CardNames names={c.cards} sep=" + " /></strong><br /><span className="quiet">{c.result}{c.closers && <>. Wins with <CardNames names={c.closers} /></>}</span></li>
@@ -215,9 +237,9 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
 
       <section>
         <h2>Why Bracket {min}?</h2>
-        <PaceNote bracket={a.bracket} />
+        {!guess?.bracket && <PaceNote bracket={a.bracket} />}
         <ul className="plain">{a.bracket.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-        {min === 2 && <p className="quiet">Bracket 1 depends on intent and can't be detected from a list.</p>}
+        {min === 2 && !guess?.bracket && <p className="quiet">Bracket 1 depends on intent and can't be detected from a list.</p>}
       </section>
 
       <section>
@@ -233,7 +255,7 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
       </section>
 
       <div className="row">
-        <button onClick={onEdit}>Edit list</button>
+        {!guess && <button onClick={onEdit}>Edit list</button>}
         <ShareButton label="Share deck" title={saved.name} link={() => shareDecks([{ ...saved, player, resolved }], index)} />
         <QrButton decks={() => [{ ...saved, player, resolved }]} index={index} />
         <ImageButton label="Share as image" name={saved.name} draw={image} />
