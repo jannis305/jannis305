@@ -16,7 +16,7 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'toss' | 'leave' | 'mark' | 'finale' | 'now';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'toss' | 'leave' | 'mark' | 'finale' | 'ring' | 'dungeon' | 'milled' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams.
@@ -32,6 +32,15 @@ export interface Trigger {
   lay?: number;
   /** Erfahrungsmarken. */
   xp?: number;
+  /** Der Ring versucht dich so oft. Ab 2 zieht und wirft er beim Angriff, ab 4 verliert jeder Gegner 3 Leben. */
+  tempt?: number;
+  /** So viele Dungeon-Räume, `lead`: nimmt die Initiative. */
+  venture?: number;
+  lead?: 1;
+  /** Rad-Marken, zusammen für drei Gegner gerechnet. */
+  rads?: number;
+  /** Zaubert Spontanzauber und Hexereien aus dem Graveyard: [höchster Manawert, Anzahl, 1 = mit Manakosten, so viel Mana extra für alle]. */
+  recite?: [number, number, (0 | 1)?, number?];
   /** Kopiert den gezauberten Spruch so oft. */
   copy?: number;
   /** Holt die beste Karte dieser Art aus dem Graveyard ins Spiel. */
@@ -481,6 +490,12 @@ export interface Card {
   evokes?: [string, number];
   /** Kommt für so viel Mana selbst aus dem Graveyard zurück, wenn diese Art im Spiel ist. 'land': bei jedem Land. */
   rises?: [number, string];
+  /** Aktivierte Fähigkeiten dieser Kartenart ('' = alle) kosten so viel weniger, mindestens {1}. */
+  eases?: [string, number];
+  /** Jeder kopierte Zauber wird einmal öfter kopiert (Twinning Staff). */
+  staff?: 1;
+  /** Gelesen, aber ohne Gegner wirkungslos: Ausweichen, Schutz, Flash, Graveyard-Hate. */
+  idle?: 1;
   /** Undying oder Persist: stirbt zweimal. */
   undying?: 1;
   /** Spontanzauber und Hexereien kosten je eigener Kreatur {1} weniger. */

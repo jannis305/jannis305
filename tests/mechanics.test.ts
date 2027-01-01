@@ -228,7 +228,9 @@ describe('Beste und schwächste Karten', () => {
 describe('Hinweis auf nicht gelesene Karten', () => {
   it('nennt keine Karten, deren Wirkung zählt', () => {
     for (const n of ['Dragon Fodder', 'Rhythm of the Wild', 'Soul Warden', 'Isshin, Two Heavens as One', 'Crucible of Worlds']) expect(readable(card(n))).toBe(true);
-    expect(readable(card('Gray Ogre'))).toBe(false);
+    // Ohne Gegner wirkungslos ist etwas anderes als nicht gelesen.
+    for (const n of ['Gray Ogre', 'Whispersilk Cloak', 'Vedalken Orrery', 'Hardened Scales']) expect(readable(card(n))).toBe(true);
+    for (const n of ['The Ozolith', 'Ratadrabik of Urborg']) expect(readable(card(n))).toBe(false);
   });
 });
 
@@ -633,7 +635,7 @@ describe('Opfern und andere Siege', () => {
 
 describe('Sagas und Commander-Mechaniken', () => {
   it('liest Kapitel einzeln', () => {
-    expect(card('In the Darkness Bind Them').saga).toMatchObject([{ bodies: 1, power: 3 }, { bodies: 1, power: 3 }, { bodies: 1, power: 3 }, {}].map((x) => (x.bodies ? x : null)));
+    expect(card('In the Darkness Bind Them').saga).toMatchObject([{ bodies: 1, power: 3 }, { bodies: 1, power: 3 }, { bodies: 1, power: 3 }, { tempt: 1 }]);
     expect(card('The Eldest Reborn').saga?.[2]).toEqual({ raise: [1, 99, 99] });
     expect(card('Urza\'s Saga').saga).toMatchObject([null, { bodies: 1, by: 'Artifact', fee: 3 }, { seek: ['Artifact', 1] }]);
     expect(card('Fable of the Mirror-Breaker // Reflection of Kiki-Jiki').flips).toBe(2);
@@ -735,5 +737,39 @@ describe('Kopien, Wiederkehrer und geopferte Artefakte', () => {
     expect(go(0).combos.some((c) => c.cards.includes('Goblin Bombardment') && c.wins)).toBe(false);
     expect(go(1).combos.find((c) => c.cards.includes('Goblin Bombardment'))?.needs).toEqual([['Kitchen Finks']]);
     expect(go(24).sim.win[1]).toBeLessThan(go(1).sim.win[1]);
+  });
+});
+
+describe('Ring, Dungeons, Rad-Marken und Zauber aus dem Graveyard', () => {
+  it('liest sie', () => {
+    expect(card('Call of the Ring').trig).toContainEqual({ on: 'turn', of: '', early: 1, tempt: 1 });
+    expect(card('Claim the Precious').now).toEqual({ tempt: 1 });
+    expect(card('White Plume Adventurer').now).toEqual({ venture: 1, lead: 1 });
+    expect(card('Sefris of the Hidden Ways').trig).toMatchObject([{ on: 'dungeon', raise: [1, 99, 99] }, { churn: 1, venture: 1 }]);
+    expect(card('The Wise Mothman').trig).toMatchObject([{ war: 1, rads: 3 }, { on: 'milled', each: 1 }]);
+    expect(card('Blind Obedience').trig).toMatchObject([{ on: 'cast', fee: 1, hit: 3, drain: 1 }]);
+    expect(card('Mizzix\'s Mastery').now).toEqual({ recite: [99, 1, 0, 4] });
+    expect(card('Kess, Dissident Mage').trig).toMatchObject([{ recite: [99, 1, 1] }]);
+    expect(card('Training Grounds').eases).toEqual(['Creature', 2]);
+  });
+  it('spielt Ring und Dungeon aus', () => {
+    const ring = run('Norin the Wary', [['Command Tower', 45], ['Claim the Precious', 30], ['Grizzly Bears', 24]]);
+    expect(events(ring)).toContain('The Ring tempts you (2 times so far)');
+    expect(ring.typical).toBeLessThan(run('Norin the Wary', [['Command Tower', 45], ['Murder', 30], ['Grizzly Bears', 24]]).typical);
+    expect(events(run('Nadaar, Selfless Paladin', [['Command Tower', 45], ['Grizzly Bears', 54]]))).toContain('Completes a dungeon');
+  });
+  it('zieht mit Rad-Marken Leben ab', () => {
+    const r = run('The Wise Mothman', [['Command Tower', 45], ['Grizzly Bears', 54]]);
+    expect(events(r)).toMatch(/Radiation costs opponents \d+ life/);
+    faster('The Wise Mothman', ['trig'], [['Command Tower', 45], ['Grizzly Bears', 54]]);
+  });
+  it('zaubert mit Kess aus dem Graveyard, aber jeden Zauber nur einmal', () => {
+    const r = run('Kess, Dissident Mage', [['Command Tower', 45], ['Raise the Alarm', 54]]);
+    expect(events(r)).toContain('Cast Raise the Alarm from the graveyard');
+    faster('Kess, Dissident Mage', ['trig'], [['Command Tower', 45], ['Raise the Alarm', 54]]);
+  });
+  it('macht Fähigkeiten mit Training Grounds billiger', () => {
+    const list = (n: string): Entry[] => [['Command Tower', 45], [n, 20], ['Gigantosaurus', 34]];
+    expect(run('Kinnan, Bonder Prodigy', list('Training Grounds')).typical).toBeLessThan(run('Kinnan, Bonder Prodigy', list('Opt')).typical);
   });
 });

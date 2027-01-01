@@ -70,6 +70,16 @@ function shield(text: string, isSpell: boolean, speed: number): number {
 }
 
 /** Übersetzt Regeltext und Scryfall-Tags (samt Obertags) in Bewertungsmerkmale. */
+const KEYWORDS = /^(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|flash|defender|indestructible|hexproof(?: from [\w ]+)?|shroud|fear|intimidate|skulk|shadow|horsemanship|haste|changeling|partner|[a-z]+walk|ward(?: |—).*|protection from .*|enchant .*|equip(?: |—).*)$/;
+/** Sätze, die ohne Gegner nichts bewirken: Ausweichen, Schutz, Flash für andere Karten, Graveyard-Hate, Scry. */
+const QUIET = [
+  /can't (?:be blocked|block|be regenerated|be countered|gain life|be the target)/, /can block /, /blocks? (?:only|each|if able)/, /regenerate/, /prevent (?:all|the next)[^.]* damage/, /\bprevent that damage/,
+  /as though (?:they|it) had flash/, /^you have hexproof/, /(?:have|has|gains?) (?:(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|indestructible|hexproof|shroud|fear|ward \{\d\}|[a-z]+walk|protection from [\w ]+)(?:,? and |, |$| until end of turn))+$/,
+  /exile (?:target player's|all|each opponent's|target card from an?|all cards from (?:all|target player's)) graveyards?/, /^(?:[^.]*, )?scry \d$/, /^look at the top card of your library/, /tapped$/, /^as [^,]* enters, choose/, /goad/, /damage isn't removed|legend rule/,
+];
+/** Hat die Karte nur solche Sätze? Kosten und Auslöser davor spielen dann keine Rolle. */
+const silent = (text: string) => text.split('\n').every((line) => !line.trim() || line.split(/(?:,|;) /).every((w) => KEYWORDS.test(w.trim())) || line.split(/\. ?/).filter(Boolean).every((s) => QUIET.some((q) => q.test(s))));
+
 export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const faces = raw.card_faces ?? [];
   const front = faces[0];
@@ -268,6 +278,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   }
   if (!isCreature) delete c.rises;
   if (c.rises?.[0] === -1) c.rises[0] = c.mv;
+  if (!isLand && silent(text)) c.idle = 1;
   // Light-Paws sucht in der Simulation selbst.
   if (c.weaves && c.trig) { c.trig = c.trig.filter((t) => t.of !== 'Aura'); if (!c.trig.length) delete c.trig; }
   // Der Bonus je Erfahrungsmarke zählt über den Auslöser.

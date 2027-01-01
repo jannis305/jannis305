@@ -39,7 +39,7 @@ const sat = (x: number, half: number) => (x <= 0 ? 0 : 100 * (1 - 0.5 ** (x / ha
 /** Unabhängige Anteile, die sich ergänzen, ohne 100 zu überschreiten. */
 const either = (...xs: number[]) => 100 * (1 - xs.reduce((p, x) => p * (1 - clamp(x) / 100), 1));
 
-const EFFECTS = ['saga', 'chatter', 'stirs', 'forges', 'offspring', 'broods', 'unbury', 'recast', 'blitz', 'affin', 'storms', 'casualty', 'feast', 'evokes', 'rises', 'undying', 'raze', 'wins', 'revive', 'sinks', 'spend', 'sale', 'gratis', 'plague', 'even', 'banner', 'walk', 'relands', 'nuke', 'rewind', 'cascade', 'grants', 'storm', 'myriad', 'ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'x', 'doubleX', 'maker', 'hoard', 'baker', 'pantry', 'quest', 'awaken', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom', 'lends', 'wake', 'untaps', 'twin', 'crew', 'pump', 'surge', 'flock', 'gear', 'armed', 'arms', 'weaves', 'bolster', 'fire', 'alone', 'bodies', 'echo', 'acres', 'regrow', 'tops', 'stash', 'sprout', 'strip', 'toxic', 'venom', 'proliferate', 'infect', 'aims', 'fan', 'refund', 'rout', 'routs', 'stiff', 'march', 'mirror', 'haunts', 'horde', 'harvest', 'lighter', 'encore', 'ninja', 'ninjas', 'wakes', 'star', 'now', 'prism', 'flat', 'lush'] as const;
+const EFFECTS = ['eases', 'staff', 'idle', 'piles', 'rainbow', 'wheel', 'double', 'link', 'swift', 'shifter', 'mutate', 'flips', 'ripens', 'saga', 'chatter', 'stirs', 'forges', 'offspring', 'broods', 'unbury', 'recast', 'blitz', 'affin', 'storms', 'casualty', 'feast', 'evokes', 'rises', 'undying', 'raze', 'wins', 'revive', 'sinks', 'spend', 'sale', 'gratis', 'plague', 'even', 'banner', 'walk', 'relands', 'nuke', 'rewind', 'cascade', 'grants', 'storm', 'myriad', 'ramp', 'burst', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'protect', 'stax', 'mld', 'extraTurn', 'finisher', 'grow', 'dig', 'clone', 'flicker', 'doubles', 'etbPayoff', 'freebie', 'swell', 'trig', 'anthem', 'haste', 'quick', 'twice', 'overrun', 'doubleTokens', 'cheaper', 'cheat', 'burn', 'x', 'doubleX', 'maker', 'hoard', 'baker', 'pantry', 'quest', 'awaken', 'amp', 'plus', 'least', 'blink', 'loot', 'mill', 'dredge', 'bury', 'raise', 'mutRaise', 'outlet', 'again', 'marks', 'legacy', 'swells', 'rally', 'swaps', 'orLand', 'bloom', 'lends', 'wake', 'untaps', 'twin', 'crew', 'pump', 'surge', 'flock', 'gear', 'armed', 'arms', 'weaves', 'bolster', 'fire', 'alone', 'bodies', 'echo', 'acres', 'regrow', 'tops', 'stash', 'sprout', 'strip', 'toxic', 'venom', 'proliferate', 'infect', 'aims', 'fan', 'refund', 'rout', 'routs', 'stiff', 'march', 'mirror', 'haunts', 'horde', 'harvest', 'lighter', 'encore', 'ninja', 'ninjas', 'wakes', 'star', 'now', 'prism', 'flat', 'lush'] as const;
 
 /** Liest die App irgendeine Wirkung dieser Karte? */
 export const readable = (c: Card) => EFFECTS.some((k) => c[k] !== undefined);
@@ -114,6 +114,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const lockScore = staxPlan ? clamp(staxScore * 0.75 * settings.stax) : 0;
   // Wer den Tisch vor allem mit Burn leert, hat einen Siegweg, den Blocker nicht aufhalten.
   const burnScore = clamp((sim.burnShare - 0.25) * 70);
+  // Wer im Kampf gewinnt, bekommt das schon beim Tempo. Hier noch einmal gezählt passte es schlechter zu den Angaben der Spieler.
   const wins = either(comboScore, finish, lockScore, burnScore);
 
   // Interaktion
@@ -140,7 +141,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
     wins: {
       score: wins,
       drivers: [...comboDrivers, ...drivers(finishOf, 4)].slice(0, 6),
-      note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : burnScore >= 15 ? 'Wins mostly with burn' : deck.commanders.some(massRaise) ? 'Wins with mass reanimation' : 'No winning combo found',
+      note: winCombos.length ? `${winCombos.length} combo${winCombos.length > 1 ? 's' : ''} found` : burnScore >= 15 ? 'Wins mostly with burn' : deck.commanders.some(massRaise) ? 'Wins with mass reanimation' : sim.win[1] < 10 ? 'Wins in combat, no combo' : 'No winning combo found',
     },
     interaction: { score: interaction, drivers: drivers(interOf), note: answers || 'No answers found' },
     power: { score: power, drivers: drivers(powerOf), note: `${plural(count((c) => c.gc), 'Game Changer')}` },

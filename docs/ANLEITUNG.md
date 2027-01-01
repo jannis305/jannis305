@@ -51,6 +51,11 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Kopierte Zauber (`copy`, `storms`, `casualty`): Kopien wirken wie das Original, Kopien von Kreaturen sind Token, legendäre Karten bleiben einfach. Ashling (`evokes`) macht teure Elementals billig und kopiert sie.
 - Aus dem Graveyard zurück (`rises`: Preis und nötiger Typ, 'land' bei Landfall) kommen Gravecrawler und Co. mit übrigem Mana. Mit Opferstelle und Blood Artist wiederholt sich das. `undying` steht für Undying und Persist: Die Kreatur stirbt zweimal.
 - Artefakte opfern (`eats` in `sinks`): erst Clue, Food und Treasure, mit Ragost (`feast`) auch übrige Artefakte ohne eigene Wirkung.
+- Ring (`tempt`): ab zwei Versuchungen Karte ziehen und abwerfen beim Angriff, ab vier 3 Leben je Gegner. Dungeons (`venture`, mit Initiative `lead`): vier Räume wie in der Lost Mine, mit Initiative fünf wie in der Undercity, die Wirkungen sind vereinfacht.
+- Rad-Marken (`rads`): Gegner verlieren je Zug knapp zwei Drittel ihrer Marken als Leben. Dabei und bei anderem Millen lösen Karten mit `on: 'milled'` aus (The Wise Mothman).
+- Zauber aus dem Graveyard (`recite`): Mizzix's Mastery, Kess, Torrential Gearhulk. Jeder Zauber geht danach ins Exil. Training Grounds und Co. (`eases`) senken die Kosten von Fähigkeiten.
+- Ohne Gegner wirkungslose Karten (`idle`: Ausweichen, Schutz, Flash, Graveyard-Hate) gelten als gelesen und stehen nicht unter „can't read“.
+- „Win paths“ zählt Combos, Finisher, Burn und Locks. Siege im Kampf stecken schon in „Speed“. Getestet: Ein Zuschlag dafür passte schlechter zu den Angaben der Spieler.
 - Artefakte und Verzauberungen lösen beim Eintreten aus (`arrive`), auch Treasure, Food und Clue.
 - Manafarben (`cover`, `payable`): Eine Karte kommt erst, wenn genug Quellen ihrer Farben liegen. Treasures zahlen jede Farbe, Fetchlands holen, was am meisten fehlt, Hybridkosten gehen immer. Die Deckseite zeigt je Farbe, wie oft sie in Turn 4 fehlt (`stuck`). Signets und Filterlands zählen netto, Dreifarben-Länder geben ein Mana.
 - X-Zauber (`readX`, Feld `x`): Was X bewirkt (Stärke, Token, Karten, Schaden, Mana, Suche ins Spiel). In den Testpartien kommen sie zuletzt und nehmen das ganze übrige Mana, aber erst ab einem sinnvollen X (`min`) oder wenn sie gewinnen. Zaxara, Unbound Flourishing und Magus Lucea Kane zählen mit.

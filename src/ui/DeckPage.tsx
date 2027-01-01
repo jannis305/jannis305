@@ -81,6 +81,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
                 {a.axes[k].drivers.length
                   ? <p>Biggest contributors: <CardNames names={a.axes[k].drivers.map((d) => d.name)} /></p>
                   : <p>No cards found that raise this score.</p>}
+                {k === 'wins' && <p>Counts combos, finishers, burn and locks. Fast wins in combat count under Speed.</p>}
               </details>
             ))}
             <details className="axis">

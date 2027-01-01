@@ -54,6 +54,9 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   }
   if (/(?:opponent|player)s? (?:discards?|sacrifices?)/.test(c) && !/^you|creature you control/.test(c)) return { on: 'strip', of: '' };
   if (/^(an|each|one or more|your)? ?opponents?\b|opponent (casts|draws|controls|discards|sacrifices)|enchanted player|you're dealt|(?<!attacks or )becomes the target/.test(c) && !/damage to an? (player|opponent)|damage to one or more/.test(c)) return null;
+  if (/^the ring tempts you|you choose a creature as your ring-bearer/.test(c)) return { on: 'ring', of: '' };
+  if (/^you complete a dungeon/.test(c)) return { on: 'dungeon', of: '' };
+  if (/nonland cards? (?:is|are) milled|mills? a nonland card/.test(c)) return { on: 'milled', of: '' };
   if (/final chapter ability of a saga/.test(c)) return { on: 'finale', of: '' };
   let m = /you cast (?:or copy )?(?:a |an |your (?:first|second|third) |another |one or more )?(.*?)\s?spells?/.exec(c);
   if (m) {
@@ -227,6 +230,17 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (!/sacrifice/.test(e) && (m = /create [\w' ]+, a legendary (\d+)\/\d+ [^.]*?(\w+) (?:artifact )?creature token/.exec(e))) { out.bodies = 1; out.power = Number(m[1]); out.kin = `Legendary ${cap(m[2])}`; out.none = out.kin; }
   else if (/create an? tarmogoyf token/.test(e)) { out.bodies = 1; out.power = 4; }
   if ((m = /you get (an|two|three) experience counters?/.exec(e))) out.xp = num(m[1]);
+  if (/the ring tempts you/.test(e)) out.tempt = 1;
+  // Lohnt sich mit kleiner Hand: im Schnitt zwei Karten mehr.
+  const refill = /you may discard your hand\. if you do, draw four cards/.test(e);
+  if (refill) out.cards = 2;
+  if (/venture into the dungeon/.test(e)) out.venture = /twice/.test(e) ? 2 : 1;
+  if (/you take the initiative/.test(e)) { out.venture = 1; out.lead = 1; }
+  if ((m = /(each player|each opponent|target player|that player|defending player|they) gets? (an?|two|three|four|five|that many) rad counters?/.exec(e))) out.rads = (m[2] === 'that many' ? 3 : num(m[2])) * (/each/.test(m[1]) ? 3 : 1);
+  if ((m = /you may cast (?:up to (one|two) )?(?:an? |target )?(?:target )?(?:artifact, |creature, )?(?:instant|sorcery)[^.]* from your graveyard[^.]*/.exec(e)) && !/costs \{8\} more|flashback/.test(e)) {
+    out.recite = [Number(/mana value (\d+) or less/.exec(m[0])?.[1] ?? (/creature's power/.test(m[0]) ? 3 : 99)), m[1] ? num(m[1]) : 1, ...(/without paying/.test(m[0]) ? [] as const : [1] as [1])];
+  } else if (/exile target card that's an instant or sorcery from your graveyard\. for each card exiled this way, copy it/.test(e)) out.recite = [99, 1, 0, 4];
+  else if (/exile an instant or sorcery card at random from your graveyard\. then copy each card exiled/.test(e)) out.recite = [99, 2];
   if (/you get that many additional upkeep steps/.test(e)) out.upkeep = 2;
   if (/\bcopy (?:it|that spell|this spell|all spells you control)\b(?! for each)/.test(e)) out.copy = 1;
   if ((m = /return (?:up to one )?target (?:nonlegendary )?(artifact|enchantment|artifact or enchantment) card[^.]* from your graveyard to the battlefield/.exec(e))) out.regain = m[1].split(' or ').map(cap).join('|');
@@ -235,7 +249,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (/put any number of creature cards from your hand onto the battlefield/.test(e)) { out.put = []; out.all = 1; }
   else if (/cast a spell from your hand without paying its mana cost/.test(e)) out.put = [];
   const keeps = dumped(e);
-  if (keeps) out.toss = keeps;
+  if (keeps && !refill) out.toss = keeps;
   else if (/\bconnives?\b(?! x)/.test(e)) { out.cards = 1; out.toss = 1; out.power = 0.6; }
   if ((m = /returns? (an?|one|two|up to \w+|target|all) (?:target )?(?:basic )?land cards? from your graveyard to the battlefield/.exec(e))) out.soil = m[1] === 'all' ? 5 : num(m[1].replace('up to ', ''));
   if (/creatures you control gain double strike until end of turn/.test(e)) out.dbl = 3;
@@ -735,6 +749,14 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     // Mit gewonnenem Leben enttappt er am Ende jedes Zuges: Eine Mahlzeit mehr kostet {2} extra.
     if (/if you gained life this turn, untap/.test(text) && out.sinks?.[0]) out.sinks.push([out.sinks[0][0] + 2, 0, { ...out.sinks[0][2], eats: ['Food', 2] }]);
   }
+  // Kess: einmal pro Zug ein Zauber aus dem Graveyard, mit seinen Kosten.
+  if (/once during each of your turns, you may cast an instant or sorcery spell from your graveyard/.test(text)) trig.push({ on: 'turn', of: '', recite: [99, 1, 1] });
+  if (/(?:^|\n|, )extort *(?=\n|,|$)/.test(text)) trig.push({ on: 'cast', of: '', fee: 1, drain: 1, per: 1, hit: 3 });
+  if (/one or more creature cards are put into your graveyard from anywhere, venture into the dungeon/.test(text)) trig.push({ on: 'dies', of: '', churn: 1, once: 1, venture: 1 });
+  const ease = /(?:^|\n)(?:activated abilities of (creature|artifact)s(?: you control)?|abilities you activate that aren't mana abilities) cost \{(\d)\} less to activate/.exec(text);
+  if (ease) out.eases = [cap(ease[1] ?? ''), Number(ease[2])];
+  if (/if you would copy a spell one or more times, instead copy it that many times plus an additional time/.test(text)) out.staff = 1;
+  if (trig.length) out.trig = trig;
   // Kopierte Zauber.
   if (/copy it for each other instant and sorcery spell you've cast before it this turn/.test(text)) out.storms = 1;
   else if (/the next instant or sorcery spell you cast this turn has storm/.test(text)) out.storms = 2;
@@ -829,7 +851,11 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   }
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
-  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.all) out.now = { ...out.now, put: [], all: 1 }; if (e.regain && !isSpell) out.now = { ...out.now, regain: e.regain }; if (e.dbl === 5 && !isSpell) out.now = { ...out.now, dbl: 5 }; if (e.dupe && !/destroy|exile|create x/.test(once.split(/cop(?:y|ies) of/)[0])) out.now = { ...out.now, dupe: e.dupe }; }
+  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.all) out.now = { ...out.now, put: [], all: 1 }; if (e.regain && !isSpell) out.now = { ...out.now, regain: e.regain }; if (e.dbl === 5 && !isSpell) out.now = { ...out.now, dbl: 5 };
+    for (const k of ['tempt', 'venture', 'lead', 'rads', 'recite'] as const) if (e[k] !== undefined) out.now = { ...out.now, [k]: e[k] };
+    if (/\bearthbend \d/.test(once) && !out.now?.power) out.now = { ...out.now, power: e.power };
+    if (/target opponent loses life equal to the number of/.test(once) && e.by) out.now = { ...out.now, hit: 1, per: 1, by: e.by };
+  if (e.dupe && !/destroy|exile|create x/.test(once.split(/cop(?:y|ies) of/)[0])) out.now = { ...out.now, dupe: e.dupe }; }
   const toxic = isSpell ? null : /(?:^|\n|, )toxic (\d+)/.exec(text);
   if (toxic) out.toxic = Number(toxic[1]);
   // Fähigkeiten von Ländern und Artefakten mit Proliferate zählen einmal pro Zug.
