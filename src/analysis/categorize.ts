@@ -246,6 +246,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
   // Die grobe Token-Schätzung weicht der genauen Zahl.
   if (c.sprout) { if (isCreature) c.power = Number.isFinite(power) ? power : 2; else delete c.power; delete c.bodies; delete c.flock; }
+  if (raw.layout === 'adventure' || /exile [^.]*\.[^\n]*(?:you may (?:play|cast)|may be cast)|\b(?:foretell|plot|suspend|airbend|cascade|discover|warp)\b|hideaway/.test(text)) c.impulse = 1;
   const x = isLand ? undefined : readX(text, printed, c, isCreature);
   if (x) {
     c.x = x;

@@ -12,7 +12,7 @@ const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creat
 
 
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min'> | null {
   const draw = /^you draw (?:a card|your (?:first or )?(second|third|fourth|fifth) card)/.exec(c);
   if (draw) return { on: 'draw', of: '', ...(draw[1] ? { nth: 2 + ['second', 'third', 'fourth', 'fifth'].indexOf(draw[1]) } : {}) };
   // Heroic: 'self' nur für Zauber auf diese Kreatur, sonst für jede eigene.
@@ -445,6 +445,16 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     const free = loot(m[2]);
     if (free) what.loot = free;
     if (when?.on === 'dies' && /creature card is put into a graveyard/.test(line)) what.churn = 1;
+    if (when && !when.rivals && ['cast', 'etb', 'token', 'attacker'].includes(when.on)) {
+      const cond = `${m[1]} ${/^(?:then )?(if [^,]*),/.exec(m[2])?.[1] ?? ''}`;
+      if (/(?:cast|enters?|entered)[^,]* from exile/.test(cond)) when.src = 'exile';
+      else if (/(?:cast|enters?|entered)[^,]* from (?:a|your) graveyard/.test(cond)) when.src = 'grave';
+      else if (/other than your hand/.test(cond)) when.src = 'away';
+      else if (/none of them were cast|wasn't cast|weren't cast/.test(cond)) when.src = 'put';
+      const heavy = when.on === 'cast' && /with (?:mana value|power) (\d+)/.exec(m[1]);
+      if (heavy) when.heavy = Number(heavy[1]);
+      if (/mana from a treasure was spent/.test(cond)) when.min = [1, 'Treasure'];
+    }
     if (when && !when.rivals && /with \{x\} in its mana cost/.test(m[1])) {
       when.on = 'cast'; when.of = '{X}';
       if (/your first spell/.test(m[1])) what.once = 1;

@@ -385,3 +385,26 @@ describe('Food, Clue und Treasure', () => {
     expect(turns()).toBeLessThan(turns('maker'));
   });
 });
+
+describe('Auslöser mit Einschränkung', () => {
+  it('liest Herkunft und Mindest-Manawert', () => {
+    expect(card('Fire Lord Zuko').trig![0]).toMatchObject({ on: 'cast', src: 'exile', each: 1 });
+    expect(card('Celes, Rune Knight').trig![0]).toMatchObject({ on: 'etb', src: 'grave' });
+    expect(card('Vega, the Watcher').trig![0]).toMatchObject({ src: 'away' });
+    expect(card('Satoru, the Infiltrator').trig![0]).toMatchObject({ src: 'put' });
+    expect(card("Y'shtola, Night's Blessed").trig).toContainEqual(expect.objectContaining({ of: 'noncreature', heavy: 3 }));
+    expect(card('Smaug, Wicked Worm').trig![0].min).toEqual([1, 'Treasure']);
+    expect(card('Guttersnipe').trig![0].src).toBeUndefined();
+  });
+  it('löst nur bei passenden Zaubern aus', () => {
+    const list = (spell: string): Entry[] => [['Mountain', 50], [spell, 49]];
+    const hits = (spell: string) => events(run({ ...card('Angry Rabble'), cmd: 1 }, list(spell), 50)).match(/Burn: \d+ damage/g)?.length ?? 0;
+    expect(hits('Memnite')).toBe(0); // Manawert 0
+    expect(hits('Hill Giant')).toBeGreaterThan(2); // Manawert 4
+  });
+  it('zählt „aus dem Exil“ nach dem Anteil passender Karten im Deck', () => {
+    const turns = (filler: string) => run({ ...card('Fire Lord Zuko'), power: 1 }, [['Mountain', 50], ['Memnite', 25], [filler, 24]]).typical;
+    expect(card('Reckless Impulse').impulse).toBe(1);
+    expect(turns('Reckless Impulse')).toBeLessThan(turns('Divination'));
+  });
+});

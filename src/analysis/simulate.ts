@@ -139,6 +139,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
 
   const taste = favorites(lib);
   // Lebensgewinn zählt nur, wenn ihn etwas belohnt.
+  const spells = lib.filter((c) => !c.land);
+  /** Anteil der Zauber, die vermutlich aus dem Exil kommen. */
+  const exiled = Math.min(0.7, lib.filter((c) => c.impulse).length / Math.max(1, spells.length));
   const healing = [...lib, ...deck.commanders].some((c) => c.nuke || c.trig?.some((t) => t.on === 'gain' || t.by === 'life'));
   const growing = [...lib, ...deck.commanders].some((c) => c.star);
   // Zauber auf eigene Kreaturen warten auf den Commander, der sie belohnt.
@@ -473,7 +476,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         for (const x of order.slice(next).filter((y) => /Creature/.test(y.type) && !y.land).sort((a, b) => worth(b, now) / (b.mv + 1) - worth(a, now) / (a.mv + 1))) if (x.mv <= left) { left -= x.mv; got.push(x); }
         for (const x of got) order.splice(order.indexOf(x, next), 1);
         say(`${front(c)} fetches ${got.map(front).join(', ')}`);
-        for (const x of got) place(x);
+        via('put', () => got.forEach((x) => place(x)));
       }
     };
     /** Beste Auswahl aus dem Graveyard im Rahmen von Anzahl, Stärke und Manawert. */
@@ -487,7 +490,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       const back = picks(r, turn);
       for (const c of back) { grave.splice(grave.indexOf(c), 1); churn(); }
       if (back.length) say(`Back from the graveyard: ${back.map(front).join(', ')}`);
-      for (const c of back) place(c);
+      via('grave', () => back.forEach((c) => place(c)));
     };
     let now = 1, grown = 0;
     let raider: Card | null = null;
@@ -505,8 +508,13 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     };
     /** Führt eine auslösende Fähigkeit n-mal aus. */
     const paid = new Set<Trigger>();
+    /** Woher die Karte kommt, die gerade gespielt wird oder ins Spiel kommt. */
+    let origin: 'hand' | 'command' | 'grave' | 'exile' | 'put' = 'hand';
+    const via = (o: typeof origin, run: () => void) => { const was = origin; origin = o; run(); origin = was; };
+    // Karten, die man aus dem Exil spielen darf, liegen hier auf der Hand. Ihr Anteil im Deck sagt, wie oft es zutrifft.
+    const comes = (s: NonNullable<Trigger['src']>) => s === 'put' ? origin !== 'hand' && origin !== 'command' : origin === s || (s === 'away' && origin !== 'hand') || (s !== 'grave' && origin === 'hand' && rand() < exiled);
     const resolve = (t: Trigger, n = 1, might = 0): void => {
-      if (busy > 120 || (t.min && amount(t.min[1]) < t.min[0])) return;
+      if (busy > 120 || (t.min && amount(t.min[1]) < t.min[0]) || (t.src && !comes(t.src))) return;
       if (t.fee) {
         if (t.on === 'turn') { if (!paid.has(t)) return; }
         else { n = Math.min(n, Math.floor(mana / t.fee)); if (n < 1) return; mana -= n * t.fee; }
@@ -543,13 +551,13 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const [kinds, max] = t.seek;
         let at = -1;
         for (let i = next; i < order.length; i++) { const x = order[i]; if (!x.land && x.mv <= max && !/Instant|Sorcery/.test(x.type) && kinds.split('|').some((k) => x.type.includes(k)) && !board.has(x.id) && (at < 0 || worth(x, now) > worth(order[at], now))) at = i; }
-        if (at >= 0) { const [x] = order.splice(at, 1); gained++; say(`Finds ${front(x)}`); place(x); }
+        if (at >= 0) { const [x] = order.splice(at, 1); gained++; say(`Finds ${front(x)}`); via('put', () => place(x)); }
       }
       if (t.perRival) n *= rivals;
       if (t.put) {
         const big = hand.filter((x) => /Creature/.test(x.type) && (!t.put!.length || t.put!.some((k) => x.type.includes(k)))).sort((a, b) => b.mv - a.mv)[0];
         if (big) {
-          take(big); say(`Free: ${front(big)}`); place(big);
+          take(big); say(`Free: ${front(big)}`); via('put', () => place(big));
           const at = freshBodies.indexOf(big);
           if (t.rush && at >= 0) { freshBodies.splice(at, 1); bodies.push(big); const x = size(big) * (big.double ? 2 : 1); power += x; fresh -= x; }
         }
@@ -595,7 +603,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (token) minted(n);
       for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of)) && !(t.other && self && source.get(t) === self)) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
-    const fits = (t: Trigger, c: Card) => !t.of || (t.of === '{X}' ? Boolean(c.cost?.includes(t.of)) : (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k))));
+    const fits = (t: Trigger, c: Card) => (!t.heavy || c.mv + (c.cost?.includes('{X}') ? lastX : 0) >= t.heavy) && fitsType(t, c);
+    const fitsType = (t: Trigger, c: Card) => !t.of || (t.of === '{X}' ? Boolean(c.cost?.includes(t.of)) : (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k))));
     /** Heroic: Ein Zauber zielt auf eine Kreatur, am liebsten auf den Commander. */
     const aimed = () => {
       const own = trigs.filter((t) => t.on === 'aim' && t.of);
@@ -609,7 +618,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (x.land || x.mv >= under) continue;
         gained++; busy++;
         say(`Free from ${by}: ${front(x)}`);
-        casted(x, true); place(x);
+        via('exile', () => { casted(x, true); place(x); });
         return;
       }
     };
@@ -1001,7 +1010,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             if (boss) waiting.splice(waiting.indexOf(sneak), 1); else take(sneak);
             mana -= sneak.ninja ?? stealth;
             say(`Ninjutsu: ${front(sneak)}`);
-            enter(sneak, boss);
+            via('put', () => enter(sneak, boss));
             const at = freshBodies.indexOf(sneak);
             if (at >= 0) { const x = size(sneak) * (sneak.double ? 2 : 1); freshBodies.splice(at, 1); bodies.push(sneak); fresh = Math.max(0, fresh - x); power += x; }
             continue;
@@ -1015,8 +1024,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           if (cmd.mutRaise) pile = cmd;
           const k = cmd.x ? Math.max(0, Math.min(40, Math.floor(mana / cmd.x.n))) : 0;
           if (cmd.x) { mana -= k * cmd.x.n; lastX = k; }
-          say(`Commander: ${front(cmd)}${cmd.x ? `, X = ${k}` : ''}`); casted(cmd);
-          enter(cmd.x ? solid(cmd, k) : cmd, true);
+          say(`Commander: ${front(cmd)}${cmd.x ? `, X = ${k}` : ''}`);
+          via('command', () => { casted(cmd); enter(cmd.x ? solid(cmd, k) : cmd, true); });
           continue;
         }
         // Green Sun's Zenith und Co. legen die gesuchte Karte gleich ins Spiel.
@@ -1082,10 +1091,11 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             c.gear || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
         if (!other) break;
+        if (second.has(other)) origin = 'grave';
         other = play(other);
-        bonus(other); enter(other);
+        bonus(other); enter(other); origin = 'hand';
         if (other.storm) { const n = Math.min(30, storming - 1); if (n) say(`Storm: ${n} ${n === 1 ? 'copy' : 'copies'}`); for (let i = 0; i < n; i++) enter(stormCopy(other)); }
-        if (other.flashback !== undefined) { const x = fromGrave(other); if (worthy.has(other)) worthy.add(x); hand.push(x); }
+        if (other.flashback !== undefined) { const x = fromGrave(other); second.add(x); if (worthy.has(other)) worthy.add(x); hand.push(x); }
         if (other.aims && fans) spreadOut(other);
         if (other.aims && refunds) returning.push(other);
         // Light-Paws holt zu jeder gezauberten Aura eine weitere.
@@ -1290,6 +1300,8 @@ const dork = (c: Card) => (c.flow || c.lays ? 0 : c.ramp ?? 0);
 /** Ungefährer Wert einer einzelnen Wirkung. */
 const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) * 2.5 + (e.bodies ?? 0) * 0.5 + (e.cards ?? 0) * 5 + (e.coins ?? 0) * 3 + (e.food ?? 0) + (e.clue ?? 0) * 3 + (e.seek ? 12 : 0) + (e.put ? 10 : 0) + (e.find ? 6 : 0) +
   (e.strip ?? 0) * 1.5 + (e.venom ?? 0) * 4 + (e.mill ?? 0) * 0.3 + (e.heal ? 0.5 : 0) + (e.dbl ? 4 : 0) + (e.rout ? (e.rout[0] < 0 ? 8 : e.rout[0]) * (e.rout[1] ? 1 : 0.4) : 0);
+/** Karten, die schon aus dem Graveyard gespielt werden. */
+const second = new WeakSet<Card>();
 /** Kopien durch Storm und das zweite Mal durch Flashback, je Karte nur einmal angelegt. */
 const memo = (make: (c: Card) => Card) => { const known = new WeakMap<Card, Card>(); return (c: Card) => { let x = known.get(c); if (!x) known.set(c, (x = make(c))); return x; }; };
 const stormCopy = memo((c) => ({ ...c, storm: undefined }));

@@ -73,6 +73,10 @@ export interface Trigger {
   tall?: 1;
   /** Gilt erst ab so vielen Permanents dieser Art (Field of the Dead, Valakut). */
   min?: [number, string];
+  /** Gilt nur für Karten von dort: Exil, Graveyard, überall außer der Hand oder ohne sie zu zaubern. */
+  src?: 'exile' | 'grave' | 'away' | 'put';
+  /** Nur bei Zaubern ab diesem Manawert. */
+  heavy?: number;
   /** Erzeugt Food- oder Clue-Token. */
   food?: number;
   clue?: number;
@@ -315,6 +319,8 @@ export interface Card {
     /** Ab diesem X bekommt das Team +X/+X (Finale of Devastation). */
     over?: number;
   };
+  /** Lässt Karten aus dem Exil spielen. Daraus schätzt die Testpartie, wie oft „cast from exile“ zutrifft. */
+  impulse?: 1;
   /** Aus jedem Treasure, Food oder Clue wird eines von jeder Art (Academy Manufactor). */
   maker?: 1;
   /** Ein Treasure mehr bei jedem Erzeugen (Xorn). */
