@@ -83,10 +83,19 @@ export function DeckList({ filter, onFilter, views, players, ready, hasDecks, ar
       )}
       {!ready && <p className="quiet">Loading card data…</p>}
       {ready && !hasDecks && (
-        <div className="empty">
-          <h2>No decks yet</h2>
-          <p>Paste your list and your friends' lists. If someone has several decks, “Pod” suggests which one fits best.</p>
-        </div>
+        <article className="mtg first" style={frame('WUBRG')}>
+          <div className="frame">
+            <div className="plate"><h2>No decks yet</h2><Pips colors="WUBRG" /></div>
+            <div className="art" aria-hidden="true"><div className="marks">{[...'wubrg'].map((c) => <i key={c} className={`sym sym-${c}`} />)}</div></div>
+            <div className="plate type"><b>How it works</b></div>
+            <ol className="text">
+              <li>Copy a deck list, for example from Moxfield.</li>
+              <li>Tap “Add deck” and paste it. The app playtests the deck and rates it from 0 to 100.</li>
+              <li>Add your friends' decks. “Pod” shows how well they match.</li>
+            </ol>
+          </div>
+          <p className="foot">Your decks stay on this device.</p>
+        </article>
       )}
       {ready && players.filter((p) => !active || p.id === active).map((p) => (
         <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)} art={art}

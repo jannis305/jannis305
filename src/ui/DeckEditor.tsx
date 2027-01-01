@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react';
 import type { CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
+import { Picture, useArt } from './art';
+import { frame, identity } from './magic';
+import { Pips } from './parts';
 
 const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 1 Sol Ring
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, players, playerId, count, onSave, onCancel }: {
-  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number;
+export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel }: {
+  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
   onSave: (d: SavedDeck, player: string) => void; onCancel: () => void;
 }) {
   const [name, setName] = useState(deck?.name ?? '');
@@ -18,9 +21,14 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
   const [chosen, setChosen] = useState<string[]>(deck?.commanders ?? []);
   const r = useMemo(() => resolveSaved({ text, commanders: chosen }, index), [text, chosen, index]);
   const total = r.cards.reduce((s, c) => s + c.qty, 0);
+  const lands = r.cards.reduce((s, c) => s + (c.card.land ? c.qty : 0), 0);
   const isLink = /^\s*https?:\/\/\S+\s*$/.test(text);
   const banned = r.cards.filter((c) => c.card.banned).map((c) => c.card.name);
   const [first, second] = r.commanders;
+  const colors = identity(r.commanders);
+  const works = [...useArt(showArt, r.commanders).values()];
+  const [noPaste, setNoPaste] = useState(false);
+  const paste = () => navigator.clipboard.readText().then((t) => { if (t.trim()) setText(t); setNoPaste(!t.trim()); }, () => setNoPaste(true));
   const partners = r.candidates.filter((c) => c.partner && c !== first);
 
   const fix = (from: string, to: string) => setText((t) => t.split('\n').map((l) => (l.includes(from) ? l.replace(from, to) : l)).join('\n'));
@@ -28,29 +36,30 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
   return (
     <>
       <header className="top"><h1>{deck ? 'Edit list' : 'Add deck'}</h1></header>
-      <label className="field">
-        <span>Player</span>
-        <input value={player} maxLength={40} placeholder="e.g. Alex" autoComplete="off" onChange={(e) => setPlayer(e.target.value)} />
-      </label>
-      {players.length > 0 && (
-        <div className="row picks" role="group" aria-label="Existing players">
-          {players.map((p) => <button key={p.id} aria-pressed={p.name === player} onClick={() => setPlayer(p.name)}>{p.name}</button>)}
+      <div className="field">
+        <div className="top listhead">
+          <label htmlFor="list">Deck list</label>
+          {'clipboard' in navigator && <button onClick={paste}>{text ? 'Replace with copied list' : 'Paste copied list'}</button>}
         </div>
-      )}
-      <label className="field">
-        <span>Deck name</span>
-        <input value={name} maxLength={60} placeholder={first?.name.split(',')[0] ?? `Deck ${count + 1}`} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label className="field">
-        <span>Deck list</span>
-        <textarea value={text} rows={12} spellCheck={false} placeholder={EXAMPLE} onChange={(e) => setText(e.target.value)} />
+        {noPaste && <p className="hint" role="status">Nothing to paste, or the browser doesn't allow it. Hold the field below and choose “Paste”.</p>}
+        <textarea id="list" value={text} rows={8} spellCheck={false} placeholder={EXAMPLE} onChange={(e) => { setText(e.target.value); setNoPaste(false); }} />
         <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too.</small>
-      </label>
+      </div>
 
       {isLink && <p className="banner">Links can't be loaded yet. Please copy the list from the export and paste it here.</p>}
       {total > 0 && (
         <section>
-          <p className={total === 100 ? 'quiet' : 'hint'}>{total} cards recognized{total === 100 ? '' : ', a Commander deck has 100'}.</p>
+          {first && (
+            <div className="mtg small" style={frame(colors)}>
+              <span className="frame">
+                <span className="plate"><strong>{name.trim() || first.name.split(',')[0]}</strong><Pips colors={colors} /></span>
+                {works.length > 0 && <span className="art"><Picture works={works} /></span>}
+                <span className="strip">{r.commanders.map((c) => c.name).join(' / ')}</span>
+                <span className="plate type"><span><b>{total} cards</b> — {lands} lands</span></span>
+              </span>
+            </div>
+          )}
+          {total !== 100 && <p className="hint">{total} cards recognized, a Commander deck has 100.</p>}
           {banned.length > 0 && <p className="hint">Banned in Commander: {banned.join(', ')}</p>}
           {r.candidates.length > 0 ? (
             <label className="field">
@@ -87,6 +96,19 @@ export function DeckEditor({ index, deck, players, playerId, count, onSave, onCa
           </ul>
         </section>
       )}
+      <label className="field">
+        <span>Player</span>
+        <input value={player} maxLength={40} placeholder="e.g. Alex" autoComplete="off" onChange={(e) => setPlayer(e.target.value)} />
+      </label>
+      {players.length > 0 && (
+        <div className="row picks" role="group" aria-label="Existing players">
+          {players.map((p) => <button key={p.id} aria-pressed={p.name === player} onClick={() => setPlayer(p.name)}>{p.name}</button>)}
+        </div>
+      )}
+      <label className="field">
+        <span>Deck name</span>
+        <input value={name} maxLength={60} placeholder={first?.name.split(',')[0] ?? `Deck ${count + 1}`} onChange={(e) => setName(e.target.value)} />
+      </label>
       <div className="row end">
         <button onClick={onCancel}>Cancel</button>
         <button className="primary" disabled={!total} onClick={() => onSave({

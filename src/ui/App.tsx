@@ -96,7 +96,7 @@ export function App() {
   const view = views.find((v) => v.saved.id === open);
   let page;
   if (editing && index) {
-    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length}
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art}
       onCancel={() => setEditing(null)}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (tab === 'settings') {
