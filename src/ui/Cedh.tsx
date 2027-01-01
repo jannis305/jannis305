@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cedhCheck } from '../analysis/cedh';
+import { cedhCheck, opening } from '../analysis/cedh';
 import type { Analysis } from '../analysis/score';
 import type { Resolved } from '../import/resolve';
 import { CardNames } from './parts';
@@ -23,6 +23,8 @@ export function Cedh({ analysis: a, resolved }: { analysis: Analysis; resolved: 
             return <li key={r.key}>{r.cards.length > 0 ? <details><summary>{line}</summary><p><CardNames names={r.cards} /></p></details> : <p>{line}</p>}</li>;
           })}
         </ul>
+        <h3>In your first seven cards</h3>
+        <dl className="counts">{opening(resolved.cards).map((x) => <div key={x.label}><dt>{x.label}</dt><dd>{percent(x.chance)}</dd></div>)}</dl>
         <h3>Test games won by</h3>
         <table>
           <thead><tr><td />{turns.map((t) => <th key={t.turn} scope="col">Turn {t.turn}</th>)}</tr></thead>

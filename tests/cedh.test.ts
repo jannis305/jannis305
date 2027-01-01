@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cedhCheck, cedhCounts, top16Url } from '../src/analysis/cedh';
+import { cedhCheck, cedhCounts, drawn, opening, tableAnswers, top16Url } from '../src/analysis/cedh';
 import { compareField, ENOUGH, leaderOf, tally, type Event, type TournamentFile } from '../src/data/tournaments';
 import { loadData } from './reference';
 
@@ -21,6 +21,20 @@ describe('cEDH-Vergleich', () => {
     expect(row(['Force of Will'], 'Kinnan, Bonder Prodigy', 'Free interaction')!.fit).toBe('low');
     expect(row([], 'Magda, Brazen Outlaw', 'Counterspells')).toBeUndefined();
     expect(row([], 'Kinnan, Bonder Prodigy', 'Counterspells')!.fit).toBe('low');
+  });
+  it('rechnet die Chance auf eine passende Karte', () => {
+    expect(drawn(1, 99, 7)).toBeCloseTo(7 / 99, 10);
+    expect([drawn(0, 99, 7), drawn(99, 99, 1), drawn(3, 7, 7)]).toEqual([0, 1, 1]);
+    expect(opening([...deck('Chrome Mox'), { card: find('Island')!, qty: 98 }]).map((x) => x.chance.toFixed(3))).toEqual(['0.071', '0.000', '0.000']);
+  });
+  it('zählt beim Aufhalten nur die Karten der anderen, und reinen Schutz gar nicht', () => {
+    const seat = (name: string, qty: number, win: number) => ({ list: [{ card: find(name)!, qty }, { card: find('Island')!, qty: 99 - qty }], win });
+    const [a, b] = tableAnswers([seat('Force of Will', 10, 5), seat('Island', 0, 5)]);
+    expect(a).toBe(0);
+    expect(b).toBeCloseTo(drawn(10, 99, 11), 10);
+    expect(tableAnswers([seat('Island', 0, 5), seat("Teferi's Protection", 10, 5)])[0]).toBe(0);
+    // Wer später gewinnt, gibt den anderen mehr Zeit.
+    expect(tableAnswers([seat('Island', 0, 8), seat('Force of Will', 5, 5)])[0]).toBeGreaterThan(tableAnswers([seat('Island', 0, 4), seat('Force of Will', 5, 5)])[0]);
   });
   it('verlinkt Partner in alphabetischer Reihenfolge', () => {
     const pair = ['Tymna the Weaver', 'Kraum, Ludevic\'s Opus'].map((n) => find(n)!);

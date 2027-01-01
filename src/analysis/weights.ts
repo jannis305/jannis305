@@ -63,7 +63,7 @@ export const MAX_ADJUST = 15;
  * Zum Einordnen der Punktzahl: die mittlere Hälfte der bewerteten Listen [von, bis].
  * Precons und die Listen für Bracket 2 bis 4 stehen in tests/reference.json, dazu kommen 37 Listen bekannter cEDH-Commander.
  */
-export const TYPICAL: [string, number, number][] = [['Precons', 34, 39], ['Bracket 2 decks', 41, 60], ['Bracket 3 decks', 46, 64], ['Bracket 4 decks', 60, 73], ['cEDH decks', 77, 90]];
+export const TYPICAL: [string, number, number][] = [['Precons', 34, 39], ['Bracket 2 decks', 41, 60], ['Bracket 3 decks', 46, 64], ['Bracket 4 decks', 60, 73], ['cEDH decks', 78, 90]];
 /** Das beste Deck aus diesen Listen. */
 export const BEST = 97;
 

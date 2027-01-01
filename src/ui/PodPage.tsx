@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { CEDH_FROM, cedhCounts } from '../analysis/cedh';
+import { CEDH_FROM, cedhCounts, tableAnswers } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
@@ -215,6 +215,16 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
 
           {result.suggestions.length > 0 && (
             <section><h2>{swaps.length || levels.weaker || levels.stronger ? 'Or change the list' : 'Change the list'}</h2>{result.suggestions.map((s) => <div key={s.lead}><p>{s.lead}</p>{s.names.length > 0 && <><p><CardNames names={s.names} /></p><p className="quiet">{s.tail}</p></>}</div>)}</section>
+          )}
+
+          {cedh && (
+            <section className="cedh">
+              <h2>Can the table stop it?</h2>
+              <p className="quiet">How likely someone else has drawn an answer that costs no mana before a deck usually wins. Extra draws and tutors come on top.</p>
+              <ul className="rows">{tableAnswers(seats.map((v) => ({ list: v.resolved.cards, win: v.analysis!.sim.win[1] }))).map((chance, i) => (
+                <li key={seats[i].saved.id}><p><span><strong>{seats[i].saved.name}</strong><small>Usually wins on Turn {turn(seats[i].analysis!.sim.win[1])}</small></span><b>{Math.round(chance * 100)}%</b></p></li>
+              ))}</ul>
+            </section>
           )}
 
           <section>

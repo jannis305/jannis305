@@ -142,7 +142,7 @@ Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App
 
 ## cEDH
 - **cEDH check** steht auf der Deckseite ab 65 Punkten oder Bracket 5. Er vergleicht schnelles Mana, Tutoren, kostenlose Antworten, Counterspells, Länder und Manakurve mit 37 Listen bekannter cEDH-Commander und zeigt, wie viele Testpartien bis Turn 3 bis 6 gewonnen sind. Die Punkte ändert er nicht. Werte: `src/analysis/cedh.ts`, von Hand nachmessen, wenn sich die Testpartien stark ändern.
-- **Pod-Vergleich:** Liegen alle Decks über dieser Grenze, kommen schnelles Mana, kostenlose Antworten und der Anteil früher Siege dazu.
+- **Pod-Vergleich:** Liegen alle Decks über dieser Grenze, kommen schnelles Mana, kostenlose Antworten und der Anteil früher Siege dazu. „Can the table stop it?“ rechnet aus, wie wahrscheinlich jemand anderes vor dem üblichen Siegzug eine kostenlose Antwort gezogen hat, nur aus Starthand und normalen Zügen.
 - **Rundentimer:** beim Start des Lebenspunkte-Zählers oder im Menü, 50 bis 90 Minuten. Er läuft weiter, wenn das Handy gesperrt ist, und zählt danach Überzeit.
 - **EDH Top 16** ist nur verlinkt. Die Seite erlaubt keine freien Abfragen, also nichts von dort auslesen.
 - **Turnierzahlen** kommen von der offiziellen Schnittstelle von TopDeck.gg, sobald es einen Schlüssel gibt (kostenlos auf topdeck.gg/developers). Er gehört als Secret `TOPDECK_API_KEY` in die Repo-Einstellungen unter „Secrets and variables“, „Actions“, niemals in den Code oder die App. Ohne Schlüssel fehlen nur die Zahlen.

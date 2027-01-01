@@ -5,7 +5,7 @@ export interface CedhRow { key: string; label: string; value: number; from: numb
 export interface CedhCheck { rows: CedhRow[]; turns: { turn: number; share: number; typical: number }[] }
 
 /** Anteil der Testpartien, die eine mittlere cEDH-Liste bis Turn 3, 4, 5 und 6 gewinnt. */
-const TYPICAL_WINS: [number, number][] = [[3, 0.03], [4, 0.15], [5, 0.38], [6, 0.56]];
+const TYPICAL_WINS: [number, number][] = [[3, 0.03], [4, 0.17], [5, 0.4], [6, 0.63]];
 
 /** Kostet kein Mana: Force of Will, Fierce Guardianship, Mental Misstep. `categorize` gibt solchen Karten die höchste Geschwindigkeit. */
 export const free = (c: Card) => {
@@ -48,3 +48,22 @@ export const CEDH_FROM = 65;
 
 /** Für den Pod-Vergleich: [schnelles Mana, kostenlose Antworten]. */
 export const cedhCounts = (list: DeckCard[]) => [fast, free].map((test) => list.reduce((s, x) => s + (test(x.card) ? x.qty : 0), 0));
+
+/** Chance, unter `seen` Karten mindestens eine von `hits` zu finden. */
+export function drawn(hits: number, size: number, seen: number): number {
+  let none = 1;
+  for (let i = 0; i < Math.min(seen, size); i++) none *= Math.max(0, size - hits - i) / (size - i);
+  return 1 - none;
+}
+const among = (list: DeckCard[], test: (c: Card) => unknown, seen: number) =>
+  drawn(list.reduce((s, x) => s + (test(x.card) ? x.qty : 0), 0), list.reduce((s, x) => s + x.qty, 0), seen);
+/** Hält andere auf, ohne Mana zu kosten. Reiner Schutz für eigene Karten zählt nicht. */
+const stops = (c: Card) => free(c) && Boolean(c.counter || c.removal);
+
+/** Wie oft die ersten sieben Karten das Wichtigste enthalten, ohne Mulligan. */
+export const opening = (list: DeckCard[]) => ([['Fast mana', fast], ['A tutor', (c: Card) => c.tutor && !c.land], ['A free answer', stops]] as [string, (c: Card) => unknown][])
+  .map(([label, test]) => ({ label, chance: among(list, test, 7) }));
+
+/** Für jedes Deck: Wie wahrscheinlich hat bis zu seinem üblichen Siegzug jemand anderes eine kostenlose Antwort gezogen? */
+export const tableAnswers = (seats: { list: DeckCard[]; win: number }[]) => seats.map(({ win }, me) =>
+  1 - seats.reduce((none, other, i) => (i === me ? none : none * (1 - among(other.list, stops, 7 + Math.max(0, Math.round(win) - 1)))), 1));
