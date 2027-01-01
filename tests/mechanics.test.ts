@@ -408,3 +408,24 @@ describe('Auslöser mit Einschränkung', () => {
     expect(turns('Reckless Impulse')).toBeLessThan(turns('Divination'));
   });
 });
+
+describe('Auslöser mit Wenn-Bedingung', () => {
+  it('liest Lebensgewinn, Commander, City\'s Blessing und „control no …“', () => {
+    expect(card('Resplendent Angel').trig![0].min).toEqual([5, 'life']);
+    expect(card('Loyal Apprentice').trig![0].min).toEqual([1, 'boss']);
+    expect(card('Twilight Prophet').trig![0].min).toEqual([10, 'all']);
+    expect(card("Inventors' Fair").trig![0].min).toEqual([3, 'Artifact']);
+    expect(card('Ophiomancer').trig!.every((t) => t.none === 'Snake')).toBe(true);
+    // Ohne fremde Karten trifft die Bedingung nie zu.
+    expect(card('Agent of Treachery').trig).toBeUndefined();
+  });
+  it('isst Food, wenn eine Karte auf Leben wartet', () => {
+    const turns = (food: number) => run({ ...card('Resplendent Angel'), cmd: 1, trig: [{ ...card('Resplendent Angel').trig![0], min: [3, 'life'] }] }, [['Plains', 60], [{ ...card('Memnite'), now: food ? { food } : undefined }, 39]]).typical;
+    expect(turns(1)).toBeLessThan(turns(0));
+  });
+  it('wartet auf die Bedingung', () => {
+    const turns = (angel: Partial<Card>) => run({ ...card('Resplendent Angel'), cmd: 1, ...angel }, [['Plains', 60], ['Memnite', 39]]).typical;
+    const free = card('Resplendent Angel').trig!.map(({ min: _, ...t }) => t);
+    expect(turns({})).toBeGreaterThan(turns({ trig: free }));
+  });
+});

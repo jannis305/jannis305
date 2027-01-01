@@ -348,7 +348,6 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   if (!out.wakes) delete out.wakes;
   if (line(/(?:^|\n)you may cast (?:noncreature |creature )?spells as though they had flash/)) out.flash = 2;
   else if (line(/(?:^|\n|, )flash(?:$|\n|,)/)) out.flash = 1;
-  const kind = (s: string) => s.replace(/historic permanent/, 'artifact').split(' ').map(singular).filter((k) => /^(Artifact|Enchantment|Creature|Land|Aura|Equipment|Token|Food|Clue|Treasure|Plains|Island|Swamp|Mountain|Forest)$/.test(k)).pop();
   if (!isSpell) {
     if (line(/(?:^|\n|, )defender\b/)) out.wall = 1;
     const stiff = line(/it gets \+x\/\+x until end of turn, where x is the difference between its power and toughness/) ?? line(/(?:^|\n|turn, )each creature(?: you control)?( with defender)?(?: with toughness greater than its power)? assigns combat damage equal to its toughness/);
@@ -423,6 +422,25 @@ const modal = (text: string) => text.replace(/((?:^|\n|— )when(?:ever)? [^\n]*
   return head + sorted[0].x;
 });
 
+/** Das letzte Wort, das eine Kartenart nennt. */
+const kind = (s: string) => s.replace(/historic permanent/, 'artifact').split(' ').map(singular).filter((k) => /^(Artifact|Enchantment|Creature|Land|Aura|Equipment|Token|Food|Clue|Treasure|Plains|Island|Swamp|Mountain|Forest)$/.test(k)).pop();
+
+/** Die Wenn-Bedingung am Anfang einer Wirkung. `null` heißt: trifft ohne Zutun fast nie zu. */
+function limit(text: string): Pick<Trigger, 'min' | 'none'> | null {
+  let m: RegExpExecArray | null;
+  if ((m = /^if you(?:'ve)? gained (?:(\w+) or more )?life this turn/.exec(text))) return { min: [m[1] ? num(m[1]) : 1, 'life'] };
+  if (/^if you have the city's blessing/.test(text)) return { min: [10, 'all'] };
+  if (/^if you control (?:your|a) commander/.test(text)) return { min: [1, 'boss'] };
+  if ((m = /^if an opponent has (\w+) or more poison counters/.exec(text))) return { min: [num(m[1]), 'poison'] };
+  if ((m = /^if you control no (\w+?)s?\b(?: with (decayed))?/.exec(text)) && m[1] !== 'untapped') return { none: m[2] ? 'Zombie' : cap(m[1]) };
+  if (/^if [^.]*(?:permanents you don't own|(?:thirty|twenty) or more (?!artifacts|creatures|lands))/.test(text)) return null;
+  if ((m = /^if you control (?:at least )?(\w+)(?: or more)? ([\w ]+?)(?:,|$)/.exec(text)) && !/different|counters|power|name|other/.test(m[2])) {
+    const k = kind(m[2]) ?? (/^(towns|gates|caves|deserts)$/.test(m[2]) ? singular(m[2]) : undefined), n = num(m[1]);
+    if (k && n > 1) return { min: [n, k] };
+  }
+  return {};
+}
+
 export function readTeam(given: string, name: string, isSpell: boolean): Partial<Card> {
   const text = modal(given);
   const out: Partial<Card> = {};
@@ -439,6 +457,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (toll && Object.keys(what).length) what.fee = price(toll[1]);
     const many = /if you control (?:at least )?(\w+) (?:or more )?(?:other )?(lands with different names|plains|islands|swamps|mountains|forests)\b/.exec(m[2]);
     if (many && !/instead/.test(m[2])) what.min = [num(many[1]) + (/other |different/.test(many[0]) ? 1 : 0), /lands/.test(many[2]) && !/is/.test(many[2].slice(0, 2)) ? 'Land' : singular(many[2])];
+    const lim = when && !what.min && (!when.rivals || /^if you control no /.test(m[2])) && /^if /.test(m[2]) && !/instead/.test(m[2]) ? limit(m[2]) : {};
+    if (lim === null) continue;
+    if (Object.keys(what).length) Object.assign(what, lim);
     const late = what.bodies && /if you control (\w+) or more lands with different names, create a (\d+)\/\d+[^.]*instead/.exec(m[2]);
     if (late) what.late = [num(late[1]) + 1, Number(late[2])];
     // Kosten im Effekt machen ihn unzuverlässig.

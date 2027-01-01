@@ -77,6 +77,8 @@ export interface Trigger {
   src?: 'exile' | 'grave' | 'away' | 'put';
   /** Nur bei Zaubern ab diesem Manawert. */
   heavy?: number;
+  /** Nur solange es keines dieser Art gibt (Ophiomancer). */
+  none?: string;
   /** Erzeugt Food- oder Clue-Token. */
   food?: number;
   clue?: number;

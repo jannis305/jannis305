@@ -142,7 +142,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
   const spells = lib.filter((c) => !c.land);
   /** Anteil der Zauber, die vermutlich aus dem Exil kommen. */
   const exiled = Math.min(0.7, lib.filter((c) => c.impulse).length / Math.max(1, spells.length));
-  const healing = [...lib, ...deck.commanders].some((c) => c.nuke || c.trig?.some((t) => t.on === 'gain' || t.by === 'life'));
+  const healing = [...lib, ...deck.commanders].some((c) => c.nuke || c.trig?.some((t) => t.on === 'gain' || t.by === 'life' || t.min?.[1] === 'life'));
   const growing = [...lib, ...deck.commanders].some((c) => c.star);
   // Zauber auf eigene Kreaturen warten auf den Commander, der sie belohnt.
   const saves = deck.commanders.some((c) => c.fan || c.refund || c.trig?.some((t) => t.on === 'aim'));
@@ -334,7 +334,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const tally = (kinds: string) => kinds.split('|').reduce((x, k) => x + count(k, true) + (k === 'Creature' ? 0 : landTypes.filter((t) => t.includes(k)).length) + (k === 'Artifact' ? treasure + foods + clues : k === 'Food' ? foods : k === 'Clue' ? clues : k === 'Treasure' ? treasure : 0), 0) +
       [...board].filter((id) => { const c = cardById.get(id); return c && !c.land && !/Creature/.test(c.type) && kinds.split('|').some((k) => c.type.includes(k)); }).length;
     /** So viel gibt es von einer Art, nach der sich eine Menge richtet. */
-    const amount = (k: string): number => k === 'Land' ? lands : k === 'hand' ? hand.length : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'x' ? lastX : k === 'life' ? healed
+    const amount = (k: string): number => k === 'Land' ? lands : k === 'hand' ? hand.length : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'x' ? lastX : k === 'all' ? lands + team() + freshBodies.length + freshTokens + rocks : k === 'boss' ? (waiting.length < cmdIds.size ? 1 : 0) : k === 'poison' ? venom / rivals : k === 'life' ? healed
       : k === 'mine' ? grave.length + spent + scrap : k === 'foes' ? 90 * rivals - shelf : k === 'graves' ? grave.length + spent + scrap + 90 * rivals - shelf
       : k === 'tribe' ? count(taste.tribe, true)
       : k.startsWith('pips:') ? [...bodies, ...freshBodies, ...[...board].map((id) => cardById.get(id)!).filter((c) => c && !/Creature/.test(c.type))].reduce((x, c) => x + [...c.pips].filter((p) => k.includes(p, 5)).length, 0)
@@ -514,7 +514,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     // Karten, die man aus dem Exil spielen darf, liegen hier auf der Hand. Ihr Anteil im Deck sagt, wie oft es zutrifft.
     const comes = (s: NonNullable<Trigger['src']>) => s === 'put' ? origin !== 'hand' && origin !== 'command' : origin === s || (s === 'away' && origin !== 'hand') || (s !== 'grave' && origin === 'hand' && rand() < exiled);
     const resolve = (t: Trigger, n = 1, might = 0): void => {
-      if (busy > 120 || (t.min && amount(t.min[1]) < t.min[0]) || (t.src && !comes(t.src))) return;
+      if (busy > 120 || (t.min && amount(t.min[1]) < t.min[0]) || (t.src && !comes(t.src)) || (t.none && tally(t.none) >= 1)) return;
       if (t.fee) {
         if (t.on === 'turn') { if (!paid.has(t)) return; }
         else { n = Math.min(n, Math.floor(mana / t.fee)); if (n < 1) return; mana -= n * t.fee; }
@@ -1180,6 +1180,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const who = bodies.find((c) => c.trig?.includes(t));
         return (who && who === front1?.card ? front1.hit : who ? size(who) + (counters.get(who) ?? 0) + anthem : 0) / 2;
       };
+      // Food essen, wenn eine Karte auf gewonnenes Leben wartet.
+      while (foods >= 1 && mana >= 2 && trigs.some((t) => t.on === 'gain' || (t.min?.[1] === 'life' && healed < t.min[0]))) { foods--; mana -= 2; heal(3); }
       for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of ? bodies.filter((c) => c.type.includes(t.of)).length : team(); if (n) resolve(t, Math.min(6, n)); }
       healed = 0;
       if (power > 0) for (const t of [...trigs]) if (t.on === 'ping' && !t.of) resolve(t);
