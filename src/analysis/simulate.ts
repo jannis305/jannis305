@@ -1114,6 +1114,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       for (const t of trigs) if (t.on === 'etb' && might >= (t.strong ?? 0) && might <= (t.weak ?? 99) && (!t.of || (self ? isOf(self, t.of) : type.includes(t.of))) && !(t.other && self && source.get(t) === self)) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
     /** Eigene Angreifer einer Art, auch „equipped“, „enchanted“ und „modified“. */
+    const seated = () => { let n = 0; for (const id of board) n += cardById.get(id)?.seats ?? 0; return n; };
     const among = (of: string) => {
       const held = gears.length ? carrier() : undefined;
       return bodies.filter((c) => of === 'Equipped' || of === 'Enchanted' ? c === held : of === 'Modified' ? c === held || Boolean(c.marks) || counters.has(c) : of === 'Commander' ? cmdIds.has(c.id) : isOf(c, of)).length;
@@ -1649,7 +1650,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const delays = (c: Card) => cmd !== undefined && mana - cost(c) + (/Artifact/.test(c.type) && !/Creature/.test(c.type) ? c.ramp ?? 0 : 0) < cost(cmd);
         const pick =
           cast.filter((c) => !delays(c) && (c.ramp || (c.lends && count(c.lends[0], true) >= 2)) && c.mv <= 4 && (turn <= 3 || sources < enough || c.mv === 0) && (!c.x || c.x.ramp)).sort((a, b) => a.mv - b.mv + (a.x ? 9 : 0) - (b.x ? 9 : 0))[0] ??
-          cast.filter((c) => c.stax).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
+          cast.filter((c) => c.stax && !delays(c)).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
         if (pick) { const c = play(pick); bonus(c); enter(c); litter(c); continue; }
 
         // Commander wie Nethroi: aufs Mutieren warten, bis sich der Graveyard lohnt, nach dem Opfern erneut.
@@ -1935,7 +1936,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       };
       // Food essen, wenn eine Karte auf gewonnenes Leben wartet.
       while (foods >= 1 && mana >= 2 && trigs.some((t) => t.on === 'gain' || (t.min?.[1] === 'life' && healed < t.min[0]))) { foods--; mana -= 2; heal(3); offered('Food Artifact Token'); }
-      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
+      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) + (t.taps ? Math.min(seated(), freshBodies.filter((c) => isOf(c, t.of)).length) : 0) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
       // Bello: große Artefakte und Verzauberungen greifen an und ziehen Karten.
       for (const { stirs } of stirrers) {
         const n = [...board].filter((id) => { const c = cardById.get(id); return c && stirred(c, stirs![0]); }).length, x = n * (stirs![1] + anthem + flares);

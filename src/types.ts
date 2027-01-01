@@ -8,6 +8,8 @@ export type Want = string;
 export interface Trigger {
   /** Braucht einen Angriff dieser Kreatur: frisch und ohne Haste geht es noch nicht. */
   fight?: 1;
+  /** „becomes tapped“: Auch frische Kreaturen lösen aus, wenn ein Vehicle oder Springleaf Drum sie tappt (Magda). */
+  taps?: 1;
   /** Höchstens einmal pro Zug. */
   once?: 1;
   /** „Another creature“: Die Karte selbst zählt nicht mit. */
@@ -564,6 +566,8 @@ export interface Card {
   twin?: string;
   /** Tappt so viele Kreaturen dieses Typs, jeder Gegner verliert so viel Leben (Lathril). */
   crew?: [number, string, number];
+  /** So viele eigene Kreaturen lassen sich hiermit auch ohne Haste tappen (Crew, Springleaf Drum). */
+  seats?: number;
   /** Tappt so viele Kreaturen oder Artefakte für eine Wirkung: [Anzahl, Typ, Wirkung, 1 = nur einmal pro Zug]. */
   taps?: [number, string, Omit<Trigger, 'on' | 'of'>, 0 | 1];
   /** Überschüssiges Mana für das Team: [Kosten, Bonus (-1 = größte Stärke), 1 = nur einmal pro Zug]. */

@@ -28,7 +28,7 @@ function shed(c: string): { of: string; dies: boolean } | null {
   return { of, dies: all || /(?<!non)creature(?! token)/.test(what) };
 }
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other' | 'zone' | 'early'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'taps' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other' | 'zone' | 'early'> | null {
   // Eigene Karten abwerfen, Karten verlassen den Graveyard, Marken kommen auf eigene Kreaturen.
   let own2 = /^you (?:cycle or |discard or cycle )?discard (?:an?|another|one or more) ?([\w, ]*?) ?(?:cards?\b|$)/.exec(c);
   if (own2) {
@@ -74,7 +74,7 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   if (c === `${own} attack`) return { on: 'turn', of: '', war: 1, fight: 1 };
   if (c === `${own} becomes tapped` || c === 'this creature becomes tapped') return { on: 'turn', of: '', fight: 1 };
   const tapping = /^an? (\w+)(?: creature)? you control becomes tapped/.exec(c);
-  if (tapping) return { on: 'attacker', of: tapping[1] === 'creature' ? '' : cap(tapping[1]) };
+  if (tapping) return { on: 'attacker', of: tapping[1] === 'creature' ? '' : cap(tapping[1]), taps: 1 };
   if (/lands? (you control )?enters?/.test(c)) return { on: 'land', of: '' };
   const basic = /^an? (plains|island|swamp|mountain|forest) (?:you control )?enters/.exec(c);
   if (basic) return { on: 'land', of: cap(basic[1]) };
@@ -1165,6 +1165,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (/^gain control of target creature/.test(taps[4])) Object.assign(e, { bodies: 1, power: 4 });
     if (/damage to each opponent/.test(taps[4]) || e.cards || e.bodies || e.proliferate || e.raise || e.put || e.seek || e.coins || e.rout || e.power || e.food) out.taps = [num(taps[2]), cap(singular(taps[3])), e, taps[1] || /activate only once/.test(taps[4]) ? 1 : 0];
   }
+  const seat = /(\{t\}, )?tap (an|two|three) untapped \w+ you control: /.exec(text), drive = /(?:^|\n)(?:crew|saddle) (\d+)/.exec(text);
+  if (seat && !isSpell) out.seats = seat[1] ? (seat[2] === 'an' ? 1 : seat[2] === 'two' ? 2 : 3) : 9;
+  else if (drive) out.seats = Math.ceil(Number(drive[1]) / 2);
   const crew = /(?:\{t\}, |(?:^|\n))tap (\w+) untapped (\w+) you control: (?:each opponent|(target player)) loses (\d+) life/.exec(text);
   if (crew) out.crew = [COUNT.indexOf(crew[1]) > 0 ? COUNT.indexOf(crew[1]) : 5, singular(crew[2]), Number(crew[4]) / (crew[3] ? 3 : 1)];
   if (/(?:^|\n)eminence/.test(text)) out.zone = 1;

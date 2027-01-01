@@ -78,3 +78,22 @@ describe('Einmaliges Mana und Suspend', () => {
     expect(log(['Jedit Ojanen'], list, 20)).toContain('Suspend ends: Ancestral Vision');
   });
 });
+
+describe('Tappen ohne Angriff', () => {
+  it('liest Crew, Springleaf Drum und „becomes tapped“', () => {
+    expect(card("Smuggler's Copter").seats).toBe(1);
+    expect(card('Parhelion II').seats).toBe(2);
+    expect(card('Springleaf Drum').seats).toBe(1);
+    expect(card('Earthcraft').seats).toBe(9);
+    expect(card('Craw Wurm').seats).toBeUndefined();
+    expect(card('Magda, Brazen Outlaw').trig).toContainEqual(expect.objectContaining({ on: 'attacker', of: 'Dwarf', taps: 1 }));
+  });
+  it('gibt Magda mit Vehicles mehr Treasures, auch für frische Dwarves', () => {
+    const first = (x: Card) => Array.from({ length: 60 }, (_, seed) => {
+      const turns = play(['Magda, Brazen Outlaw'], [['Mountain', 36], ['Dwarven Trader', 30], ['Portal to Phyrexia', 5], [x, 28]], 1, seed).example;
+      return turns.find((t) => t.events.some((e) => e.startsWith('Sacrifice 5 Treasures')))?.turn ?? 15;
+    }).reduce((s, t) => s + t, 0) / 60;
+    const car = card('Clown Car');
+    expect(first(car)).toBeLessThan(first({ ...car, seats: undefined }) - 0.2);
+  });
+});
