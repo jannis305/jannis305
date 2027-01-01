@@ -310,7 +310,7 @@ describe('Länder, Token und „choose one“', () => {
     expect(card('Field of the Dead').trig).toEqual([expect.objectContaining({ on: 'land', bodies: 1, min: [8, 'Land'] })]);
     expect(card('Valakut, the Molten Pinnacle').trig).toEqual([{ on: 'land', of: 'Mountain', per: 3, hit: 3, min: [6, 'Mountain'] }]);
     expect(card('Emeria, the Sky Ruin').trig![0].min).toEqual([7, 'Plains']);
-    expect(card('Mirkwood Bats').trig).toEqual([expect.objectContaining({ on: 'token', hit: 3 })]);
+    expect(card('Mirkwood Bats').trig).toEqual([expect.objectContaining({ on: 'sac', of: 'Token', hit: 3 }), expect.objectContaining({ on: 'token', hit: 3 })]);
     expect(card('Felidar Retreat').trig).toEqual([expect.objectContaining({ on: 'land', each: 1 })]);
     expect(card('Galadriel, Light of Valinor').trig![0].steps).toHaveLength(3);
     expect(card('Black Market Connections').trig![0]).toMatchObject({ on: 'turn', bodies: 1, cards: 1, coins: 1 });
@@ -447,7 +447,7 @@ describe('Karten, die Partien entscheiden', () => {
     expect(card("Garruk's Uprising").trig).toEqual([{ on: 'etb', of: '', strong: 4, cards: 1 }]);
     expect(card('Welcoming Vampire').trig![0]).toMatchObject({ on: 'etb', weak: 2, once: 1 });
     expect(card('Boggart Shenanigans').trig![0]).toMatchObject({ on: 'dies', hit: 1 });
-    expect(card('Marionette Apprentice').trig![0]).toMatchObject({ on: 'dies', hit: 3 });
+    expect(card('Marionette Apprentice').trig![1]).toMatchObject({ on: 'dies', hit: 3 });
     expect(card('Necrogen Mists').trig![0]).toMatchObject({ on: 'turn', rivals: 3, strip: 1 / 3 });
     expect(card('Smallpox').strip).toBe(2.5);
   });
@@ -520,5 +520,44 @@ describe('Fähigkeiten für Mana', () => {
     expect(tidy(['Land: Forest', 'Land: Forest', 'Takes about 1 permanents from opponents', 'Cast A', 'Cast A', 'Cast B', 'Takes about 2 permanents from opponents', 'Cast A']))
       .toEqual(['Land: Forest', 'Land: Forest', 'Takes about 3 permanents from opponents', 'Cast A (2 times)', 'Cast B', 'Cast A']);
     expect(tidy(['Takes about 1 permanents from opponents'])).toEqual(['Takes about 1 permanent from opponents']);
+  });
+});
+
+describe('Opfern und andere Siege', () => {
+  it('liest, was geopfert wird', () => {
+    const on = (n: string) => card(n).trig!.map((t) => `${t.on}:${t.of}`);
+    expect(on('Mirkwood Bats')).toEqual(['sac:Token', 'token:']);
+    expect(on('Korvold, Fae-Cursed King')).toEqual(['sac:', 'dies:']);
+    expect(on('Mayhem Devil')).toEqual(['sac:', 'dies:', 'strip:']);
+    expect(on('Titania, Protector of Argoth')).toEqual(['sac:Land']);
+    expect(on('The Gitrog Monster')).toEqual(['sac:Soil']);
+    expect(on('Camellia, the Seedmiser')).toContain('sac:Food');
+    expect(card('Hearthhull, the Worldseed')).toMatchObject({ raze: [1, 1, { cards: 2 }], trig: [{ on: 'sac', of: 'Land', min: [7, 'turn'], hit: 6 }] });
+  });
+  it('liest Siegbedingungen, aber nicht „you don’t lose the game“', () => {
+    const wins = (n: string) => card(n).wins;
+    expect(wins('Felidar Sovereign')).toEqual(['life', 40]);
+    expect(wins('Revel in Riches')).toEqual(['Treasure', 10]);
+    expect(wins('Halo Fountain')).toEqual(['Creature', 15, 5]);
+    expect(wins('Mechanized Production')).toEqual(['copy', 8]);
+    expect(wins('Near-Death Experience')).toBeUndefined();
+    expect(card('Phyrexian Unlife').finisher).toBeUndefined();
+    expect(card('Approach of the Second Sun')).toMatchObject({ finisher: 1, wins: ['again', 2] });
+  });
+  const win = (key: string, rest: Entry[], text = key) => {
+    const r = run('Norin the Wary', [...rest, [{ ...card(key), pips: '' }, 20]]);
+    const dull = run('Norin the Wary', [...rest, [{ ...card(key), pips: '', wins: undefined }, 20]]);
+    expect(r.typical).toBeLessThan(dull.typical);
+    expect(events(r)).toContain(`${text} wins the game`);
+  };
+  it('gewinnt ohne Schaden', () => {
+    win('Approach of the Second Sun', [['Plains', 50], ['Divination', 29]]);
+    win('Felidar Sovereign', [['Plains', 45], ['Soul Warden', 10], ['Angel of Mercy', 24]]);
+    win('Mechanized Production', [['Island', 45], ['Divination', 34]]);
+  });
+  it('holt alle Verzauberungen zurück', () => {
+    const list: Entry[] = [['Forest', 35], ['Stitcher\'s Supplier', 14], ['Overwhelming Splendor', 30], ['Replenish', 20]];
+    expect(card('Replenish').revive).toBe('Enchantment');
+    expect(events(run('Norin the Wary', list))).toMatch(/Cast Replenish\nReturns /);
   });
 });

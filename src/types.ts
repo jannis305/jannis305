@@ -16,7 +16,7 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'now';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams. */
@@ -282,6 +282,14 @@ export interface Card {
   prism?: [string, 0 | 1];
   /** Fähigkeiten für Mana: Kosten, 1 = nur einmal pro Zug, Wirkung. */
   sinks?: [number, 0 | 1, Omit<Trigger, 'on' | 'of'>][];
+  /** Opfert Länder: Kosten, 1 = nur einmal pro Zug, Wirkung (Zuran Orb, Hearthhull). */
+  raze?: [number, 0 | 1, Omit<Trigger, 'on' | 'of'>];
+  /** Opfert beim Spielen ein Land (Harrow) oder jeden Zug eines (The Gitrog Monster). */
+  tithe?: 1 | 2;
+  /** Gewinnt das Spiel: wovon, wie viel, und was es kostet (Felidar Sovereign, Revel in Riches, Halo Fountain). */
+  wins?: [string, number, number?];
+  /** Holt alle Karten dieser Art aus dem Graveyard ins Spiel (Replenish, Wake the Past). */
+  revive?: string;
   /** Opfert so viele Treasures und holt dafür eine Karte dieser Art ins Spiel (Magda). */
   spend?: [number, string];
   /** Der erste Zauber dieser Art im Zug kostet so viel weniger, mit Zuwachs pro Zug und Chance, dass es klappt (Eluge, Aminatou). */

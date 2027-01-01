@@ -11,6 +11,18 @@ const singular = (w: string) => cap(w.replace(/^elves$/, 'elf').replace(/^dwarve
 const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creature token/.exec(e)?.[1].split(/[ ,]+/).filter((w) => w && !/^(white|blue|black|red|green|colorless|and|artifact|enchantment|legendary|snow|tapped)$/.test(w)).map(cap).join(' ');
 
 
+/** Was „sacrifice“ und „put into a graveyard“ außer Kreaturen betrifft. Leer = alles, 'Soil' = Landkarten von überall. */
+function shed(c: string): { of: string; dies: boolean } | null {
+  const m = /^(?:you|an? player)(?: create or)? sacrifices? (?:an?|another|one or more)(?: other)? ([^,]*)$/.exec(c)
+    ?? /^(?:an?|another|one or more)(?: other)? (.*?)(?: you control)? (?:dies|leaves the battlefield)$/.exec(c)
+    ?? /^one or more (land) cards are put into your graveyard from anywhere$/.exec(c);
+  if (!m || /opponent|other than|without/.test(c)) return null;
+  const what = m[1], all = /\bpermanent/.test(what);
+  const kinds = [...what.replace(/creature tokens?/, 'token').matchAll(/\b(land|artifact|food|treasure|clue|token|junk)s?\b/g)].map((x) => cap(x[1]));
+  if (!all && !kinds.length) return null;
+  const of = all ? (/nontoken/.test(what) ? 'Land' : '') : /cards are put/.test(c) ? 'Soil' : kinds.join('|');
+  return { of, dies: all || /(?<!non)creature(?! token)/.test(what) };
+}
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
 function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other' | 'zone'> | null {
   const draw = /^you draw (?:a card|your (?:first or )?(second|third|fourth|fifth) card)/.exec(c);
@@ -526,6 +538,14 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (when && when.on !== 'turn' && /(?:triggers|do this) only once each turn/.test(line)) what.once = 1;
     // Nur bei einer Kartenart: etwa jede dritte abgeworfene Karte passt.
     if (when?.on === 'strip' && /discards an? (?:creature|land|noncreature)/.test(m[1])) { for (const k of ['bodies', 'power', 'cards', 'coins'] as const) if (what[k]) what[k]! *= 0.4; }
+    const lost = shed(m[1]);
+    if (lost && Object.keys(what).length && !/^(you may )?(pay|sacrifice)|unless|if it was attacking/.test(m[2])) {
+      if (/only once each turn/.test(line)) what.once = 1;
+      const late = /(?:^|\n)\d+\+ \| (?![^]*\n\d+\+ \|)/.exec(text);
+      trig.push({ on: 'sac', of: lost.of, ...(late && text.indexOf(line) > late.index ? { min: [7, 'turn'] as [number, string] } : {}), ...what });
+      if (lost.dies && when?.on !== 'dies') trig.push({ on: 'dies', of: '', ...what });
+      if (!when || !/^(?:dies|strip|token)$/.test(when.on)) continue;
+    }
     // Meist zahlt ein Teil der Gegner die Steuer.
     if (when?.rivals && /that player may pay \{\d\}\. if (?:the player|that player|they) do(?:es)?n't, you create a treasure/.test(m[2])) { trig.push({ on: 'turn', of: '', rivals: 1.5, coins: 1 }); continue; }
     if (when?.rivals) {
@@ -653,6 +673,26 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (quest) out.quest = [num(quest[1]), Number(quest[2])];
   const awaken = /when (?:this creature|[\w' ]+) enters, each noncreature artifact you control becomes a (?:\d+\/\d+|[^.]*base power and toughness) ?(\d+)?[^.]*until end of turn/.exec(text);
   if (awaken) out.awaken = Number(awaken[1] ?? /becomes a (\d+)\//.exec(text)?.[1] ?? 0) || undefined;
+  const razed = isSpell ? null : /(?:^|\n)(?:\d+\+ \| )?((?:\{[^}t]+\})*)(?:, )?(\{t\}, )?sacrifice a land: ([^\n]*)/.exec(text);
+  if (razed && !/^add/.test(razed[3])) out.raze = [razed[1] ? price(razed[1]) : 0, razed[2] ? 1 : 0, effect(razed[3])];
+  if (/unless you sacrifice a land/.test(text)) out.tithe = 2;
+  else if (/as an additional cost to cast this spell, sacrifice a land|(?:^|\n)sacrifice a land\. search|you may sacrifice a land\. if you do, search/.test(text)) out.tithe = 1;
+  const revive = /return (?:all|each|any number of) ((?:aura|artifact|enchantment|nonland permanent)[^.]*?)(?: and planeswalker)? cards?[^.]* from (?:your graveyard|all graveyards) to the battlefield/.exec(text);
+  if (revive && !/planeswalker abilities/.test(text) && !out.walk && !out.raise) out.revive = /permanent/.test(revive[1]) ? '' : (revive[1].match(/aura|artifact|enchantment|creature/g) ?? []).map(cap).join('|');
+  const win = text.replace(/"[^"]*"/g, '').split('\n').find((l) => /you win the game/.test(l));
+  if (win) {
+    const own = /\b(\w+) or more (?:[\w+/]+ )?counters on (?:it|this)/.exec(win), have = /\bif you (?:control|have) (?:exactly )?(\w+)(?: or more)? ([\w ]+?)(?: with different names| in your hand| in hand)?,/.exec(win);
+    const many = (x: string) => ({ thirteen: 13, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50 } as Record<string, number>)[x] ?? num(x);
+    if (/library (?:with|has) no cards|while your library has no cards/.test(win)) out.wins = ['empty', 0];
+    else if (/you've cast another spell named/.test(win)) out.wins = ['again', 2];
+    else if (/same name as one another/.test(win)) { out.wins = ['copy', many(/(\w+) or more/.exec(win)![1])]; (out.trig ??= []).push({ on: 'turn', of: '', coins: 1, gold: 1 }); }
+    else if (own && /at the beginning of your upkeep, (?:you may )?put an? \w+ counter on this/.test(text)) out.wins = ['tick', many(own[1])];
+    else if (/untap (\w+) tapped creatures you control: you win/.test(win)) out.wins = ['Creature', 15, 5];
+    else if (have && /^at the beginning of your (?:upkeep|end step)/.test(win)) {
+      const n = many(have[1]) || Number(have[1]), what = have[2].trim();
+      if (n >= 30 && what === 'life') out.wins = ['life', n]; else if (n && /^cards?$/.test(what)) out.wins = ['hand', n]; else if (n && what !== 'life' && /^[a-z]+$/.test(what)) out.wins = [singular(what), n];
+    }
+  }
   if (back) out.relands = 1;
   else if (isSpell && /sacrifice any number of lands\. search your library for up to that many land cards/.test(text)) out.relands = 2;
   const nuke = /(?:^|\n)pay (\d+) life: [^.\n]*deals \d+ damage to any target/.exec(text);
