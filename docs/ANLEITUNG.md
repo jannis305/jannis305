@@ -54,6 +54,9 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Krark-Clan Ironworks (`smelt`) und Altäre zahlen fehlendes Mana für Combos, Commander und teure Karten.
 - Tutoren (`hunt`) finden nur, was ihr Text erlaubt, und nur, was noch in der Bibliothek ist. Combo-Teile, die einmal wirken, bleiben auf der Hand, bis die Combo fertig ist.
 - Zauber von der Bibliothek (`topcast`): Mystic Forge, Bolas's Citadel. Karten gegen Leben (`bleed`): Ad Nauseam, Necropotence, Griselbrand.
+- Rituale (`burst`) zahlen den Commander, Combos, Karten gegen Leben und den Tutor für das letzte Combo-Teil. Fehlt nur noch ein Teil, bleiben sie dafür auf der Hand. Spirit Guides (`exile`) kosten nichts.
+- Tutoren auf dem Commander wirken beim Eintreten, wenn sie sicher sind: Godo legt Helm of the Host direkt ins Spiel. Combos mit Ausrüstung kosten zusätzlich das Anlegen.
+- Karten wie Rhystic Study ziehen je Gegner: Kostet der Ausweg {1}, zahlt etwa jeder zweite, bei {4} jeder fünfte. Geschätzt, nicht gemessen. The One Ring (`climb`) zieht jeden Turn eine Karte mehr, Tymna (`reach`) eine je Gegner, höchstens so viele, wie Kreaturen angreifen.
 - Ring (`tempt`): ab zwei Versuchungen Karte ziehen und abwerfen beim Angriff, ab vier 3 Leben je Gegner. Dungeons (`venture`, mit Initiative `lead`): vier Räume wie in der Lost Mine, mit Initiative fünf wie in der Undercity, die Wirkungen sind vereinfacht.
 - Rad-Marken (`rads`): Gegner verlieren je Zug knapp zwei Drittel ihrer Marken als Leben. Dabei und bei anderem Millen lösen Karten mit `on: 'milled'` aus (The Wise Mothman).
 - Zauber aus dem Graveyard (`recite`): Mizzix's Mastery, Kess, Torrential Gearhulk. Jeder Zauber geht danach ins Exil. Training Grounds und Co. (`eases`) senken die Kosten von Fähigkeiten.
@@ -96,6 +99,12 @@ Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Pu
 - `src/data/manaCost.ts`: Manakosten als Symbole und die Deckliste nach Kartentypen. In `cards.json` steht `cost` nur, wenn sich die gedruckten Kosten nicht aus `mv` und `pips` ergeben (X, Hybrid, Phyrexian, ohne Kosten).
 - `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (7 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen. In Grenze und Alegreya Sans sind gleich hohe Ziffern (`lnum`) fest eingestellt, weil das Deckbild (`src/ui/cardImage.ts`) sie sonst nicht nutzen kann.
 - Keine Schriften, Logos oder Bilder von Wizards verwenden. Der Hinweis auf die Fan Content Policy steht unten in den Settings und muss bleiben.
+
+## Punktzahl einordnen
+„Where … points stand“ auf der Deckseite zeigt, wo Precons, Decks für Bracket 2 bis 4 und cEDH-Listen liegen (`TYPICAL` in `src/analysis/weights.ts`). Ein Test schlägt an, wenn die Bereiche für Precons und Bracket 2 bis 4 nicht mehr stimmen. Den Bereich für cEDH und den Bestwert nach größeren Änderungen an den Testpartien von Hand nachmessen.
+
+## Symbol
+`public/icon.svg` ist die Vorlage. Daraus stammen `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (mit Rand, Android schneidet es zu) und `apple-touch-icon.png` (ohne runde Ecken). Die PNGs gehören nicht zum Offline-Paket.
 
 ## Spieler und Deckwechsel
 Jedes Deck kann einem Spieler gehören. In der Runde spielt jeder höchstens eines davon. Passt die Runde nicht, sucht `src/analysis/suggestSwaps.ts` unter den anderen Decks derselben Spieler nach Wechseln, möglichst nur einem. Dazu kommen ausgeglichene Runden, die insgesamt schwächer oder stärker sind.

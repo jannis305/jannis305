@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { record, type Game } from '../analysis/gameLog';
 import { adjusted, graded } from '../analysis/score';
-import { AXES, AXIS_LABELS, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
+import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
 import { resolveSaved, type DeckView } from '../data/useAnalyses';
@@ -13,6 +13,7 @@ import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symb
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { LastChange } from './LastChange';
+import { Standing } from './Standing';
 import { SwapTest, type Wish } from './SwapTest';
 import { CardImpact, CardsToTry } from './CardImpact';
 import type { Impact, Impacts } from '../analysis/cardImpact';
@@ -105,6 +106,8 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
       {banned.length > 0 && <p className="quiet">Banned in Commander: {banned.join(', ')}</p>}
+
+      <Standing points={points} tuned={countChanges(settings, DEFAULTS) > 0} />
 
       {before && old && <LastChange key={JSON.stringify([before, saved.text, a.sim.players, settings])} old={old} now={resolved} analysis={a}
         onTry={() => onTry(before.text, before.commanders)} onRestore={() => onPatch(before)} />}

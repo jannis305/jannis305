@@ -8,10 +8,12 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png'],
+      includeAssets: ['icon.svg'],
+      // Die großen Symbole lädt das Gerät nur beim Installieren.
+      includeManifestIcons: false,
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'], maximumFileSizeToCacheInBytes: 20_000_000,
         // Bilder gibt es nur auf Wunsch. Einmal geladen, bleiben sie auf dem Handy.
-        globIgnores: ['**/art.json'],
+        globIgnores: ['**/art.json', '**/*.png'],
         runtimeCaching: [
           { urlPattern: /\/art\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'art-index' } },
           { urlPattern: /^https:\/\/cards\.scryfall\.io\/art_crop\//, handler: 'CacheFirst', options: { cacheName: 'art', expiration: { maxEntries: 80 }, cacheableResponse: { statuses: [200] } } },
@@ -26,7 +28,8 @@ export default defineConfig({
         theme_color: '#1a1d20',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
     }),

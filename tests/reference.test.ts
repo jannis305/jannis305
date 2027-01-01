@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { analyze, type Analysis } from '../src/analysis/score';
 import { comparePod } from '../src/analysis/comparePod';
-import { DEFAULTS, type Settings } from '../src/analysis/weights';
+import { DEFAULTS, TYPICAL, type Settings } from '../src/analysis/weights';
 import type { Deck } from '../src/types';
 import { loadData, loadReference } from './reference';
 
@@ -43,6 +43,14 @@ describe('Referenzdecks', () => {
     const names = [...new Set(ref.filter((r) => r.level === 'core' && HOLDOUT.includes(r.commander) === held).map((r) => r.commander))];
     const pairs = names.flatMap((c) => [1, 2, 3].map((i) => get(c, LEVELS[i]).raw - get(c, LEVELS[i - 1]).raw));
     expect(pairs.filter((d) => d > 0).length / pairs.length).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('nennt auf der Deckseite Punktebereiche, die noch stimmen', () => {
+    for (const [i, level] of ['precon', 'core', 'upgraded', 'optimized'].entries()) {
+      const xs = ref.filter((r) => r.level === level).map((r) => get(r.commander, level).raw).sort((a, b) => a - b);
+      expect(Math.abs(xs[Math.floor(xs.length / 4)] - TYPICAL[i][1]), level).toBeLessThanOrEqual(3);
+      expect(Math.abs(xs[Math.floor(xs.length * 0.75)] - TYPICAL[i][2]), level).toBeLessThanOrEqual(3);
+    }
   });
 
   it('stellt Stax-Decks klar über Precons und warnt vor ihnen', () => {

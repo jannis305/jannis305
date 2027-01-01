@@ -173,7 +173,11 @@ const gcs = out.filter((c) => c.gc);
 const missing = ['ramp', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'mld', 'extraTurn', 'stax'].filter((k) => !out.some((c) => k in c));
 if (missing.length) throw new Error(`Kategorien ohne Karten: ${missing.join(', ')}. Haben sich die Tags geändert?`);
 
-const packed = packCombos(variants, await comboTemplates(variants));
+const equips = new Map(cards.flatMap((c) => {
+  const m = /^Equip (?:\{(\d+)\})?((?:\{[^}\d]+\})*)/m.exec(c.oracle_text ?? '');
+  return m ? [[c.name, Number(m[1] ?? 0) + (m[2].match(/\{/g) ?? []).length] as const] : [];
+}));
+const packed = packCombos(variants, await comboTemplates(variants), equips);
 // Bekannte Zwei-Karten-Combos als Stichprobe: Fehlt eine, stimmt die Einstufung nicht mehr.
 const twoCard = new Set(packed.list.filter((x) => x[3] & 1).map((x) => x[0].map((i) => packed.names[i]).sort().join('|')));
 for (const pair of [["Demonic Consultation", "Thassa's Oracle"], ['Exquisite Blood', 'Sanguine Bond'], ['Basalt Monolith', 'Kinnan, Bonder Prodigy'], ['Priest of Titania', 'Staff of Domination']]) {

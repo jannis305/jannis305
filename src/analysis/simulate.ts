@@ -239,7 +239,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     let pileTimes = 1, morePiles = 0, marked = 0;
     let haste = false, quick = false, times = 1, strikes = 1, tokenTimes = 1, anthem = 0, overrun = 0, tokens = 0, freshTokens = 0, drawn = 0, busy = 0;
     const trigs: Trigger[] = [];
-    const source = new Map<Trigger, Card>(), echoes: Card[] = [], split = new Map<Trigger, number>();
+    const source = new Map<Trigger, Card>(), echoes: Card[] = [], split = new Map<Trigger, number>(), climbs = new Map<Trigger, number>();
     /** So oft löst eine Fähigkeit zusätzlich aus, z. B. mit Isshin oder Harmonic Prodigy. */
     const again2 = (t: Trigger) => echoes.reduce((x, { echo }) => {
       const [on, who] = echo!, by = source.get(t);
@@ -893,7 +893,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         say('Extra combat phase');
       }
       if (t.heal && t.on !== 'gain') for (let i = 0; i < Math.min(n, 10); i++) heal(t.heal * k);
-      for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < 5; i++) { drawn++; extraCard(); }
+      if (t.reach) n *= Math.min(rivals, team());
+      if (t.climb) { const up = (climbs.get(t) ?? 0) + 1; climbs.set(t, up); n *= up; }
+      for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < (t.climb ? 9 : 5); i++) { drawn++; extraCard(); }
       if (t.toss) toss(Math.min(99, t.toss * n));
       for (let i = (t.soil ?? 0) * n; i > 0 && scrap > 0; i--) unearth();
     };
@@ -1547,16 +1549,26 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const dug = slots.length ? [...relics, ...grave].filter((c) => slot(c) >= 0) : [];
         const reach = (id: string) => board.has(id) || hand.some((c) => c.id === id) || waiting.some((c) => c.id === id) || dug.some((c) => c.id === id);
         const reserve = meltable();
-        const burst = hand.reduce((s, c) => s + (c.burst && c.mv <= mana ? c.burst : 0), 0);
+        /** Einmaliges Mana auf der Hand: Lotus Petal zahlt Dark Ritual. */
+        const fuel = () => hand.filter((c) => c.burst).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
+        const burst = fuel().reduce((s, c) => s + ((c.exile ? 0 : c.mv) <= mana + s ? c.burst! : 0), 0);
+        const ignite = (price: number) => {
+          for (const b of fuel()) {
+            if (mana >= price) return;
+            if ((b.exile ? 0 : b.mv) > mana) continue;
+            take(b); mana += b.burst!; say(`${b.exile ? 'Exiles' : 'Cast'} ${front(b)}`);
+            if (!b.exile) casted(b);
+          }
+        };
 
         /** Combos, denen höchstens zwei Teile fehlen: alle Teile und die fehlenden. */
-        const near: { missing: number; ids: string[]; lack: string[] }[] = [];
+        const near: { missing: number; ids: string[]; lack: string[]; price: number }[] = [];
         let bestMissing = 99;
         for (const co of combos) {
           // Fehlt ein Zusatzteil, gilt jede passende Karte als gesucht.
           const lacking = co.needs.filter((n) => !n.some((c) => reach(c.id)));
           const away = co.ids.filter((id) => !reach(id)), missing = away.length + lacking.length;
-          if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra], lack: [...away, ...extra] }); }
+          if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra], lack: [...away, ...extra], price: co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) }); }
           bestMissing = Math.min(bestMissing, missing);
           if (missing) continue;
           // Zusatzteile wie „eine Persist-Kreatur“ müssen wirklich da sein. Was nicht prüfbar ist, klappt in zwei von drei Zügen.
@@ -1570,6 +1582,29 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         need = new Set(close.flatMap((x) => x.ids));
         // Combo-Teile, die nur einmal wirken, warten auf die anderen: Demonic Consultation, Thassa's Oracle.
         const held = new Set(turn < 12 ? near.flatMap((x) => x.ids).filter((id) => oneShot.has(id)) : []);
+        /** Sucht das fehlende Combo-Teil, sonst die beste Karte, die der Text erlaubt. */
+        const search = (tutor: Card) => {
+          const [kinds, max, min, sure, field] = tutor.hunt ?? ['', 99, 0, 0];
+          const suits = (c: Card) => c.mv <= max && c.mv >= min && (!kinds || kinds.split('|').some((g) => g.split('+').every((k) => c.type.includes(k))));
+          const get = (at: number) => { const [c] = order.splice(at, 1); if (field && sure && !c.land && !/Instant|Sorcery/.test(c.type)) { say(`Finds ${front(c)}`); via('put', () => enter(c)); } else hand.push(c); };
+          const at = [...new Set(near.sort((a, b) => a.missing - b.missing).flatMap((x) => x.lack))].map((id) => order.indexOf(cardById.get(id)!, next)).find((i) => i >= next && suits(order[i]));
+          const chance = sure ? 1 : tutor.tutor!;
+          if (at !== undefined && rand() < chance) get(at);
+          else if (tutor.bury && buries) {
+            for (let k = 0; k < tutor.bury; k++) {
+              let at = -1;
+              for (let i = next; i < order.length; i++) if (/Creature/.test(order[i].type) && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
+              if (at >= 0) { grave.push(...order.splice(at, 1)); churn(); }
+            }
+          }
+          else if (rand() < chance) {
+            // Ohne Combo-Teil die beste Karte holen, die nächsten Zug bezahlbar ist.
+            let at = -1;
+            for (let i = next; i < order.length; i++) if (!order[i].land && !order[i].tutor && suits(order[i]) && ((field && sure) || order[i].mv <= sources + 2) && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
+            if (at >= 0) get(at);
+          }
+        };
+        const ask = (tutor: Card) => { take(tutor); mana -= cost(tutor); enter(tutor); say(`Tutor: ${front(tutor)}`); search(tutor); };
         // Sisay und Kinnan bringen Karten direkt ins Spiel. Liegt eine Combo bereit, geht das Mana in sie.
         if (!step && bestMissing) sink(true);
 
@@ -1591,7 +1626,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           return c.x ? solid(c, twofoldX(k)) : c;
         };
         const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
-        const castable = (c: Card) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
+        // Fehlt nur noch ein Combo-Teil, bleiben die Rituale für die Combo.
+        const thrifty = (c: Card) => bestMissing <= 1 && !close.some((x) => x.ids.includes(c.id));
+        const castable = (c: Card) => cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
         const cmd = waiting.find(castable);
         // Ramp kommt zuerst, aber nicht, wenn dadurch der Commander einen Zug später kommt.
         const delays = (c: Card) => cmd !== undefined && mana - cost(c) + (/Artifact/.test(c.type) && !/Creature/.test(c.type) ? c.ramp ?? 0 : 0) < cost(cmd);
@@ -1604,9 +1641,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const boss = waiting.find((c) => c.mutRaise);
         // Einmaliges Mana (Dark Ritual) hilft beim Mutieren.
         if (boss && mana < boss.mutate! + tax && mana + burst >= boss.mutate! + tax && bodies.length + freshBodies.length > 0 && ripe(boss.mutRaise!)) {
-          const b = hand.find((c) => c.burst && c.mv <= mana)!;
-          take(b); mana += b.burst!; say(`Cast ${front(b)}`); casted(b);
-          if (/Creature/.test(b.type) && !ghosts.has(b)) grave.push(b);
+          ignite(boss.mutate! + tax);
           continue;
         }
         const hulk = outlets ? [...freshBodies, ...bodies].find((c) => c.legacy || (c.last && c !== pile && !cmdIds.has(c.id) && loss(c) < 0)) : undefined;
@@ -1651,8 +1686,15 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             continue;
           }
         }
+        // Ein Ritual lohnt sich für Ad Nauseam, Necropotence und für den Tutor, der die Combo fertig macht, wenn sie danach bald bezahlbar ist.
+        const plan = burst > 0 ? hand.filter((c) => !c.land && !held.has(c.id) && !c.burst && cost(c) > mana && cost(c) <= mana + burst && payable(c) &&
+          (c.bleed || (c.tutor && c.hunt?.[3] && bestMissing === 1 && close.some((x) => x.price <= sources + 1 + mana + burst - cost(c))))).sort((a, b) => Number(Boolean(b.bleed)) - Number(Boolean(a.bleed)) || cost(a) - cost(b))[0] : undefined;
+        if (plan) {
+          ignite(cost(plan));
+          if (mana >= cost(plan)) { if (plan.bleed) { play(plan); bonus(plan); enter(plan); litter(plan); } else ask(plan); continue; }
+        }
         if (cmd) {
-          if (cost(cmd) > mana) for (const b of hand.filter((c) => c.burst && c.mv <= mana)) { take(b); mana += b.burst!; }
+          ignite(cost(cmd));
           waiting.splice(waiting.indexOf(cmd), 1);
           mana -= cost(cmd) + (cmd.mutRaise ? tax : 0);
           if (cmd.mutRaise) pile = cmd;
@@ -1660,6 +1702,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           if (cmd.x) { mana -= k * cmd.x.n; lastX = k; }
           say(`Commander: ${front(cmd)}${cmd.x ? `, X = ${k}` : ''}`);
           via('command', () => { casted(cmd); enter(cmd.x ? solid(cmd, k) : cmd, true); });
+          // Godo sucht beim Eintreten, Sisay nicht.
+          if (cmd.tutor && cmd.hunt?.[3]) search(cmd);
           continue;
         }
         // Green Sun's Zenith und Co. legen die gesuchte Karte gleich ins Spiel.
@@ -1683,29 +1727,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           }
         }
         const tutor = cast.find((c) => c.tutor && !c.legacy && !c.swaps && !c.x?.find);
-        if (tutor) {
-          take(tutor); mana -= cost(tutor); enter(tutor);
-          say(`Tutor: ${front(tutor)}`);
-          const [kinds, max, min, sure] = tutor.hunt ?? ['', 99, 0, 0];
-          const suits = (c: Card) => c.mv <= max && c.mv >= min && (!kinds || kinds.split('|').some((g) => g.split('+').every((k) => c.type.includes(k))));
-          const at = [...new Set(near.sort((a, b) => a.missing - b.missing).flatMap((x) => x.lack))].map((id) => order.indexOf(cardById.get(id)!, next)).find((i) => i >= next && suits(order[i]));
-          const chance = sure ? 1 : tutor.tutor!;
-          if (at !== undefined && rand() < chance) hand.push(...order.splice(at, 1));
-          else if (tutor.bury && buries) {
-            for (let k = 0; k < tutor.bury; k++) {
-              let at = -1;
-              for (let i = next; i < order.length; i++) if (/Creature/.test(order[i].type) && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
-              if (at >= 0) { grave.push(...order.splice(at, 1)); churn(); }
-            }
-          }
-          else if (rand() < chance) {
-            // Ohne Combo-Teil die beste Karte holen, die nächsten Zug bezahlbar ist.
-            let at = -1;
-            for (let i = next; i < order.length; i++) if (!order[i].land && !order[i].tutor && suits(order[i]) && order[i].mv <= sources + 2 && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
-            if (at >= 0) hand.push(...order.splice(at, 1));
-          }
-          continue;
-        }
+        if (tutor) { ask(tutor); continue; }
         const holder = carrier();
         const ready = holder && (!geared || cmdIds.has(holder.id));
         const arm = ready ? idle.filter((c) => (arms ? 0 : c.gear!.equip!) <= mana).sort((a, b) => b.gear!.up + (b.gear!.twice ? 5 : 0) - a.gear!.up - (a.gear!.twice ? 5 : 0))[0] : undefined;
@@ -1722,6 +1744,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           if (c.storm && storming < 3 && turn < 12) return false;
           if (c.wheel) return hand.length <= 4 || trigs.some((t) => t.on === 'toss' || t.on === 'strip' || (t.on === 'draw' && !t.nth));
           if (c.toss && hand.length < 2) return false;
+          if (c.burst && !c.trig && thrifty(c)) return false;
           if (c.now?.recite && /Instant|Sorcery/.test(c.type)) return scrolls.some((x) => x.mv >= Math.min(3, c.mv));
           if (c.relands === 2 || (c.relands && !/Creature/.test(c.type))) return c.relands === 2 ? lands >= 6 && trigs.some((t) => t.on === 'land') : scrap >= 2;
           if (c.aims && saves && !fans && !refunds && !heroic) return false;

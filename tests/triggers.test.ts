@@ -25,7 +25,7 @@ describe('Auslösende Fähigkeiten', () => {
   it('zählt Auslöser der Gegner nur, wenn sie dir helfen', () => {
     expect(readTeam('whenever an opponent casts a spell, create a 1/1 white soldier creature token.', 'X', false).trig).toEqual([{ on: 'turn', of: '', rivals: 3, kin: 'Soldier', bodies: 1, power: 1 }]);
     expect(readTeam('whenever an opponent casts a spell, that player draws a card.', 'X', false).trig).toBeUndefined();
-    expect(readTeam('whenever an opponent casts a spell, you may draw a card unless that player pays {1}.', 'X', false).trig).toBeUndefined();
+    expect(readTeam('whenever an opponent casts a spell, you may draw a card unless that player pays {1}.', 'X', false).trig).toEqual([{ on: 'turn', of: '', rivals: 1.5, cards: 1 }]);
     expect(card('Vazi, Keen Negotiator').trig).toBeUndefined();
   });
 });
@@ -72,7 +72,7 @@ describe('Burn', () => {
     expect(card('Fate Unraveler').trig?.[0]).toMatchObject({ rivals: 3, hit: 1, per: 1 });
     expect(card('Roiling Vortex').trig).toEqual([{ on: 'turn', of: '', rivals: 3, hit: 1, per: 1 }]);
     expect(card('Blood Seeker').trig?.[0]).toMatchObject({ rivals: 1.5, hit: 1 });
-    expect(card('Rhystic Study').trig).toBeUndefined();
+    expect(card('Rhystic Study').trig).toEqual([{ on: 'turn', of: '', rivals: 1.5, cards: 1 }]);
   });
   const ob = (extra: string) => simulate({
     name: 'x', commanders: [card('Ob Nixilis, Captive Kingpin')], combos: [],

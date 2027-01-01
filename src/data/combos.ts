@@ -27,8 +27,11 @@ const MAX_TWO_CARD_MANA = 14;
 /** Endloses Mana gewinnt erst mit einem Abnehmer und zählt deshalb nur, wenn die Combo selbst fast nichts kostet. */
 const MAX_MANA_COMBO = 4;
 
-/** `templates`: je Bedingung die passenden Kartennamen. Fehlt eine, gilt sie als nicht prüfbar. */
-export function packCombos(variants: ApiVariant[], templates: Map<string, string[]> = new Map()): ComboFile {
+/**
+ * `templates`: je Bedingung die passenden Kartennamen. Fehlt eine, gilt sie als nicht prüfbar.
+ * `equips`: Kosten zum Anlegen. Spellbook setzt voraus, dass die Ausrüstung schon getragen wird.
+ */
+export function packCombos(variants: ApiVariant[], templates: Map<string, string[]> = new Map(), equips: Map<string, number> = new Map()): ComboFile {
   const names = new Map<string, number>();
   const results = new Map<string, number>();
   const ref = (m: Map<string, number>, k: string) => { if (!m.has(k)) m.set(k, m.size); return m.get(k)!; };
@@ -42,7 +45,7 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
     const shown = [...out].sort((a, b) => Number(DIRECT.test(b)) - Number(DIRECT.test(a)) || Number(MANA.test(b)) - Number(MANA.test(a)));
     const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [
-      v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0), v.manaValueNeeded,
+      v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0), v.manaValueNeeded + v.uses.reduce((s, u) => s + (equips.get(u.card.name) ?? 0), 0),
       (two ? 1 : 0) | (wins ? 2 : 0) | (!wins && out.some((r) => ETB.test(r)) ? 4 : 0), shown.slice(0, 2).map((r) => ref(results, r)), v.uses.findIndex((u) => u.mustBeCommander),
       ...(needs.length ? [needs] as [number[]] : [] as []),
     ];

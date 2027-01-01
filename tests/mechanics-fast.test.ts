@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { simulate } from '../src/analysis/simulate';
+import type { Card } from '../src/types';
+import { card, data, run, type Entry } from './play';
+
+const play = (commanders: string[], list: Entry[], n = 400, seed = 0, players = 4) => {
+  const cmds = commanders.map((c) => card(c)), main = list.map(([c, qty]) => ({ card: typeof c === 'string' ? card(c) : c, qty }));
+  return simulate({ name: 'x', commanders: cmds, main, combos: data.combos.find([...cmds, ...main.map((m) => m.card)], cmds) }, n, seed, players);
+};
+const log = (commanders: string[], list: Entry[], games = 60) => Array.from({ length: games }, (_, seed) => play(commanders, list, 1, seed).example.flatMap((t) => t.events)).flat().join('\n');
+
+describe('Schnelle Decks', () => {
+  it('liest Karten, die mit den Gegnern oder mit der Zeit wachsen', () => {
+    expect(card('Rhystic Study').trig).toEqual([{ on: 'turn', of: '', rivals: 1.5, cards: 1 }]);
+    expect(card('Esper Sentinel').trig).toEqual([{ on: 'turn', of: '', rivals: 0.75, cards: 1 }]);
+    expect(card('Mystic Remora').trig?.[0].rivals).toBeCloseTo(1.2);
+    expect(card('The One Ring').trig).toEqual([{ on: 'turn', of: '', tap: 1, cards: 1, climb: 1 }]);
+    expect(card('Tymna the Weaver').trig).toEqual([{ on: 'turn', of: '', reach: 1, cards: 1 }]);
+    expect(card("Yawgmoth's Will").now?.recite).toEqual([99, 3, 1, 0]);
+  });
+  it('behandelt Spirit Guides als einmaliges Mana aus der Hand', () => {
+    for (const n of ['Simian Spirit Guide', 'Elvish Spirit Guide']) { expect(card(n)).toMatchObject({ burst: 1, exile: 1 }); expect(card(n).ramp).toBeUndefined(); }
+  });
+  it('zieht mit The One Ring jeden Turn mehr', () => {
+    const list = (c: Card): Entry[] => [['Command Tower', 45], [c, 20], ['Steel Overseer', 34]];
+    const flat = { ...card('The One Ring'), trig: [{ on: 'turn' as const, of: '', tap: 1 as const, cards: 1 }] };
+    expect(run('Breya, Etherium Shaper', list(card('The One Ring'))).cards).toBeGreaterThan(run('Breya, Etherium Shaper', list(flat)).cards * 1.3);
+  });
+  it('zieht mit Tymna je getroffenem Gegner eine Karte', () => {
+    const list: Entry[] = [['Command Tower', 42], ['Memnite', 57]];
+    const cards = (players: number) => play(['Tymna the Weaver'], list, 400, 0, players).cards;
+    expect(cards(4)).toBeGreaterThan(cards(2) * 1.5);
+  });
+  it('bezahlt mit Ritualen Necropotence und den Tutor für das letzte Combo-Teil', () => {
+    expect(log(['Tymna the Weaver'], [['Command Tower', 40], ['Dark Ritual', 25], ['Necropotence', 34]])).toMatch(/Cast Dark Ritual\nCast Necropotence/);
+    expect(log(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], [['Command Tower', 40], ['Dark Ritual', 25], ["Thassa's Oracle", 8], ['Demonic Consultation', 1], ['Grim Tutor', 25]])).toMatch(/Cast Dark Ritual\nTutor: Grim Tutor/);
+  });
+  it('sucht mit dem Commander, wenn er eintritt: Godo holt Helm of the Host', () => {
+    const list: Entry[] = [['Command Tower', 45], ['Helm of the Host', 1], ['Sol Ring', 10], ['Ornithopter', 43]];
+    expect(log(['Godo, Bandit Warlord'], list)).toContain('Finds Helm of the Host');
+    expect(play(['Godo, Bandit Warlord'], list).typical).toBeLessThan(play(['Godo, Bandit Warlord'], [['Command Tower', 45], ['Sol Ring', 10], ['Ornithopter', 44]]).typical);
+  });
+  it('rechnet das Anlegen der Ausrüstung zu den Kosten der Combo', () => {
+    const helm = data.combos.find([card('Godo, Bandit Warlord'), card('Helm of the Host')], [card('Godo, Bandit Warlord')])[0];
+    expect(helm.mana).toBe(5);
+  });
+});

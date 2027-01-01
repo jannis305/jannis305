@@ -166,7 +166,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const upkeep = fee ? (fee[1].match(/\{[^}]+\}/g) ?? []).reduce((x, s) => x + (Number(s.slice(1, -1)) || 1), 0) : 0;
   if (!isLand) {
     const sacrifices = /sacrifice (this artifact|this creature|this token|~)/.test(text) || (taps && /sacrifice/.test(taps[0]));
-    if (taps && !isSpell) {
+    if (/^exile (?:this card|~) from your hand: add \{/m.test(text)) { c.burst = 1; c.exile = 1; }
+    else if (taps && !isSpell) {
       const out = Math.max(symbols - upkeep, /for each color among permanents you control/.test(text) ? 2 : 0, /two mana|two/.test(taps[1]) ? 2 - upkeep : 0, /three mana/.test(taps[1]) ? 3 : upkeep && !/for each|x mana|that much|equal to/.test(taps[1]) ? 0 : 1);
       if (sacrifices && /, sacrifice[^:]*: add/.test(text)) c.burst = Math.max(0, out - mv);
       else if (out) c.ramp = out;

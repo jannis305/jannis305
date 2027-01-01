@@ -407,3 +407,12 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .menu .row { margin: .75rem 0; }
 .choices { display: grid; gap: .5rem; margin: 1rem 0; }
 .choices .banner { margin: 0; }
+
+/* Einordnung der Punktzahl */
+.standing ul { margin: .5rem 0; padding: 0; list-style: none; }
+.standing li { display: grid; grid-template-columns: 7.6rem 1fr 3.1rem; align-items: center; gap: .6rem; margin: 0; font-variant-numeric: lining-nums tabular-nums; }
+.standing li > :last-child { text-align: right; }
+.standing .span { position: relative; height: 2rem; }
+.standing .span::before { content: ''; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: var(--track); }
+.standing .span i { position: absolute; top: calc(50% - 5px); height: 10px; border-radius: 4px; background: var(--accent); }
+.standing .span b { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 2px 0 0 var(--bg), -2px 0 0 var(--bg); }

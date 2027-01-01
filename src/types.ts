@@ -57,6 +57,10 @@ export interface Trigger {
   sac?: 1;
   /** Löst im Upkeep aus, zusätzliche Upkeeps wiederholen es. */
   early?: 1;
+  /** Zieht jedes Mal eine Karte mehr (The One Ring). */
+  climb?: 1;
+  /** Je Gegner, der Kampfschaden bekommen hat (Tymna). */
+  reach?: 1;
   /** Extrazüge (Time Sieve). */
   turns?: number;
   /** So viele zusätzliche Upkeeps (Obeka: je Schaden). */
@@ -219,7 +223,7 @@ export interface Card {
   /** 1 = kommt immer getappt, 0.5 = unter Umständen. */
   tapped?: number;
   /** Was ein Tutor findet: [Typen mit | und +, höchster und kleinster Manawert, 1 = sofort und sicher]. Fehlt, wenn eine Bedingung nicht lesbar ist. */
-  hunt?: [string, number, number, 0 | 1];
+  hunt?: [string, number, number, 0 | 1, 1?];
   /** Zauber dieser Typen ('' = alle) von der Bibliothek wirken. 1 = bezahlt mit Leben (Bolas's Citadel). */
   topcast?: [string, 0 | 1];
   /** Karten gegen Leben: 'reveal' = Ad Nauseam, 'fill' = jeden Zug die Hand füllen (Necropotence), 'seven' = Griselbrand, 'half' = die halbe Bibliothek. */
@@ -234,6 +238,8 @@ export interface Card {
   ramp?: number;
   /** Einmaliges Mana netto (Rituale, Lotus Petal). */
   burst?: number;
+  /** Dieses Mana kostet nichts, die Karte geht aus der Hand ins Exil (Simian Spirit Guide). */
+  exile?: 1;
   draw?: number;
   /** 1 = findet alles, 0.5 = eingeschränkt. */
   tutor?: number;

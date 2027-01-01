@@ -422,7 +422,7 @@ export function readHunt(text: string, isSpell: boolean): Card['hunt'] {
   // „a Goblin card“ nennt einen Kreaturentyp, mehrere unbekannte Wörter sind etwas anderes.
   if (kinds.some((g) => g.filter((w) => !known.test(w)).length > 1)) return undefined;
   const mv = m[3] ? Number(m[3]) : 99, less = m[4] === ' or less', more = m[4] === ' or greater';
-  return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0];
+  return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0, ...(/^[^\n.]*(?:reveal (?:it|that card)[^.]*?)?,? (?:and )?put (?:it|that card) onto the battlefield/.test(text.slice(m.index + m[0].length)) ? [1] as [1] : [] as [])];
 }
 
 /** Kosten wie „{2}{W}“ als Zahl. */
@@ -779,6 +779,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     }
     // Meist zahlt ein Teil der Gegner die Steuer.
     if (when?.rivals && /that player may pay \{\d\}\. if (?:the player|that player|they) do(?:es)?n't, you create a treasure/.test(m[2])) { trig.push({ on: 'turn', of: '', rivals: 1.5, coins: 1 }); continue; }
+    // Rhystic Study und Co.: Je teurer der Ausweg, desto seltener zahlt jemand.
+    const tax = when?.rivals && /\bdraw a card unless that player pays \{(\w)\}/.exec(m[2]);
+    if (tax) { trig.push({ ...when!, rivals: when!.rivals! * (/[1x]/.test(tax[1]) ? 0.5 : 0.8), cards: 1 }); continue; }
     if (when?.rivals) {
       if (/that player loses 5 life unless they discard/.test(m[2])) { trig.push({ ...when, hit: 2, per: 2, strip: 1 / 6 }); continue; }
       if (/\bif\b|chosen name/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(m[2])) continue;
@@ -813,6 +816,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const tap = isSpell ? null : /(?:^|\n)\{t\}: ((?![^\n]*exiled with)[^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
   if (tapped.coins && /^(?:choose|add)/.test(tap![1])) delete tapped.coins;
+  if (tap && /put an? (\w+) counter on [^.]*, then draw a card for each \1 counter/.test(text)) tapped.climb = 1;
   if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout || tapped.dupe || tapped.raise)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped });
   // Tippen und eine Kreatur opfern, z. B. Marrow-Gnawer.
   const feast = isSpell ? null : /(?:^|\n)((?:\{[\dwubrgp/]+\})*)(?:, )?\{t\}, sacrifice (?:a|another|two) (?!land|artifact|treasure|food|clue|token|blood|desert|permanent|enchantment|forest|swamp)(?:nontoken )?[a-z]+(?: you control[^:\n]*)?: (?!add )([^\n]*)/.exec(text);
@@ -910,7 +914,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   // Karten (Maps) kosten zum Opfern etwas mehr, das bleibt hier außen vor.
   if (!isSpell && /sacrifice this artifact: search your library for a land card, reveal it, put it into your hand/.test(text)) out.now = { ...out.now, plow: 1 };
   // Underworld Breach: einen Zug lang Zauber aus dem Graveyard, dafür müssen je drei Karten ins Exil.
-  if (/each nonland card in your graveyard has escape/.test(text)) out.now = { recite: [99, 3, 1, 0] };
+  if (/each nonland card in your graveyard has escape|until end of turn, you may play lands and cast spells from your graveyard/.test(text)) out.now = { recite: [99, 3, 1, 0] };
+  if (/each instant and sorcery card in your graveyard gains flashback until end of turn/.test(text)) out.now = { recite: [99, 3, 1, 0] };
+  if (/you may pay x life, where x is the number of opponents that were dealt combat damage this turn/.test(text)) trig.push({ on: 'turn', of: '', reach: 1, cards: 1 });
   if (/if you would proliferate, proliferate twice instead/.test(text)) out.prolific = 1;
   if (/whenever a (?:creature|permanent) you control leaves the battlefield, if it had counters on it, put those counters on/.test(text)) out.keeps = 1;
   if (/once during each of your turns, you may cast an instant or sorcery spell from your graveyard/.test(text)) trig.push({ on: 'turn', of: '', recite: [99, 1, 1] });
