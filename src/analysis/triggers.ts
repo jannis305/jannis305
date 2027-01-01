@@ -178,7 +178,27 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if ((m = /create (?:[^.]*? or )?(\w+|that many) (?:tapped )?treasure tokens?/.exec(e))) out.coins = Math.min(4, num(m[1]));
   else if ((m = /^(?:you may )?add (?:(one|two|three) mana|((?:\{[wubrgc]\})+))/.exec(e))) out.coins = m[1] ? num(m[1]) : m[2].length / 3;
   if (/put that card into your hand/.test(e)) out.cards = 1;
+  if ((m = /\bdiscover (\d+)/.exec(e))) out.find = Number(m[1]);
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
+  return out;
+}
+
+/** Zauber, die mehr tun als auf der Karte steht: Cascade, Flashback, Storm, Myriad und enttappte Länder. */
+export function readSpells(text: string, isSpell: boolean): Partial<Card> {
+  const out: Partial<Card> = {};
+  const own = /(?:^|\n)((?:[a-z ]+, )*cascade(?:, cascade)*) *(?=\n|$)/.exec(text);
+  if (own) out.cascade = own[1].match(/cascade/g)!.length;
+  const gives = /(?:^|\n)(?:(\w+) )?spells you cast( from your hand)?(?: with mana value (\d+) or greater)? have "?((?:cascade(?:, )?)+)/.exec(text);
+  if (gives) out.grants = [gives[1] === 'colorless' ? gives[1] : cap(gives[1] ?? ''), Number(gives[3] ?? 0), gives[4].match(/cascade/g)!.length, gives[2] ? 'hand' : ''];
+  else if (/the first spell you cast each turn has cascade/.test(text)) out.grants = ['', 0, 1, 'first'];
+  const back = /(?:^|\n)flashback(?: |\u2014)((?:\{[\dwubrgc]\})+)/.exec(text);
+  if (back && isSpell) out.flashback = price(back[1]);
+  if (isSpell && /(?:^|\n)storm *(?=\n|$)/.test(text)) out.storm = 1;
+  if (/creatures you control have myriad/.test(text)) out.myriad = 2;
+  else if (!isSpell && /(?:^|\n|, )myriad *(?=\n|$|,)/.test(text)) out.myriad = 1;
+  const rest = isSpell ? text : /(?:^|\n)when [^,\n]* enters[^,\n]*, ([^\n]*)/.exec(text)?.[1] ?? '';
+  const up = /untap (all|(?:up to )?(\w+)) (?:target )?lands(?: you control)?/.exec(rest);
+  if (up) out.rewind = up[1] === 'all' ? 99 : num(up[2]);
   return out;
 }
 
@@ -239,7 +259,8 @@ function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
     if (feeds) gear.feeds = Number(feeds[1]);
     if (/(?:equipped|enchanted) creature [^.\n]*\blifelink\b/.test(text)) gear.link = 1;
     if (/(?:equipped|enchanted) creature [^.\n]*\b(?:hexproof|shroud|indestructible|ward|protection from)\b/.test(text)) gear.guard = 1;
-    if (gear.up || gear.twice || gear.haste || gear.infect || gear.feeds) out.gear = gear;
+    if (/(?:equipped|enchanted) creature [^.\n]*\bmyriad\b/.test(text)) gear.myriad = 1;
+    if (gear.up || gear.twice || gear.haste || gear.infect || gear.feeds || gear.myriad) out.gear = gear;
   }
   if (/equipment (?:you control )?enters[^.\n]*,[^.\n]*attach|attach any number of (?:auras and )?equipment|equipment you control have equip \{0\}|pay \{0\} rather than pay[^.\n]*equip/.test(text)) out.arms = 1;
   if (/aura you control enters[^\n]*search your library for an aura card/.test(text)) out.weaves = 1;
@@ -474,7 +495,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   }
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
-  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; }
+  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; }
   const toxic = isSpell ? null : /(?:^|\n|, )toxic (\d+)/.exec(text);
   if (toxic) out.toxic = Number(toxic[1]);
   // Fähigkeiten von Ländern und Artefakten mit Proliferate zählen einmal pro Zug.

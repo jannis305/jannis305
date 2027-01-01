@@ -273,3 +273,34 @@ describe('Planeswalker', () => {
     expect(events(run('Garruk Wildspeaker', [['Forest', 60], ['Grizzly Bears', 39]], 50))).toMatch(/Garruk Wildspeaker: −[14]/);
   });
 });
+
+describe('Zauber, die mehr tun als auf der Karte steht', () => {
+  it('liest Cascade, Flashback, Storm, Myriad, Discover und enttappte Länder', () => {
+    expect(card('Maelstrom Wanderer').cascade).toBe(2);
+    expect(card('Zhulodok, Void Gorger').grants).toEqual(['colorless', 7, 2, 'hand']);
+    expect(card('Faithless Looting').flashback).toBe(3);
+    expect(card('Dread Return').flashback).toBeUndefined(); // kostet Kreaturen statt Mana
+    expect(card('Grapeshot').storm).toBe(1);
+    expect(card('Scurry of Squirrels').myriad).toBe(1);
+    expect(card('Blade of Selves').gear).toMatchObject({ myriad: 1, equip: 4 });
+    expect(card('Trumpeting Carnosaur').now).toEqual({ find: 5 });
+    expect(card('Frantic Search').rewind).toBe(3);
+    expect(card('Army of the Damned')).toMatchObject({ bodies: 13, power: 26, flashback: 10 });
+  });
+  it('deckt mit Cascade Gratis-Zauber auf', () => {
+    const list: Entry[] = [['Forest', 50], ['Llanowar Elves', 20], ['Gigantosaurus', 29]];
+    expect(events(run('Maelstrom Wanderer', list, 100))).toMatch(/Free from Maelstrom Wanderer: \w+[^]*Free from Maelstrom Wanderer/);
+    faster('Maelstrom Wanderer', ['cascade'], list);
+  });
+  it('kopiert mit Storm und spielt Flashback ein zweites Mal', () => {
+    const log = events(run(without('Norin the Wary', 'blink'), [['Mountain', 40], ['Memnite', 30], ['Grapeshot', 29]], 50));
+    expect(log).toMatch(/Cast Grapeshot\nStorm: \d+ cop/);
+    const turns = (c: string | Card) => run('Isamaru, Hound of Konda', [['Plains', 45], [c, 54]]).typical;
+    expect(turns('Lingering Souls')).toBeLessThan(turns(without('Lingering Souls', 'flashback')) - 0.5);
+  });
+  it('greift mit Myriad alle Gegner an', () => {
+    const big = { ...card('The Master, Multiplied'), power: 8 };
+    const turns = (c: Card) => run(c, [['Mountain', 50], ['Swamp', 49]]).typical;
+    expect(turns(big)).toBeLessThan(turns({ ...big, myriad: undefined }) - 1);
+  });
+});

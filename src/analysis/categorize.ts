@@ -1,5 +1,5 @@
 import type { Card, GcKind } from '../types';
-import { readStar, readTeam, readWalk } from './triggers';
+import { readSpells, readStar, readTeam, readWalk } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -46,7 +46,7 @@ const NOT_MLD = new Set(['Break the Ice', 'Destructive Flow', 'Drought', 'Earthl
   'Stoneshaker Shaman', 'Tainted Aether', "Tsabo's Web", 'Whims of the Fates', 'Curse of the Cabal', 'Storm Cauldron', 'Pox', 'Pox Plague']);
 
 const num = (w: string | undefined) =>
-  ({ x: 3, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 } as Record<string, number>)[w ?? ''] ??
+  ({ x: 3, a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, thirteen: 13 } as Record<string, number>)[w ?? ''] ??
   (Number(w) || 1);
 
 function gcKind(name: string, c: Partial<Card>): GcKind {
@@ -202,13 +202,13 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   }
 
   // Spielfeld-Wachstum
-  const token = /create (a|two|three|four|five|x|that many) (tapped )?(\d+)\/\d+/.exec(text);
+  const token = /create (a|two|three|four|five|six|seven|eight|ten|thirteen|x|that many) (tapped )?(\d+)\/\d+/.exec(text);
   const repeats = /whenever|at the beginning of|\{t\}:/.test(text) && !isSpell;
   if (token) {
-    if (!repeats) c.bodies = Math.min(8, num(token[1]));
+    if (!repeats) c.bodies = Math.min(13, num(token[1]));
     const made = num(token[1]) * Math.min(6, Number(token[3]) || 1);
     if (repeats) c.grow = Math.min(4, made);
-    else if (!isCreature) c.power = Math.min(12, made);
+    else if (!isCreature) c.power = Math.min(26, made);
     else c.power = (c.power ?? 0) + Math.min(6, made);
   } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
   const army = /(?:^|\n|[.,:] )amass (?:\w+ )?(\d+|x)/.exec(text);
@@ -228,7 +228,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/(?:permanent|creature|\w+ you control)\b[^.\n]*\bentering\b[^.\n]*triggers an additional time/.test(text) && !/a land entering/.test(text)) c.doubles = 1;
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
-  Object.assign(c, readTeam(text, raw.name, isSpell));
+  Object.assign(c, readTeam(text, raw.name, isSpell), isLand ? {} : readSpells(text, isSpell));
   if (c.bolster && c.bolster[2] < 0) c.bolster[2] = c.mv;
   if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.

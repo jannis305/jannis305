@@ -71,6 +71,8 @@ export interface Trigger {
   share?: number;
   /** Ein einziger Token, dessen Stärke die Menge ist. */
   tall?: 1;
+  /** Discover: ein Gratis-Zauber aus der eigenen Bibliothek bis zu diesem Manawert. */
+  find?: number;
   /** Kosten, die beim Auslösen gezahlt werden können („you may pay {1}“). */
   fee?: number;
   /** Ab so vielen Ländern haben die Token diese Stärke (The Necrobloom). */
@@ -113,6 +115,8 @@ export interface Gear {
   guard?: 1;
   /** Bonus je geopferter Kreatur (Fallen Ideal). */
   feeds?: number;
+  /** Kopien des Trägers greifen die anderen Gegner mit an. */
+  myriad?: 1;
 }
 
 /** Alles, was die Bewertung über eine Karte wissen muss. Entsteht beim Bauen aus Scryfall-Daten. */
@@ -153,6 +157,17 @@ export interface Card {
   counter?: number;
   wipe?: number;
   protect?: number;
+  /** Enttappt so viele eigene Länder beim Ausspielen, z. B. Frantic Search. 99 = alle. */
+  rewind?: number;
+  /** So oft Cascade. */
+  cascade?: number;
+  /** Gibt eigenen Zaubern Cascade: [Typ oder 'colorless', ab Manawert, wie oft, 'hand' = nur aus der Hand, 'first' = nur der erste im Zug]. */
+  grants?: [string, number, number, '' | 'hand' | 'first'];
+  /** Kosten für das zweite Mal aus dem Graveyard. */
+  flashback?: number;
+  storm?: 1;
+  /** Kopien greifen die anderen Gegner mit an. 2 = das ganze Team. */
+  myriad?: 1 | 2;
   /** Planeswalker: Loyalität beim Eintreten und je Fähigkeit Kosten und Wirkung. Leer = nicht lesbar. */
   walk?: [number, [number, Omit<Trigger, 'on' | 'of'>][]];
   /** Kann Artefakte oder Verzauberungen entfernen. */
