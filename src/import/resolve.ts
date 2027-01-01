@@ -9,6 +9,8 @@ export const normalize = (s: string) =>
 export class CardIndex {
   private byName = new Map<string, Card>();
   constructor(readonly cards: Card[]) {
+    // Die Kartendatei spart sich die ID, siehe build-card-data.ts.
+    for (const c of cards) c.id ??= c.name;
     // Zuerst Hauptnamen, damit Zweitnamen sie nie verdrängen.
     for (const c of cards) this.byName.set(normalize(c.name), c);
     for (const c of cards) for (const a of c.alt ?? []) {

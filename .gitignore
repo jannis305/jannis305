@@ -3,4 +3,4 @@ dist
 .cache
 *.tsbuildinfo
 .vitest
-public/art.json
+public/prints.json

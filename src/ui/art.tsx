@@ -3,9 +3,9 @@ import type { Card } from '../types';
 
 export interface Artwork { name: string; src: string; artist: string }
 
-/** Karten-ID → Druck bei Scryfall und Künstler. Wird erst geladen, wenn jemand die Bilder einschaltet. */
+/** Kartenname → Druck bei Scryfall und Künstler. Wird erst geladen, wenn jemand die Bilder einschaltet. */
 let prints: Promise<Record<string, [string, string]>> | undefined;
-const loadPrints = () => (prints ??= fetch('./art.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Record<string, [string, string]>>; })
+const loadPrints = () => (prints ??= fetch('./prints.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Record<string, [string, string]>>; })
   .catch((e: unknown) => { prints = undefined; throw e; }));
 
 export const artUrl = (print: string) => `https://cards.scryfall.io/art_crop/front/${print[0]}/${print[1]}/${print}.jpg`;
@@ -19,7 +19,7 @@ export function useArt(on: boolean, cards: Pick<Card, 'id' | 'name'>[]): Map<str
     loadPrints().then((x) => { if (live) setAll(x); }, () => undefined);
     return () => { live = false; };
   }, [on]);
-  return new Map(on ? cards.flatMap((c) => (all[c.id] ? [[c.id, { name: c.name, src: artUrl(all[c.id][0]), artist: all[c.id][1] }] as const] : [])) : []);
+  return new Map(on ? cards.flatMap((c) => (all[c.name] ? [[c.id, { name: c.name, src: artUrl(all[c.name][0]), artist: all[c.name][1] }] as const] : [])) : []);
 }
 
 /** Lässt sich ein Bild nicht laden, verschwindet es und die Manazeichen bleiben sichtbar. */

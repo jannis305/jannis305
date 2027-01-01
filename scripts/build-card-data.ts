@@ -184,10 +184,12 @@ for (const pair of [["Demonic Consultation", "Thassa's Oracle"], ['Exquisite Blo
   if (!twoCard.has(pair.sort().join('|'))) throw new Error(`Zwei-Karten-Combo fehlt: ${pair.join(' + ')}`);
 }
 if (packed.list.length < 10_000 || twoCard.size < 1_500) throw new Error(`Nur ${packed.list.length} Combos, davon ${twoCard.size} mit zwei Karten.`);
-await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }));
+// Die IDs von Scryfall sind Zufall und machten komprimiert die halbe Datei aus. Die App nimmt den Namen, der ist eindeutig.
+if (new Set(out.map((c) => c.name)).size < out.length) throw new Error('Zwei Karten haben denselben Namen.');
+await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }, (k, v: unknown) => (k === 'id' ? undefined : v)));
 // Artwork der Commander, erst geladen, wenn es jemand einschaltet.
 const cmds = new Set(out.filter((c) => c.cmd).map((c) => c.id));
-const art = Object.fromEntries(cards.filter((c) => cmds.has(c.oracle_id ?? '')).map((c) => [c.oracle_id, [c.id, c.card_faces?.[0]?.artist ?? c.artist ?? 'unknown']]));
-await writeFile('public/art.json', JSON.stringify(art));
+const art = Object.fromEntries(cards.filter((c) => cmds.has(c.oracle_id ?? '')).map((c) => [c.name, [c.id, c.card_faces?.[0]?.artist ?? c.artist ?? 'unknown']]));
+await writeFile('public/prints.json', JSON.stringify(art));
 await writeFile('public/combos.json', JSON.stringify(packed));
 console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);
