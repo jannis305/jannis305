@@ -630,3 +630,59 @@ describe('Opfern und andere Siege', () => {
     expect(events(run('Norin the Wary', list))).toMatch(/Cast Replenish\nReturns /);
   });
 });
+
+describe('Sagas und Commander-Mechaniken', () => {
+  it('liest Kapitel einzeln', () => {
+    expect(card('In the Darkness Bind Them').saga).toMatchObject([{ bodies: 1, power: 3 }, { bodies: 1, power: 3 }, { bodies: 1, power: 3 }, {}].map((x) => (x.bodies ? x : null)));
+    expect(card('The Eldest Reborn').saga?.[2]).toEqual({ raise: [1, 99, 99] });
+    expect(card('Urza\'s Saga').saga).toMatchObject([null, { bodies: 1, by: 'Artifact', fee: 3 }, { seek: ['Artifact', 1] }]);
+    expect(card('Fable of the Mirror-Breaker // Reflection of Kiki-Jiki').flips).toBe(2);
+    // Die Schätze gibt es erst, wenn Smaug stirbt. Joshua ist selbst keine Saga.
+    expect(card('There and Back Again').saga?.[2]).toMatchObject({ bodies: 1, power: 6 });
+    expect(card('There and Back Again').saga?.[2]?.coins).toBeUndefined();
+    expect(card('Joshua, Phoenix\'s Dominant // Phoenix, Warden of Fire').saga).toBeUndefined();
+  });
+  it('spielt jeden Zug ein Kapitel, Tom Bombadil holt die nächste Saga', () => {
+    const r = run('Tom Bombadil', [['Command Tower', 45], ['In the Darkness Bind Them', 54]]);
+    const turns = r.example.map((t) => t.events.filter((e) => /^In the Darkness/.test(e)).join());
+    const at = turns.findIndex((x) => /chapter I$|chapter I,/.test(x));
+    expect(turns[at + 1]).toContain('chapter II');
+    expect(turns[at + 2]).toContain('chapter III');
+  });
+  it('sammelt Erfahrungsmarken', () => {
+    expect(card('Meren of Clan Nel Toth').trig).toMatchObject([{ on: 'dies', xp: 1 }, { on: 'turn', raise: [1, 99, -1] }]);
+    expect(card('Kalemne, Disciple of Iroas').star).toEqual(['xp', 1]);
+    expect(card('Minthara, Merciless Soul')).toMatchObject({ trig: [{ xp: 1 }, { flare: 1, by: 'xp' }] });
+    expect(card('Minthara, Merciless Soul').anthem).toBeUndefined();
+    faster('Ezuri, Claw of Progress', ['trig'], [['Forest', 45], ['Llanowar Elves', 54]]);
+  });
+  it('spielt Karten aus dem Graveyard', () => {
+    expect(card('Muldrotha, the Gravetide').unbury).toHaveLength(4);
+    expect(card('Karador, Ghost Chieftain')).toMatchObject({ unbury: [['Creature', 99]], lighter: 'grave' });
+    expect(card('Lurrus of the Dream-Den').unbury?.[0][1]).toBe(2);
+    expect(card('Treasure Cruise').lighter).toBe('mine');
+    const r = run('Muldrotha, the Gravetide', [['Command Tower', 45], ['Stitcher\'s Supplier', 20], ['Gigantosaurus', 34]]);
+    expect(events(r)).toMatch(/Cast \w[^\n]* from the graveyard/);
+  });
+  it('bekommt zusätzliche Upkeeps', () => {
+    expect(card('Phyrexian Arena').trig?.[0].early).toBe(1);
+    const list: Entry[] = [['Command Tower', 45], ['Descent into Avernus', 54]];
+    faster('Obeka, Splitter of Seconds', ['trig'], list);
+    expect(events(run('Obeka, Splitter of Seconds', list))).toContain('2 additional upkeeps');
+  });
+  it('spielt Chatterfang, Bello, Zinnia und Marrow-Gnawer', () => {
+    faster('Chatterfang, Squirrel General', ['chatter'], [['Command Tower', 45], ['Raise the Alarm', 54]]);
+    faster('Bello, Bard of the Brambles', ['stirs'], [['Command Tower', 45], ...['Hedron Archive', 'Thran Dynamo', 'Gilded Lotus', 'Doubling Season', 'Greater Good', 'Unnatural Growth'].map((n): Entry => [n, 9])]);
+    faster('Zinnia, Valley\'s Voice', ['broods'], [['Command Tower', 45], ['Siege-Gang Commander', 54]]);
+    faster('Marrow-Gnawer', ['trig'], [['Swamp', 45], ['Rat Colony', 54]]);
+  });
+  it('löst bei Artefakten und Verzauberungen aus, auch bei Schätzen', () => {
+    const list = (n: string): Entry[] => [['Command Tower', 40], [n, 20], ['Strike It Rich', 20], ['Arcane Signet', 19]];
+    expect(run('Norin the Wary', list('Reckless Fireweaver')).burnShare).toBeGreaterThan(0.2);
+    expect(run('Norin the Wary', [['Command Tower', 40], ['Eidolon of Blossoms', 20], ['Oath of Nissa', 39]]).cards).toBeGreaterThan(run('Norin the Wary', [['Command Tower', 40], ['Grizzly Bears', 20], ['Oath of Nissa', 39]]).cards);
+  });
+  it('legendäre Token entstehen nur einmal', () => {
+    expect(card('Kiora, the Rising Tide').trig?.[0]).toMatchObject({ none: 'Legendary Octopus', min: [7, 'mine'] });
+    expect(card('Marit Lage\'s Slumber').trig).toBeUndefined();
+  });
+});

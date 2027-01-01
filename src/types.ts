@@ -16,7 +16,7 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'toss' | 'leave' | 'mark' | 'now';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'toss' | 'leave' | 'mark' | 'finale' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams.
@@ -28,6 +28,16 @@ export interface Trigger {
   batch?: 1;
   /** Token-Kopie einer Karte dieser Art aus dem Graveyard (bei 'toss' der abgeworfenen) mit dieser Stärke (The Scarab God). */
   ghost?: [string, number];
+  /** So viele Länder kommen aus der Bibliothek ins Spiel (Sword of the Animist). */
+  lay?: number;
+  /** Erfahrungsmarken. */
+  xp?: number;
+  /** Opfert dafür einen Token oder eine kleine Kreatur. */
+  sac?: 1;
+  /** Löst im Upkeep aus, zusätzliche Upkeeps wiederholen es. */
+  early?: 1;
+  /** So viele zusätzliche Upkeeps (Obeka: je Schaden). */
+  upkeep?: number;
   /** So viele Länder kommen aus dem Graveyard ins Spiel. */
   soil?: number;
   /** Millt Gegner: [Karten, 1 = jeden Gegner]. −1 = die halbe Bibliothek. */
@@ -436,6 +446,27 @@ export interface Card {
   piles?: [number, number];
   /** So viele eigene Karten werden nach dem Ziehen abgeworfen. */
   toss?: number;
+  /** Kapitel einer Saga, eines je Zug. `null` hat in den Testpartien keine Wirkung. */
+  saga?: (Omit<Trigger, 'on' | 'of'> | null)[];
+  /** Jeder Token bringt einen 1/1-Token mehr (Chatterfang). */
+  chatter?: 1;
+  /** Artefakte und Verzauberungen ab diesem Manawert greifen mit dieser Stärke an (Bello). */
+  stirs?: [number, number];
+  /** Artefakte sind Länder (Toph, the First Metalbender). */
+  forges?: 1;
+  /** Zahlt so viel für eine zusätzliche 1/1-Kopie. `broods`: alle eigenen Kreaturen können das (Zinnia). */
+  offspring?: number;
+  broods?: number;
+  /** Jeden Zug eine Karte je Art aus dem Graveyard spielen (Muldrotha, Karador). Mit `|` getrennt: eine von beiden. */
+  unbury?: [string, number][];
+  /** Spontanzauber und Hexereien bekommen Flashback (Iroh). */
+  recast?: 1;
+  /** Kreaturen ab Manawert 4 greifen sofort an, sterben und ziehen eine Karte (Henzie). */
+  blitz?: 1;
+  /** Spontanzauber und Hexereien kosten je eigener Kreatur {1} weniger. */
+  affin?: 1;
+  /** Diese Saga kommt am Ende verwandelt zurück, mit dieser Stärke (0: keine Kreatur). */
+  flips?: number;
   /** Wirft die Hand ab und zieht so viele neue Karten (Wheel of Fortune). */
   wheel?: number;
   /** Macht passende eigene Zauber billiger: [Betrag, Arten]. Ohne Arten für alles, 'tribe'/'kind' = häufigste Art im Deck. */

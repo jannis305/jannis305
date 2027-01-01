@@ -254,10 +254,22 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
   if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
   // Mana über Schätze oder zusätzliche Länder statt jeden Zug von selbst.
-  if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
+  if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins || t.lay))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
   // Die grobe Token-Schätzung weicht der genauen Zahl.
   if (c.sprout) { if (isCreature) c.power = Number.isFinite(power) ? power : 2; else delete c.power; delete c.bodies; delete c.flock; }
   if (raw.layout === 'adventure' || /exile [^.]*\.[^\n]*(?:you may (?:play|cast)|may be cast)|\b(?:foretell|plot|suspend|airbend|cascade|discover|warp)\b|hideaway/.test(text)) c.impulse = 1;
+  // Eine Saga wirkt Kapitel für Kapitel, nicht auf einmal.
+  if (c.saga && !/Saga/.test(c.type)) delete c.saga;
+  if (c.saga) {
+    if (/then return it to the battlefield transformed/.test(text)) c.flips = Number(raw.card_faces?.[1]?.power) || 0;
+    for (const k of ['grow', 'bodies', 'raise', 'rout', 'strip', 'mill', 'burn', 'now', 'toss'] as const) delete c[k];
+    if (!isCreature) delete c.power;
+    if (!isLand && c.ramp) { c.flow = 1; delete c.lays; }
+  }
+  // Light-Paws sucht in der Simulation selbst.
+  if (c.weaves && c.trig) { c.trig = c.trig.filter((t) => t.of !== 'Aura'); if (!c.trig.length) delete c.trig; }
+  // Der Bonus je Erfahrungsmarke zählt über den Auslöser.
+  if (c.trig?.some((t) => t.flare && t.by === 'xp')) delete c.anthem;
   const x = isLand ? undefined : readX(text, printed, c, isCreature);
   if (x) {
     c.x = x;
@@ -269,7 +281,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   }
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
-  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout)) delete c.grow;
+  if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout || t.xp || t.lay)) delete c.grow;
   // Was nur gegen Mana oder einmalig wächst, kommt nicht jede Runde von selbst dazu.
   const unpaid = text.split('\n').filter((l) => !/^(?:[^{:]*— |\d+\+ \| )?(?:\{[^t}]|[^:]*sacrifice (?:this|~))[^:]*:/.test(l)).map((l) => l.replace(/when(?:ever)? [^,]*,/g, '')).join('\n');
   if (c.grow && !/create |puts? [^.]*\+1\/\+1 counters? on|each opponent loses/.test(unpaid)) delete c.grow;
