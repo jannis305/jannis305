@@ -216,7 +216,7 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 
 .setup { margin: 0 0 1rem; }
 .setup .podsize { margin-top: 1rem; }
-.table { position: relative; }
+.table { position: relative; margin-top: .75rem; }
 .table ol { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .table li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .table button { position: relative; display: grid; justify-items: center; align-content: center; gap: .05rem; width: 100%; min-height: 10.2rem; padding: .9rem 1.6rem; border: 0; border-radius: 14px; background: linear-gradient(#0007, #0007), var(--frame); color: #fff; text-shadow: 0 1px 3px #000c; line-height: 1.25; }
@@ -253,6 +253,12 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .sources .pips { font-size: 1.1rem; }
 .sources small { grid-column: 2; }
 .table button { height: 100%; }
+.table .picture { z-index: 0; border-radius: inherit; overflow: hidden; }
+.table .picture::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0003, #0000 25%, #0009 55%, #000c); }
+.table .pictured { align-content: end; min-height: 12.6rem; }
+.table .pictured > :not(.picture) { z-index: 1; }
+.table .pictured .pips { position: absolute; top: .6rem; left: .6rem; }
+.table + .credit { margin-top: .5rem; }
 @media (max-width: 22rem) { .table button small { font-size: .8rem; } .table li:not(:last-child:nth-child(odd)) button { padding-inline: .3rem 2.3rem; } .table li:nth-child(even) button { padding-inline: 2.3rem .3rem !important; } }
 
 .log { padding: 1rem; margin: 1rem 0; border: 1px solid var(--line); border-radius: .75rem; background: var(--card); }

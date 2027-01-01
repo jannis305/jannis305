@@ -77,8 +77,8 @@ function FairPods({ players, options, settings, start, onUse }: {
   );
 }
 
-export function PodPage({ views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
-  views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
+export function PodPage({ art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
+  art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
   onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void;
@@ -152,7 +152,7 @@ export function PodPage({ views, pod, players, settings, size, onSize, onPod, on
       {chosen.length >= 2 && !result && <p className="quiet">Playtesting decks…</p>}
       {result && (
         <>
-          <PodTable result={result} decks={ready} onOpen={onOpen} owner={(v) => players.find((p) => p.id === v.saved.playerId)?.name ?? ''} />
+          <PodTable result={result} decks={ready} art={art} onOpen={onOpen} owner={(v) => players.find((p) => p.id === v.saved.playerId)?.name ?? ''} />
           <section className={`verdict ${result.verdict}`} aria-live="polite">
             <h2>{VERDICT[result.verdict][0]}</h2>
             <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>

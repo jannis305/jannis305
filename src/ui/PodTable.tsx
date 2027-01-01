@@ -2,22 +2,27 @@ import { graded } from '../analysis/score';
 import type { PodResult } from '../analysis/comparePod';
 import { winTurns } from '../analysis/simulate';
 import type { DeckView } from '../data/useAnalyses';
+import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
 import { Pips, signed } from './parts';
 
 /** Der Tisch von oben: ein Platz je Deck, das stärkste zuerst, in der Mitte der Abstand. */
-export function PodTable({ result, decks, owner, onOpen }: {
-  result: PodResult; decks: DeckView[]; owner: (v: DeckView) => string; onOpen: (id: string) => void;
+export function PodTable({ result, decks, art: showArt, owner, onOpen }: {
+  result: PodResult; decks: DeckView[]; art: boolean; owner: (v: DeckView) => string; onOpen: (id: string) => void;
 }) {
+  const art = useArt(showArt, decks.flatMap((v) => v.resolved.commanders));
   return (
+    <>
     <div className={`table ${result.verdict}`}>
       <ol>
         {result.ranking.map((r) => {
           const v = decks[r.index];
           const colors = identity(v.resolved.commanders);
+          const works = v.resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
           return (
             <li key={v.saved.id}>
-              <button style={frame(colors)} onClick={() => onOpen(v.saved.id)}>
+              <button className={works.length ? 'pictured' : undefined} style={frame(colors)} onClick={() => onOpen(v.saved.id)}>
+                <Picture works={works} />
                 <Pips colors={colors} />
                 <span className="score">{r.points}</span>
                 <strong>{v.saved.name}</strong>
@@ -30,6 +35,8 @@ export function PodTable({ result, decks, owner, onOpen }: {
       </ol>
       <p className="gap"><strong>{result.spread}</strong> apart</p>
     </div>
+    {art.size > 0 && <p className="quiet credit">{credit([...art.values()])}</p>}
+    </>
   );
 }
 

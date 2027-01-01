@@ -105,7 +105,7 @@ export function App() {
     page = <GamesPage games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
   } else if (tab === 'pod') {
-    page = <PodPage views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
+    page = <PodPage art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view && index && combos) {
