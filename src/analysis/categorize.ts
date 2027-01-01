@@ -49,9 +49,22 @@ const num = (w: string | undefined) =>
   (Number(w) || 1);
 
 function gcKind(name: string, c: Partial<Card>): GcKind {
-  for (const [kind, names] of Object.entries(GC_KINDS)) if (names.includes(name)) return kind as GcKind;
+  for (const [kind, names] of Object.entries(GC_KINDS)) if (names.includes(name.split(' // ')[0])) return kind as GcKind;
   if (c.ramp || c.burst || (c.land && c.makes)) return 'fastmana';
   return c.tutor ? 'tutor' : c.draw ? 'advantage' : c.stax || c.counter ? 'disruption' : 'other';
+}
+
+/** Schutz ohne Spontanzauber-Tag: Ziele umlenken, Gegner zum Schweigen bringen, das Team oder eine Kreatur schützen. */
+function shield(text: string, isSpell: boolean, speed: number): number {
+  const grants = /\b(?:hexproof|indestructible|shroud|protection from)\b/;
+  if (/choose new targets for target|change (?:the|a) targets? of target/.test(text)) return isSpell ? speed : 0.8;
+  if (/your opponents can't cast (?:noncreature )?spells (?:this turn|during your turn)|during (?:your turn|combat), your opponents can't cast/.test(text)) return isSpell ? speed : 1;
+  const team = /(?:^|\n|: |, |\. )[^.\n:"]*\b(?:creatures|permanents|artifacts|enchantments|planeswalkers|commanders?) you control (?:each )?(?:have|has|gain) ([^.\n"]*)/.exec(text);
+  if (team && grants.test(team[1])) return isSpell ? speed : 1;
+  if (isSpell) return 0;
+  const one = /(?:^|\n)[^.\n:]*: [^.\n]*target [^.\n]*you control gains? ([^.\n]*)/.exec(text);
+  if (one && grants.test(one[1])) return 0.8;
+  return /(?:^|\n)[^.\n]*spells you control can't be countered/.test(text) ? 0.5 : 0;
 }
 
 /** Übersetzt Regeltext und Scryfall-Tags (samt Obertags) in Bewertungsmerkmale. */
@@ -219,6 +232,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout)) delete c.grow;
   // Fester Schaden wäre doppelt gezählt.
   if (c.amp && /life they lost this turn/.test(text)) delete c.trig;
+
+  if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;

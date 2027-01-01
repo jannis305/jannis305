@@ -386,7 +386,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       next += top.length;
       for (const c of top) if (/Creature/.test(c.type) || c.dredge) { grave.push(c); churn(); } else if (c.land) { scrap++; if (c.fetch) fetches++; }
     };
-    const died = (n = 1) => { for (const t of [...trigs]) if (t.on === 'dies') resolve(t, n); };
+    const died = (n = 1, self?: Card) => { for (const t of [...trigs]) if (t.on === 'dies' && !(t.other && self && source.get(t) === self)) resolve(t, n); };
     /** Macht rückgängig, was eine Kreatur dauerhaft gebracht hat. */
     const size = (c: Card) => (starred.get(c) ?? 0) + (c.wall && !march && !walls ? 0 : (c.power ?? 0) + (c.butt && (stiff || (c.wall && walls)) ? c.butt : 0)) + Math.max(0, c.marks ?? 0);
     /** Regeln wie bei Doran ändern den Schaden aller Kreaturen im Spiel. */
@@ -433,9 +433,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     /** Opfert eine Kreatur. Mit Luminous Broodmoth stirbt sie zweimal. */
     const sacrifice = (c: Card) => {
       const twice = again > 0 && !c.again;
-      died(twice ? 2 : 1);
+      died(twice ? 2 : 1, c);
       leave(c);
-      if (twice) entered(c.type, 1, c.power);
+      if (twice) entered(c.type, 1, c.power, false, c);
       mana += sacMana * (twice ? 2 : 1);
       if (sacMill) mill(c.power ?? 0);
       if (sacDraw && (c.power ?? 0) > 2) {
@@ -551,8 +551,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < 5; i++) { drawn++; extraCard(); }
     };
 /** Kreaturen treten ein. Token erzeugen keine weiteren Token, sonst liefe es endlos. */
-    const entered = (type: string, n = 1, might = 1, token = false) => {
-      for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of))) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
+    const entered = (type: string, n = 1, might = 1, token = false, self?: Card) => {
+      for (const t of trigs) if (t.on === 'etb' && (!t.of || type.includes(t.of)) && !(t.other && self && source.get(t) === self)) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
     const fits = (t: Trigger, c: Card) => !t.of || (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => c.type.includes(k)));
     /** Heroic: Ein Zauber zielt auf eine Kreatur, am liebsten auf den Commander. */
@@ -732,7 +732,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.overrun) overrun = c.overrun < 0 ? -1 : Math.max(overrun, c.overrun);
         if (c.bodies && !c.flock) { born(c.kin, c.bodies * tokenTimes); freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; entered(c.kin ?? '', c.bodies * tokenTimes, 1, true); }
         for (let i = 0; i < (c.lays ?? 0); i++) landed();
-        if (/Creature/.test(c.type)) entered(c.type, 1, c.power);
+        if (/Creature/.test(c.type)) entered(c.type, 1, c.power, false, c);
         const from: Raise | undefined = c.raise ?? (c.cheat ? [1, 99, 99] : undefined);
         if (from && picks(from, turn).some((x) => !c.cheat || x.mv > c.mv)) raise(from, turn);
         else if (c.cheat) {

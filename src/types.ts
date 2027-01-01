@@ -10,6 +10,8 @@ export interface Trigger {
   fight?: 1;
   /** Höchstens einmal pro Zug. */
   once?: 1;
+  /** „Another creature“: Die Karte selbst zählt nicht mit. */
+  other?: 1;
   /** Typen der erzeugten Token, z. B. 'Elf Warrior'. */
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */

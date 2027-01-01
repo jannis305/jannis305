@@ -19,6 +19,7 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   const aim = /(?:you cast|a player casts) an? [\w ]*?spell that targets (?:only )?(?:an? |one or more )?(?:single )?(.*)/.exec(c);
   if (aim) return /don't control|opponent|other than|permanents|artifact/.test(aim[1]) ? null : { on: 'aim', of: /creatures? you control|^creatures?$/.test(aim[1]) ? '' : 'self' };
   if (/\byou gain life/.test(c)) return { on: 'gain', of: '', ...(/first time/.test(c) ? { once: 1 as const } : {}) };
+  const other = /\b(?:an)?other\b/.test(c) && !/\bor another\b/.test(c) ? { other: 1 as const } : {};
   const war = /\battacks?\b/.test(c) ? { war: 1 as const } : {};
   // Angenommen wird je Gegner und Runde: eine Karte, ein Zauber, ein Mana-Land, alle zwei Runden eine Kreatur.
   if (/spell with the same name/.test(c)) return null;
@@ -43,12 +44,12 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   if (tapping) return { on: 'attacker', of: tapping[1] === 'creature' ? '' : cap(tapping[1]) };
   if (/lands? (you control )?enters?/.test(c)) return { on: 'land', of: '' };
   m = /(?:another |a |an |other )(?:nontoken )?(\w+)?(?: creature)?s?(?: or \w+)? (?:you control )?enters?/.exec(c);
-  if (m && /you control|creature/.test(c) && !c.includes(`${own} enters`)) return { on: 'etb', of: m[1] && !/creature|permanent|nontoken|other|token/.test(m[1]) ? singular(m[1]) : '' };
+  if (m && /you control|creature/.test(c) && !c.includes(`${own} enters`)) return { on: 'etb', of: m[1] && !/creature|permanent|nontoken|other|token/.test(m[1]) ? singular(m[1]) : '', ...other };
   if (/one or more [^.]*(attack|deal combat damage)|you attack/.test(c)) return { on: 'turn', of: '', ...war };
   m = /\b(?:a|another|an) (?:(\w+) )?(?:creature |token )?you control (?:attacks|deals combat damage)/.exec(c);
   if (m) return { on: 'attacker', of: m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '', ...war };
   if (/attacks|deals combat damage|deals damage to a/.test(c)) return { on: 'turn', of: '', ...war, ...(/enters|equipped|enchanted/.test(c) ? {} : { fight: 1 as const }) };
-  if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '' };
+  if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '', ...other };
   if (/\bdies\b|sacrifice/.test(c)) return { on: 'turn', of: '' };
   if (/your (upkeep|end step|draw step|precombat|first main)|combat on your turn|each (upkeep|end step|combat)|the end step/.test(c)) return { on: 'turn', of: '' };
   return null;

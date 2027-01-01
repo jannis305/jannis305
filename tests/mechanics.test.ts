@@ -230,3 +230,29 @@ describe('Hinweis auf nicht gelesene Karten', () => {
     expect(readable(card('Gray Ogre'))).toBe(false);
   });
 });
+
+describe('Schutz', () => {
+  it('zählt Umlenken, Schweigen und dauerhaften Schutz zur Interaktion', () => {
+    for (const n of ['Deflecting Swat', 'Silence', 'Grand Abolisher', 'Mother of Runes', 'Selfless Spirit', 'Spellskite', 'Greater Auramancy', 'Lightning Greaves', 'Destiny Spinner']) expect(card(n).protect, n).toBeGreaterThan(0);
+    for (const n of ['Sol Ring', 'Gaddock Teeg', 'Twincast', 'Craterhoof Behemoth', 'Cavern of Souls', 'Slippery Bogle', 'Grave Titan']) expect(card(n).protect, n).toBeUndefined();
+  });
+});
+
+describe('Game Changer', () => {
+  it('ordnet doppelseitige Karten nach der Vorderseite ein', () => {
+    // Als „fastmana“ stünde jedes Deck mit Tergrid mindestens in Bracket 4.
+    expect(index.find('Tergrid, God of Fright')!.gc).toBe('disruption');
+    expect(card('Mana Vault').gc).toBe('fastmana');
+  });
+});
+
+describe('„Another creature“', () => {
+  it('löst nicht durch die Karte selbst aus', () => {
+    expect(card('Terror of the Peaks').trig?.[0]).toMatchObject({ on: 'etb', other: 1 });
+    expect(card('Zulaport Cutthroat').trig?.[0].other).toBeUndefined();
+    expect(card('Impact Tremors').trig?.[0].other).toBeUndefined();
+    const log = events(run('Terror of the Peaks', [['Mountain', 99]], 50));
+    expect(log).toContain('Commander: Terror of the Peaks');
+    expect(log).not.toContain('Burn');
+  });
+});
