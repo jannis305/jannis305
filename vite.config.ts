@@ -1,9 +1,16 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** Ergebnisse im Speicher des Geräts gelten nur, solange Karten, Bots und Spielregeln gleich bleiben. */
+const version = ['public/cards.json', 'public/combos.json', 'public/bots.json', 'src/rules/brackets.ts', ...readdirSync('src/analysis').sort().map((f) => `src/analysis/${f}`)]
+  .reduce((h, f) => h.update(readFileSync(f)), createHash('sha1')).digest('hex').slice(0, 12);
+
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(version) },
   plugins: [
     react(),
     VitePWA({

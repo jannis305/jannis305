@@ -111,6 +111,14 @@ Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätze
 - Nach Änderungen prüfen: gleiche Decks gewinnen gleich oft, stärkere Brackets öfter, höhere Brackets sind früher fertig (`tests/podGame.test.ts`).
 - Bekannte Schwächen: Stax-Decks gewinnen zu selten, schnelle Combo-Decks wohl auch. Absprachen, Bluffs und gestohlene Karten fehlen.
 
+## Bracket mit Sieg-Turn
+Das Bracket richtet sich zuerst nach den Karten (`RULES` in `src/rules/brackets.ts`). Danach spielt jedes Deck 240 Partien gegen drei Bots dieses Brackets (`src/analysis/pace.ts`). Gewinnt es zu oft vor dem Turn, den Wizards für das Bracket nennt (`EXPECTED_TURN`: 8, 7 und 5 für Bracket 2, 3 und 4), steigt es um eine Stufe und spielt dort noch einmal. Sinken kann es nie, und Punkte und cEDH-Erkennung ändern sich nicht.
+- `EARLY_LIMIT`: ab diesem Anteil früher Siege steigt ein Deck (15, 12 und 8 %). Gemessen an den Referenzdecks, höchstens jedes zehnte liegt über der Grenze. Nach Änderungen an den Partien neu messen.
+- `src/data/background.ts`: rechnet in einem eigenen Worker und speichert das Ergebnis je Liste auf dem Gerät. Ändern sich Karten, Bots oder Code in `src/analysis/`, rechnet die App neu.
+- Ohne Bots, etwa offline direkt nach dem ersten Öffnen, gilt nur das Bracket nach Karten.
+
+Auf der Games-Seite steht ab drei eingetragenen Partien die simulierte Siegquote neben der echten. Dafür spielt die App dieselben Pods nach (`podsToCompare` in `src/analysis/gameLog.ts`).
+
 ## Aussehen
 Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Punkte als Power/Toughness-Box.
 - `src/ui/magic.ts`: Farben und ihre gedruckte Reihenfolge, Rahmenverläufe.

@@ -1,6 +1,6 @@
 import { isCedh, type Cedh } from './isCedh';
 import type { Card, Combo, Deck } from '../types';
-import { minBracket, type BracketResult } from '../rules/brackets';
+import { minBracket, withPace, type BracketResult, type Pace } from '../rules/brackets';
 import { rateCommander, withCommander, type CommanderResult } from './commander';
 import { simulate, discount, favorites, type SimResult } from './simulate';
 import { scales } from './triggers';
@@ -50,7 +50,7 @@ export const readable = (c: Card) => EFFECTS.some((k) => c[k] !== undefined);
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
 
-export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulate(deck)): Analysis {
+export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulate(deck), pace?: Pace): Analysis {
   const ids = new Set(deck.commanders.map((c) => c.id));
   const all: { card: Card; qty: number; cmd: boolean }[] = [
     ...deck.commanders.map((card) => ({ card, qty: 1, cmd: true })),
@@ -155,7 +155,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
   const base = Math.round(AXES.reduce((s, k) => s + axes[k].score * share[k], 0));
   const cmd = rateCommander(deck.commanders, all);
   const raw = cmd ? withCommander(base, cmd.effect, settings.commander) : base;
-  const bracket = minBracket(all.map((d) => d.card), deck.combos);
+  const bracket = withPace(minBracket(all.map((d) => d.card), deck.combos), pace);
 
   return {
     axes, sim, raw, bracket, mana: mana.shape, commander: cmd && { ...cmd, points: raw - base }, ...grade(raw, bracket.min),

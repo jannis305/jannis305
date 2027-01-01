@@ -3,7 +3,7 @@ import { record, type Game } from '../analysis/gameLog';
 import { CEDH_FROM } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
-import { BRACKET_NAMES } from '../rules/brackets';
+import { BRACKET_NAMES, EARLY_LIMIT, EXPECTED_TURN, type BracketResult, type Pace } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
 import { resolveSaved, type DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
@@ -23,6 +23,22 @@ import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
 import { CardList } from './CardList';
 import { TestGame } from './TestGame';
+
+/** Was der Sieg-Turn für das Bracket bedeutet. */
+function PaceNote({ bracket: { min, cards, pace } }: { bracket: BracketResult }) {
+  if (cards >= 5) return null;
+  if (!pace) return <p className="quiet">Based on the cards. The app also checks how early the deck wins.</p>;
+  const last = pace.steps.at(-1)!, percent = (x: number) => `${Math.round(x * 100)}%`;
+  const games = (s: Pace['steps'][number]) => `${percent(s.share)} of games against Bracket ${s.bracket} decks`;
+  if (min === cards) return <p>Its speed fits: It wins before Turn {EXPECTED_TURN[last.bracket]} in only {games(last)}.</p>;
+  const early = pace.steps.filter((s) => s.share >= EARLY_LIMIT[s.bracket]);
+  return (
+    <>
+      <p className="hint">Its cards fit Bracket {cards}, but it often wins before Turn {EXPECTED_TURN[early[0].bracket]}.</p>
+      <ul className="plain">{early.map((s) => <li key={s.bracket}>Wins before Turn {EXPECTED_TURN[s.bracket]} in {games(s)}. More than {percent(EARLY_LIMIT[s.bracket])} is too fast for Bracket {s.bracket}.</li>)}</ul>
+    </>
+  );
+}
 
 const strengthText = (x: number | null) =>
   x === null ? 'There is no strength data for this commander.'
@@ -105,7 +121,8 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       </article>
       <p className="quiet">Tap a line to see the cards behind it, and a card name to see the card.</p>
       {saved.adjust !== 0 && <p className="quiet">{a.raw} calculated, {signed(saved.adjust)} adjusted</p>}
-      {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
+      {min > a.bracket.cards && <p className="hint">Bracket {min} because it often wins early. Its cards fit Bracket {a.bracket.cards}.</p>}
+      {playsLike !== min && !(min > a.bracket.cards && playsLike < min) && <p className="hint">Plays more like Bracket {playsLike}</p>}
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
       {banned.length > 0 && <p className="quiet">Banned in Commander: {banned.join(', ')}</p>}
 
@@ -127,7 +144,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
         <details>
           <summary>How this deck was tested</summary>
           <ul className="plain">
-            <li>1,500 games with your real list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down.</li>
+            <li>1,500 games with your real list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down. The Simulate tab plays with opponents.</li>
             <li>Hands with too few or too many lands, or nothing to play early, are mulliganed. The first mulligan is free, then it's one card less each time. Average: {a.sim.mulligans.toFixed(1)} per game.</li>
             <li>Each turn the app plays a land, then casts what its mana and colors allow: ramp, the commander, tutors, card draw and creatures. Triggers, tokens, planeswalkers, Equipment, burn, mill, poison, lifegain and the graveyard all count, and it checks whether a combo is ready.</li>
             <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent, and cards that win the game by themselves count too. You can change the pod size under Pod.</li>
@@ -194,6 +211,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
 
       <section>
         <h2>Why Bracket {min}?</h2>
+        <PaceNote bracket={a.bracket} />
         <ul className="plain">{a.bracket.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
         {min === 2 && <p className="quiet">Bracket 1 depends on intent and can't be detected from a list.</p>}
       </section>

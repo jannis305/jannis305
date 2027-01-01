@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PodEntry, PodStats } from '../analysis/podGame';
-import { makeWorker } from './useAnalyses';
+import { makeWorker } from './worker';
 
 export const POD_GAMES = 400;
 export interface PodRun { key: string; done: number; stats: PodStats | null; failed?: boolean }

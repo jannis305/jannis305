@@ -78,6 +78,23 @@ export function misrated(games: Game[], deckId: string, points: Map<string, numb
   return trend === 'often' ? (ahead < gap ? 'low' : null) : ahead > -gap ? 'high' : null;
 }
 
+/** Ab so vielen Partien lohnt sich der Vergleich mit der Simulation. */
+export const ENOUGH = 3;
+export const podKey = (g: Game) => g.seats.map((s) => s.deckId).sort().join('+');
+/** Die Pods, die für den Vergleich gespielt werden müssen: nur mit noch gespeicherten Decks und nur, wenn eines davon oft genug dabei war. */
+export function podsToCompare(games: Game[], saved: Set<string>): string[][] {
+  const whole = games.filter((g) => g.seats.every((s) => saved.has(s.deckId)));
+  const count = new Map<string, number>();
+  for (const g of whole) for (const s of g.seats) count.set(s.deckId, (count.get(s.deckId) ?? 0) + 1);
+  return [...new Map(whole.filter((g) => g.seats.some((s) => count.get(s.deckId)! >= ENOUGH)).map((g) => [podKey(g), g.seats.map((s) => s.deckId).sort()])).values()];
+}
+/** Siegquote in echten Partien und in der Simulation derselben Pods. `shares`: simulierte Siegquote je Pod und Deck. */
+export function realAndSimulated(games: Game[], deckId: string, shares: Map<string, Map<string, number>>): { games: number; real: number; simulated: number } | null {
+  const fit = games.flatMap((g) => { const x = shares.get(podKey(g))?.get(deckId); return x === undefined ? [] : [{ won: g.winner === deckId, x }]; });
+  if (fit.length < ENOUGH) return null;
+  return { games: fit.length, real: fit.filter((f) => f.won).length / fit.length, simulated: fit.reduce((a, f) => a + f.x, 0) / fit.length };
+}
+
 /** Liest gespeicherte Partien und lässt Unvollständiges weg. */
 export function cleanGames(x: unknown): Game[] {
   if (!Array.isArray(x)) return [];

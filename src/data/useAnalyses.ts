@@ -7,14 +7,16 @@ import { analyze, type Analysis } from '../analysis/score';
 import type { Settings } from '../analysis/weights';
 import { parseDecklist } from '../import/parseDecklist';
 import { resolveDeck, type CardIndex, type Resolved } from '../import/resolve';
+import { minBracket, type Pace } from '../rules/brackets';
+import { knownPace, listKey, paceOf } from './background';
 import type { ComboIndex } from './combos';
 import type { SavedDeck } from './store';
+import { makeWorker } from './worker';
 
-export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Analysis | null;
+export interface DeckView { saved: SavedDeck; resolved: Resolved; deck: Deck; analysis: Analysis | null;
   /** Bewertet mit anderen Einstellungen, für die Vorschau. */
   rate?: (s: Settings) => Analysis }
 
-export const makeWorker = () => new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
 const worker = makeWorker();
 let nextId = 0;
 const pending = new Map<number, (s: never) => void>();
@@ -58,12 +60,15 @@ export function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex,
 export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {
   const [sims, setSims] = useState<Record<string, SimResult>>({});
   const started = useRef(new Set<string>());
+  const [paces, setPaces] = useState<Record<string, Pace>>({});
 
   const prepared = useMemo(() => !index || !combos ? [] : decks.map((saved) => {
     const resolved = resolveSaved(saved, index);
     const key = `${players}|` + resolved.commanders.map((c) => c.id).join('+') + '|' +
       resolved.cards.map((c) => `${c.card.id}:${c.qty}`).sort().join(',');
-    return { saved, resolved, key, deck: deckOf(saved.name, resolved, combos) };
+    const deck = deckOf(saved.name, resolved, combos);
+    const from = minBracket([...resolved.commanders, ...resolved.cards.map((c) => c.card)], deck.combos).cards;
+    return { saved, resolved, key, deck, from, list: listKey(deck) };
   }), [decks, index, combos, players]);
 
   useEffect(() => {
@@ -74,9 +79,21 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
     }
   }, [prepared]);
 
+  // Der Sieg-Turn fürs Bracket kommt danach, in einem eigenen Worker. So stehen zuerst alle Punkte da.
+  const waiting = prepared.some((p) => p.resolved.cards.length && !sims[p.key]);
+  useEffect(() => {
+    if (waiting || !index || !combos) return;
+    for (const p of prepared) {
+      if (!p.resolved.cards.length || p.from >= 5 || paces[p.list]) continue;
+      // Ohne Bots bleibt es beim Bracket nach Karten.
+      paceOf(p.list, p.deck, p.from, index, combos).then((x) => setPaces((all) => (all[p.list] ? all : { ...all, [p.list]: x })), () => {});
+    }
+  }, [prepared, waiting, paces, index, combos]);
+
   return useMemo(() => prepared.map((p) => {
     const sim = sims[p.key];
-    return { saved: p.saved, resolved: p.resolved, analysis: sim ? analyze(p.deck, settings, sim) : null,
-      rate: sim && ((s: Settings) => analyze(p.deck, s, sim)) };
-  }), [prepared, sims, settings]);
+    const pace = p.from >= 5 ? undefined : paces[p.list] ?? knownPace(p.list, p.from);
+    return { saved: p.saved, resolved: p.resolved, deck: p.deck, analysis: sim ? analyze(p.deck, settings, sim, pace) : null,
+      rate: sim && ((s: Settings) => analyze(p.deck, s, sim, pace)) };
+  }), [prepared, sims, settings, paces]);
 }

@@ -17,7 +17,20 @@ export const RULES: Rule[] = [
   { bracket: 5, gameChangers: Infinity, fastMana: Infinity, twoCardCombos: true, extraTurns: Infinity, mld: true },
 ];
 
-export interface BracketResult { min: number; reasons: string[] }
+/** So viele Turns sollen laut Wizards mindestens vergehen, bevor jemand gewinnt oder verliert. In Bracket 5 gibt es keine Angabe. */
+export const EXPECTED_TURN: Record<number, number> = { 2: 8, 3: 7, 4: 5 };
+/**
+ * Gewinnt ein Deck in so vielen Partien schon vor diesem Turn, ist es für sein Bracket zu schnell.
+ * Gemessen an 29 Precons und Durchschnittslisten für Bracket 2 und je 17 für Bracket 3 und 4: Höchstens jede zehnte liegt darüber.
+ */
+export const EARLY_LIMIT: Record<number, number> = { 2: 0.15, 3: 0.12, 4: 0.08 };
+/** Wie früh das Deck gewinnt: das Bracket, in dem es landet, und der Anteil früher Siege je geprüftem Bracket. */
+export interface Pace { bracket: number; steps: { bracket: number; share: number }[] }
+
+export interface BracketResult { /** Mit Sieg-Turn. */ min: number; /** Nur nach den Karten. */ cards: number; reasons: string[]; pace?: Pace }
+
+/** Wer zu früh gewinnt, steigt. Sinken kann das Bracket dadurch nie. */
+export const withPace = (b: BracketResult, pace?: Pace): BracketResult => (pace ? { ...b, min: Math.max(b.cards, pace.bracket), pace } : b);
 
 export function minBracket(cards: Card[], combos: Combo[]): BracketResult {
   const gc = cards.filter((c) => c.gc);
@@ -38,5 +51,5 @@ export function minBracket(cards: Card[], combos: Combo[]): BracketResult {
   if (turns.length > 1) reasons.push(`${turns.length} extra-turn cards: ${names(turns)}`);
   if (mld.length) reasons.push(`Mass land denial: ${names(mld)}`);
   if (!reasons.length) reasons.push('No Game Changers, no two-card combos, no mass land denial');
-  return { min, reasons };
+  return { min, cards: min, reasons };
 }

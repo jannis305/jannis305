@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanGames, misrated, playerRecords, record, type Game } from '../src/analysis/gameLog';
+import { cleanGames, misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../src/analysis/gameLog';
 
 const game = (winner: string, turn = 0, decks = ['a', 'b', 'c', 'd']): Game =>
   ({ id: `${winner}${turn}${Math.random()}`, date: '2026-12-31', winner, turn, seats: decks.map((d) => ({ deckId: d, deck: d, player: '' })) });
@@ -37,5 +37,22 @@ describe('Spielprotokoll', () => {
     const good = game('a', 8);
     expect(cleanGames([good, { id: 1 }, null, { ...good, date: 'gestern' }, { ...good, seats: [] }])).toEqual([good]);
     expect(cleanGames('x')).toEqual([]);
+  });
+});
+
+describe('Vergleich mit der Simulation', () => {
+  const abcd = 'a+b+c+d', saved = new Set(['a', 'b', 'c', 'd', 'e']);
+  it('spielt nur Pods nach, in denen ein Deck oft genug dabei war', () => {
+    expect(podsToCompare([game('a'), game('b')], saved)).toEqual([]);
+    expect(podsToCompare([game('a'), game('b', 0, ['d', 'c', 'b', 'a']), game('a', 0, ['a', 'b', 'e'])], saved)).toEqual([['a', 'b', 'c', 'd'], ['a', 'b', 'e']]);
+    // Gelöschte Decks lassen sich nicht nachspielen.
+    expect(podsToCompare([game('a'), game('a'), game('a')], new Set(['a', 'b', 'c']))).toEqual([]);
+  });
+  it('mittelt über die gespielten Pods', () => {
+    const shares = new Map([[abcd, new Map([['a', 0.4]])], ['a+b+e', new Map([['a', 0.1]])]]);
+    const games = [game('a'), game('b'), game('a', 0, ['a', 'b', 'e'])];
+    expect(realAndSimulated(games, 'a', shares)).toEqual({ games: 3, real: 2 / 3, simulated: expect.closeTo(0.3) });
+    expect(realAndSimulated(games.slice(1), 'a', shares)).toBeNull();
+    expect(realAndSimulated(games, 'b', shares)).toBeNull();
   });
 });

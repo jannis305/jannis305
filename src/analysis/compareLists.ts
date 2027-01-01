@@ -23,9 +23,9 @@ export function compareLists(before: Analysis, after: Analysis): { changes: Chan
       row(`Test games won by Turn ${turn}`, pct(a), pct(b), Math.abs(b - a) < CLEAR_SHARE ? null : b > a),
       ...AXES.filter((k) => before.axes[k].score !== after.axes[k].score)
         .map((k) => row(AXIS_LABELS[k], before.axes[k].score, after.axes[k].score, after.axes[k].score > before.axes[k].score)),
-      ...(before.bracket.min === after.bracket.min ? [] : [row('Lowest legal bracket', before.bracket.min, after.bracket.min, null)]),
+      ...(before.bracket.cards === after.bracket.cards ? [] : [row('Lowest legal bracket', before.bracket.cards, after.bracket.cards, null)]),
     ],
-    clear: before.raw !== after.raw || Math.abs(b - a) >= CLEAR_SHARE || before.bracket.min !== after.bracket.min,
+    clear: before.raw !== after.raw || Math.abs(b - a) >= CLEAR_SHARE || before.bracket.cards !== after.bracket.cards,
     gained: [...has].filter((x) => !had.has(x)), lost: [...had].filter((x) => !has.has(x)),
   };
 }

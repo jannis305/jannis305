@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
-import { misrated, playerRecords, record, type Game } from '../analysis/gameLog';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../analysis/gameLog';
 import { adjusted } from '../analysis/score';
+import { sharesOf } from '../data/background';
 import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
@@ -8,6 +9,22 @@ import { Meter } from './parts';
 import { CedhMeta } from './Tournaments';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
+
+/** Spielt die eingetragenen Pods im Hintergrund nach. */
+function useLoggedPods(games: Game[], views: DeckView[]) {
+  const [shares, setShares] = useState(new Map<string, Map<string, number>>());
+  const decks = useMemo(() => new Map(views.flatMap((v) => (v.resolved.cards.length ? [[v.saved.id, v.deck] as const] : []))), [views]);
+  useEffect(() => {
+    let gone = false;
+    for (const ids of podsToCompare(games, new Set(decks.keys()))) {
+      sharesOf(ids.map((id) => decks.get(id)!)).then((x) => {
+        if (!gone) setShares((all) => new Map(all).set(ids.join('+'), new Map(ids.map((id, i) => [id, x[i]]))));
+      }, () => {});
+    }
+    return () => { gone = true; };
+  }, [games, decks]);
+  return shares;
+}
 
 /** Echte Partien: Bilanz je Deck und alle Einträge. */
 export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod }: {
@@ -20,6 +37,8 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
   const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
     .sort((a, b) => b.r.wins / b.r.games - a.r.wins / a.r.games || b.r.games - a.r.games);
   const people = playerRecords(games);
+  const shares = useLoggedPods(games, views);
+  const percent = (x: number) => `${Math.round(x * 100)}%`;
   const art = useArt(showArt, rows.flatMap((x) => x.v.resolved.commanders));
   const points = new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, adjusted(v.analysis.raw, v.saved.adjust)] as const] : [])));
   const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
@@ -62,19 +81,21 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
             <ul className="records">{rows.map(({ v, r }) => {
               const works = v.resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
               const colors = frame(identity(v.resolved.commanders), 180);
+              const sim = realAndSimulated(games, v.saved.id, shares);
               return (
               <li key={v.saved.id}>
                 <button className={works.length ? 'pictured' : undefined} onClick={() => onOpen(v.saved.id)}>
                   {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
                   <span><strong>{v.saved.name}</strong>
-                    <small>{r.turn !== null && `Wins on T${r.turn.toFixed(1).replace('.0', '')} on average`}{r.turn !== null && v.analysis && `, ${winRange(v.analysis)} in tests`}{r.turn === null && (r.wins ? 'Winning turns unknown' : 'No wins yet')}</small></span>
+                    <small>{r.turn !== null && `Wins on T${r.turn.toFixed(1).replace('.0', '')} on average`}{r.turn !== null && v.analysis && `, ${winRange(v.analysis)} in tests`}{r.turn === null && (r.wins ? 'Winning turns unknown' : 'No wins yet')}</small>
+                    {sim && <small>Real {percent(sim.real)}, simulated {percent(sim.simulated)}{sim.games < r.games && ` (${sim.games} games)`}</small>}</span>
                   <b>{r.wins} of {r.games}</b>
                 </button>
               </li>
               );
             })}</ul>
             {art.size > 0 && <p className="quiet credit">{credit([...art.values()])}</p>}
-            <p className="quiet">Test games have no opposition, so real wins usually come a few turns later.</p>
+            <p className="quiet">“In tests” means games without opponents, so real wins usually come a few turns later. “Simulated” is how often the deck wins when the app plays the same pods. It appears after three games with saved decks.</p>
           </section>
           <section>
             <h2>All games ({games.length})</h2>

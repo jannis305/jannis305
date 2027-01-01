@@ -291,9 +291,11 @@ export const emptyStats = (seats: number): PodStats => ({
   seats: Array.from({ length: seats }, () => ({ wins: 0, tries: 0, stopped: 0, how: { combo: 0, card: 0, drain: 0, turns: 0, damage: 0 }, turns: Array(LAST_POD_TURN + 1).fill(0) })),
 });
 
+/** Schon vorbereitete Decks, für mehrere Tische mit gleich vielen Plätzen. */
+export type ReadyDecks = WeakMap<Deck, Prepared>;
+
 /** Bereitet die Plätze vor. Gespielt wird Partie für Partie, damit der Worker Zwischenstände melden und abbrechen kann. */
-export function podTable(entries: PodEntry[], seed = 7) {
-  const ready = new Map<Deck, Prepared>();
+export function podTable(entries: PodEntry[], seed = 7, ready: ReadyDecks = new WeakMap()) {
   const get = (d: Deck) => { let x = ready.get(d); if (!x) ready.set(d, (x = prepare(d, entries.length, seed, undefined, true))); return x; };
   const seated = (g: number) => entries.map((list, i) => list[(g * 7 + i * 3) % list.length]);
   return {
