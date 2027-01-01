@@ -25,7 +25,7 @@ export function PodReplay({ watched: { number, game, seats }, onAnother, onClose
   const now = at ? game.log[at - 1] : null;
   const after = now?.after ?? seats.map(() => START), before = at > 1 ? game.log[at - 2].after : seats.map(() => START);
   const first = seats[game.log[0].seat].name;
-  const over = at === last;
+  const over = at === last, feared = after.findIndex((s) => s.feared);
   return (
     <div ref={top}>
       <button className="back" onClick={onClose}>‹ Simulate</button>
@@ -46,6 +46,7 @@ export function PodReplay({ watched: { number, game, seats }, onAnother, onClose
           </li>
         );
       })}</ol>
+      <p className="feared">{feared < 0 || over ? <>&nbsp;</> : <>Top threat: <strong>{seats[feared].name}</strong></>}</p>
       <div className="steps">
         <button disabled={!at} onClick={() => setStep(at - 1)}>Back</button>
         <button className="primary" disabled={over} onClick={() => setStep(at + 1)}>Next turn</button>

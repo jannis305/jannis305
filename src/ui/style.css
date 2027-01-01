@@ -470,6 +470,7 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .arena .kind small { line-height: 1; }
 .arena strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arena small { color: #fff; font-size: .875rem; }
+.feared { margin: 0 0 .6rem; text-align: center; }
 .arena .active { border-color: var(--gold); }
 .arena .out { background: var(--track); color: var(--quiet); text-shadow: none; }
 .arena .out small { color: inherit; } .arena .out .pips { opacity: .5; }

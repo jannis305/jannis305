@@ -104,7 +104,10 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 ## Partien am Tisch
 Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätzen sitzen Bots. Nach 400 Partien zeigt die App Siege je Deck, das Ende der Partien und verhinderte Siegversuche.
 - `src/analysis/simulate.ts`: `prepare` bereitet ein Deck vor, `start` liefert eine Partie, die nach jedem Zug anhält (`step`). Ohne Tisch läuft sie wie die normalen Testpartien. Alles, was nur mit Mitspielern gilt, hängt an `table`.
-- `src/analysis/podGame.ts`: der Tisch. `playPod` lässt reihum ziehen, wählt Angriffsziele (`attack`, meist der Stärkste), lässt blocken, kontern (`allows`, `claim`), Removal und Boardwipes verteilen. `threat` im `Seat` sagt, wer als stärkster Spieler gilt. Gegner sehen die Hand nicht, nur ihre Größe.
+- `src/analysis/podGame.ts`: der Tisch. `playPod` lässt reihum ziehen, wählt Angriffsziele (`attack`, meist der Stärkste), lässt blocken, kontern (`allows`, `claim`), Removal und Boardwipes verteilen. Gegner sehen die Hand nicht, nur ihre Größe.
+- Wer als Bedrohung gilt: `might` bewertet, was offen liegt (Schaden pro Zug, Board, Kreaturen, Mana, Handkarten, Stax, sichtbare Combo-Teile), `chance` nimmt das Leben dazu. Die Gewichte sagen in 10.000 Partien mit ausgelosten Zielen den Sieger voraus. Angriffe richten sich nach `might`, Removal, Burn, Boardwipes und Counterspells nach `chance`.
+- Welche Karte gefährlich ist: `fear` in `simulate.ts`, also ihr Wert im Spiel plus Aufschlag für Game Changer, Kartenmotoren, Extrazüge und Finisher. Der letzte Counter bleibt für Siegversuche, in cEDH gewinnt man damit messbar öfter.
+- Neue Regeln so prüfen: Ein Spieler nutzt sie, drei mit gleich starken Decks nicht. Gewinnt er seltener als 25 %, ist die Regel schlecht.
 - `src/analysis/answers.ts`: liest Evasion, Boardwipes, Grenzen von Removal und Countern und Karten wie Propaganda.
 - `public/bots.json`: die Decks der Bots, 17 Durchschnittslisten von EDHREC je Bracket 2 bis 4 und cEDH-Listen, die die App selbst als cEDH erkennt. Neu bauen mit `npm run bots`.
 - `src/ui/PodReplay.tsx`: „Watch one game“ zeigt eine der 400 Partien Zug für Zug. Die Ereignisse entstehen nur, wenn `playPod` Namen bekommt, das Ergebnis bleibt gleich.

@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Table } from '../src/analysis/podGame';
-import type { Prepared } from '../src/analysis/simulate';
+import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Signs, type Table } from '../src/analysis/podGame';
+import { prepare, type Prepared } from '../src/analysis/simulate';
 import type { Card } from '../src/types';
 import { clockwise } from '../src/ui/PodReplay';
 import { card, data } from './play';
 import { loadReference } from './reference';
 
+const signs = (more: Partial<Signs> = {}): Signs => ({ force: 0, hand: 0, mana: 0, engines: 0, stax: 0, walkers: 0, creatures: 0, board: 0, shown: 9, ...more });
 interface Actor extends Partial<Seat> { act?: (t: Table, me: { life: number; hand: Card[]; lost: string[]; spent: string[] }) => void; hold?: Card[]; mana?: () => number }
 /** Ein Spieler, der nur tut, was der Test vorgibt. So lassen sich die Regeln des Tischs einzeln prüfen. */
 function actor({ act, hold = [], ...more }: Actor = {}) {
@@ -15,7 +16,7 @@ function actor({ act, hold = [], ...more }: Actor = {}) {
     table.join({
       life: () => me.life, hurt: (n) => { me.life -= n; }, kill: () => { me.life = 0; }, won: () => false, how: () => 'damage', turn: () => me.turn, again: () => false,
       hand: () => me.hand, open: () => 9, mana: () => 0, price: (c) => c.mv, spend: (c) => { me.spent.push(c.name); me.hand.splice(me.hand.indexOf(c), 1); },
-      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, closest: () => 9, stax: () => 0, threat: () => 1, prey: () => null, stake: () => 0,
+      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, combos: () => false, stax: () => 0, signs: () => signs(), prey: () => null, stake: () => 0,
       lose: (c) => { me.lost.push(c.name); }, trade: () => {}, wiped: () => {}, library: () => 60, graves: () => 0, mill: () => {}, discard: () => {}, ...more,
     });
     return { step: () => { me.turn++; act?.(table, me); return me.turn < 20; }, end: () => {} };
@@ -44,13 +45,20 @@ describe('Regeln am Tisch', () => {
   });
   it('tötet mit 10 Giftmarken', () => expect(play(actor({ act: (t) => t.poison(5) }), actor()).turn).toBe(2));
   it('greift den Stärksten an, außer jemand lässt sich ausschalten', () => {
-    const strong = actor({ threat: () => 50 }), weak = actor();
+    const strong = actor({ signs: () => signs({ force: 30, board: 60 }) }), weak = actor();
     play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), weak, strong);
     expect([strong.me.life, weak.me.life]).toEqual([30, 40]);
-    const big = actor({ threat: () => 50 }), low = actor();
+    const big = actor({ signs: () => signs({ force: 30, board: 60 }) }), low = actor();
     low.me.life = 8;
     play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), low, big);
     expect(low.me.life).toBeLessThanOrEqual(0);
+  });
+  it('fürchtet offene Combos mehr als viele Lebenspunkte', () => {
+    const once = (t: Table, me: { life: number }) => { if (me.life === 40) t.attack(hit(5)); me.life = 39; };
+    const ready = actor({ signs: () => signs({ shown: 0 }) }), healthy = actor();
+    ready.me.life = 15; healthy.me.life = 70;
+    play(actor({ act: once }), healthy, ready);
+    expect([healthy.me.life, ready.me.life]).toEqual([70, 10]);
   });
   it('blockt mit ungetappten Kreaturen, aber nicht gegen Evasion', () => {
     const wall = () => actor({ ready: () => 5 });
@@ -67,6 +75,13 @@ describe('Antworten', () => {
   const won: boolean[] = [];
   const goes = (cast: Card[], lying: Card[]) => (t: Table, me: { life: number }) => { if (me.life === 40) won.push(t.claim('combo', cast, lying)); me.life = 39; };
   const last = () => won[won.length - 1];
+  it('hebt den letzten Counter für Siegversuche auf', () => {
+    const passes = (c: Card, hold: Card[]) => { const ok: boolean[] = []; play(actor({ act: (t) => ok.push(t.allows(c)) }), actor({ hold }), actor()); return ok[0]; };
+    const rhystic = card('Rhystic Study'), necro = card('Necropotence'), sol = card('Sol Ring');
+    expect([passes(rhystic, [counter]), passes(rhystic, [counter, swan])]).toEqual([true, false]);
+    expect(passes(necro, [counter])).toBe(false);
+    expect(passes(sol, [counter, swan])).toBe(true);
+  });
   it('kontert einen Siegversuch', () => {
     const r = play(actor({ act: goes([oracle], []) }), actor({ hold: [counter] }), actor());
     expect(last()).toBe(false);
@@ -142,4 +157,13 @@ describe('Ganze Partien mit Referenzdecks', () => {
 
 it('Plätze liegen im Uhrzeigersinn', () => {
   expect([2, 3, 4, 5, 6].map(clockwise)).toEqual([[0, 1], [0, 1, 2], [0, 1, 3, 2], [0, 1, 4, 2, 3], [0, 1, 5, 2, 4, 3]]);
+});
+
+it('zählt Kartenmotoren beim Kommen und Gehen gleich', () => {
+  const deck = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data).find((r) => r.commander === 'meren-of-clan-nel-toth' && r.level === 'optimized')!.deck;
+  const p = prepare(deck, 4, 7, undefined, true);
+  let low = 0;
+  const spy = { ...p, start: (...[g, log, table]: Parameters<typeof p.start>) => p.start(g, log, { ...table!, join: (s) => table!.join({ ...s, signs: () => { const x = s.signs(); low = Math.min(low, x.engines); return x; } }) }) };
+  for (let g = 0; g < 30; g++) playPod([spy, spy, spy, spy], g);
+  expect(low).toBe(0);
 });

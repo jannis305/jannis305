@@ -1,5 +1,5 @@
 import type { Card, Deck } from '../types';
-import { LAST_POD_TURN, prepare, rng, tidy, worth, type Prepared } from './simulate';
+import { LAST_POD_TURN, prepare, rng, fear, tidy, type Prepared } from './simulate';
 
 /** Womit eine Partie endet: Combo, Karte wie Thassa's Oracle, Abfluss durch Auslöser, endlose Züge oder Schaden. */
 export type Win = 'combo' | 'card' | 'drain' | 'turns' | 'damage';
@@ -7,6 +7,9 @@ export interface Prey { card: Card; value: number }
 
 /** Ein Angriff: ganzer Schaden, Zahl der Angreifer, Anteil, der an Blockern vorbeikommt, und der Commander, wenn er zuschlägt. */
 export interface Attack { force: number; bodies: number; slip: number; boss: { id: string; hit: number; times: number; slip: number; infect: boolean } | null }
+
+/** Was alle am Tisch von einem Spieler sehen: Schaden pro Zug, Handkarten, Manaquellen, Kartenmotoren, Stax, Planeswalker, Kreaturen, Wert des Boards und Combo-Teile, die neben Board und Commander noch fehlen. */
+export interface Signs { force: number; hand: number; mana: number; engines: number; stax: number; walkers: number; creatures: number; board: number; shown: number }
 
 /** Was die anderen von einem Deck sehen und mit ihm tun können. */
 export interface Seat {
@@ -20,9 +23,9 @@ export interface Seat {
   /** So viel von einem Angriff auf diesen Spieler kommt durch. */
   exposed(): number;
   creatures(): number; ready(): number; team(): number; force(): number;
-  /** Combo-Teile, die noch fehlen. */
-  closest(): number;
-  stax(): number; threat(): number;
+  /** Spielt das Deck Combos? Das sagt man vor der Partie. */
+  combos(): boolean;
+  stax(): number; signs(): Signs;
   /** Lohnendstes Ziel für dieses Removal. */
   prey(by: Card): Prey | null;
   /** Was ein Boardwipe kosten würde. */
@@ -49,7 +52,8 @@ export interface Table {
   danger(): boolean;
 }
 
-export interface SeatState { life: number; creatures: number; hand: number; out: boolean }
+/** `feared`: Ihn hält der Tisch gerade für den Stärksten. */
+export interface SeatState { life: number; creatures: number; hand: number; out: boolean; feared?: boolean }
 export interface PodTurn { seat: number; turn: number; events: string[]; after: SeatState[] }
 export interface PodGame {
   /** Platz des Siegers, −1 = niemand bis Turn 20. */
@@ -61,6 +65,8 @@ export interface PodGame {
   log: PodTurn[];
 }
 
+/** So viel zählt ein Lebenspunkt für die Siegchance. */
+const LIFE = 0.045;
 const front = (c: Card) => c.name.split(' // ')[0];
 /** Trifft dieser Counterspell den Zauber, und kann der andere den Aufpreis nicht bezahlen? */
 export const stops = (by: Card, c: Card, mana: number) => (!by.bars || by.bars.split('|').some((k) => (k === 'Noncreature' ? !/Creature/.test(c.type) : k.startsWith('hue:') ? c.pips.includes(k[4]) : c.type.includes(k)))) &&
@@ -78,8 +84,22 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   const name = (i: number) => names?.[i] ?? '';
   const say = (x: string) => { if (names) events.push(x); };
   const foes = (me: number) => { const all: number[] = []; for (let k = 1; k < n; k++) { const i = (me + k) % n; if (!out[i]) all.push(i); } return all; };
+  /** Was von einem Spieler zu sehen ist. Gemerkt, bis sich bei ihm etwas ändert. */
+  const sights: (Signs | null)[] = Array(n).fill(null);
+  const look = (i: number) => (sights[i] ??= seats[i].signs());
+  /** So stark wirkt die sichtbare Lage, ohne die eigenen Lebenspunkte. Die Gewichte stammen aus 10.000 Partien mit ausgelosten Zielen und sagen den Sieger voraus. */
+  const might = (i: number) => {
+    const x = look(i);
+    let left = 0;
+    for (let k = 0; k < n; k++) if (k !== i && !out[k]) left += Math.max(0, seats[k].life());
+    return Math.exp(Math.min(300, 1.5 * Math.min(1, x.force / Math.max(1, left)) + 0.14 * x.hand + 0.05 * x.mana + 0.22 * x.stax + 0.16 * Math.sqrt(x.board) + 0.28 * Math.sqrt(x.creatures) + (x.shown === 0 ? 1.7 : x.shown === 1 ? 0.45 : 0)));
+  };
+  const chance = (i: number) => might(i) * Math.exp(LIFE * Math.min(200, seats[i].life()));
+  const scaled = (w: [number, number][]) => { const most = Math.max(...w.map(([, x]) => x)); return new Map(w.map(([i, x]) => [i, x / most])); };
+  /** Siegchancen der Gegner im Verhältnis zum Stärksten, der hat 1. */
+  const rank = (me: number) => scaled(foes(me).map((i) => [i, chance(i)]));
   /** Der Stärkste unter den Gegnern. */
-  const top = (me: number) => foes(me).reduce((a, b) => (a < 0 || seats[b].threat() > seats[a].threat() ? b : a), -1);
+  const top = (me: number) => { for (const [i, x] of rank(me)) if (x === 1) return i; return -1; };
   const check = (i: number) => {
     if (out[i] || (seats[i].life() > 0 && venom[i] < 10)) return;
     out[i] = Math.max(1, seats[active].turn());
@@ -110,10 +130,11 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   };
   const pick = (me: number, c: Card) => {
     let at = -1, prey: Prey | null = null, most = 0;
+    const r = rank(me);
     for (const i of foes(me)) {
       const p = seats[i].prey(c);
       if (!p) continue;
-      const x = p.value * (0.8 + Math.min(0.6, seats[i].threat() / 60));
+      const x = p.value * (0.6 + 0.7 * r.get(i)!);
       if (x > most) { most = x; at = i; prey = p; }
     }
     return { at, prey, most };
@@ -126,8 +147,9 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     burn(each, all) {
       if (each <= 0) return 0;
       if (all) return foes(me).reduce((x, i) => x + hit(i, each), 0);
-      const dying = foes(me).filter((i) => seats[i].life() <= each);
-      const at = dying.length ? dying[0] : top(me);
+      // Dorthin, wo der Schaden die Siegchance am meisten senkt. Wer daran stirbt, zählt ganz.
+      let at = -1, most = 0;
+      for (const [i, w] of rank(me)) { const x = w * (each >= seats[i].life() ? 1 : 1 - Math.exp(-LIFE * each)); if (x > most) { most = x; at = i; } }
       return at < 0 ? 0 : hit(at, each);
     },
     poison(k) {
@@ -145,24 +167,27 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     attack({ force, bodies, slip, boss }) {
       const list = foes(me);
       if (!list.length || force <= 0) return 0;
+      sights[me] = null;
       const blockers = (i: number) => seats[i].ready() + kept[i];
       const through = (i: number, share: number) => {
         const b = Math.min(blockers(i), bodies * share * (1 - slip));
         return { hurt: force * share * seats[i].exposed() * Math.max(0, 1 - (1.25 * b) / Math.max(1, bodies * share)), blocked: b };
       };
-      // Wer selbst bedroht ist, lässt einen Teil der Kreaturen zu Hause, außer der Angriff schaltet jemanden aus.
-      const danger = Math.max(...list.map((i) => seats[i].force())), life = seats[me].life();
+      // Wer selbst der Stärkste ist, wird von allen angegriffen. Wer bedroht ist, lässt einen Teil der Kreaturen zu Hause, außer der Angriff schaltet jemanden aus.
+      const danger = list.reduce((x, i) => x + seats[i].force() * (top(i) === me ? 1 : 0.25), 0), life = seats[me].life();
       const kills = list.some((i) => through(i, 1).hurt >= seats[i].life());
       let share = kills || danger * 1.2 < life ? 1 : danger * 0.7 < life ? 0.7 : 0.4;
       kept[me] = bodies * (1 - share);
       let dealt = 0, main = -1;
-      const order = list.map((i) => ({ i, threat: seats[i].threat() * (0.6 + 0.4 * (through(i, share).hurt / (force * share))) + rand() * 4 })).sort((a, b) => b.threat - a.threat);
+      // Das stärkste Board zuerst, wenig Leben schützt nicht. Offene Spieler sind etwas beliebter.
+      const mights = scaled(list.map((i) => [i, might(i)]));
+      const order = list.map((i) => ({ i, pull: 30 * mights.get(i)! * (0.6 + 0.4 * (through(i, share).hurt / (force * share))) + rand() * 4 })).sort((a, b) => b.pull - a.pull);
       const fight = (i: number, part: number, x: number, blocked: number) => {
         if (main < 0) main = i;
         say(`Attacks ${name(i)} for ${Math.round(x)}`);
         dealt += hit(i, x);
         const lost = Math.floor(blocked * 0.35 + rand()), own = Math.floor(blocked * 0.3 + rand());
-        if (lost && !out[i]) seats[i].trade(lost);
+        if (lost && !out[i]) { seats[i].trade(lost); sights[i] = null; }
         if (own) seats[me].trade(own);
         share -= part;
       };
@@ -197,17 +222,21 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       for (const i of at) { const x = Math.min(seats[i].library(), Math.round((k < 0 ? seats[i].library() / 2 : k) * times)); if (x > 0) { seats[i].mill(x); sum += x; } }
       return sum;
     },
-    discard(k) { const list = foes(me); for (let j = 0; j < k && list.length; j++) seats[list[j % list.length]].discard(1); },
+    discard(k) { const r = rank(me), list = foes(me).sort((a, b) => r.get(b)! - r.get(a)!); for (let j = 0; j < k && list.length; j++) { seats[list[j % list.length]].discard(1); sights[list[j % list.length]] = null; } },
     graves: () => foes(me).reduce((x, i) => x + seats[i].graves(), 0),
     drag: () => Math.min(0.65, foes(me).reduce((x, i) => x + seats[i].stax(), 0) * 0.13),
-    danger: () => foes(me).some((i) => seats[i].closest() === 0 || (seats[i].closest() === 1 && seats[i].turn() >= 4) || seats[i].force() >= seats[me].life()),
+    danger: () => foes(me).some((i) => {
+      const x = look(i), late = seats[i].turn() >= 4;
+      return x.shown === 0 || (late && (x.shown === 1 || (seats[i].combos() && x.hand >= 4))) || x.force >= seats[me].life();
+    }),
     allows(c) {
       const s = seats[me];
       for (const i of foes(me)) {
         const held = seats[i].hand().filter((x) => x.counter);
         if (!held.length) continue;
-        const score = worth(c, s.turn()) + (c.tutor && s.closest() <= 1 ? 7 : 0) + (c.stax ? 6 : 0) + (c.sweep ? seats[i].stake(c.sweep[2], c.limit) * 0.6 : 0);
-        if (score < (held.length > 1 ? 11 : 16)) continue;
+        const score = (0.65 + 0.5 * rank(i).get(me)!) * (fear(c, s.turn()) + (c.x?.burn ? 2 * look(me).mana : 0)) + (c.tutor && s.combos() ? 7 : 0) + (c.stax ? 6 : 0) + (c.sweep ? seats[i].stake(c.sweep[2], c.limit) * 0.6 : 0);
+        // Der letzte Counter bleibt für Siegversuche, außer der Zauber kippt die Partie.
+        if (score < (held.length > 1 ? 15 : 25)) continue;
         const by = cheapest(i, seats[i].open(), (x) => Boolean(x.counter) && stops(x, c, s.mana()));
         if (!by) continue;
         seats[i].spend(by.card, by.price, false);
@@ -241,23 +270,27 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       const { at, prey, most } = pick(me, c);
       if (!prey || most < 3) return;
       say(`${front(c)} hits ${name(at)}'s ${front(prey.card)}`);
-      if (!guarded(at, prey.value)) seats[at].lose(prey.card);
+      if (!guarded(at, prey.value)) { seats[at].lose(prey.card); sights[at] = null; }
     },
     sweeps(c) {
       const [, sided, kinds] = c.sweep!;
-      return foes(me).reduce((x, i) => x + seats[i].stake(kinds, c.limit), 0) * 0.6 - (sided ? 0 : seats[me].stake(kinds, c.limit) * 1.2);
+      const r = rank(me), all = [...r.values()].reduce((a, b) => a + b, 0) / r.size;
+      return foes(me).reduce((x, i) => x + seats[i].stake(kinds, c.limit) * (0.5 + (0.5 * r.get(i)!) / all), 0) * 0.6 - (sided ? 0 : seats[me].stake(kinds, c.limit) * 1.2);
     },
     sweep(c) {
       const [, sided, kinds] = c.sweep!;
       for (const i of [...foes(me), ...(sided ? [] : [me])]) {
         const stake = seats[i].stake(kinds, c.limit);
-        if (stake > 0 && (i === me || !guarded(i, stake))) { say(`${name(i)} loses ${kinds.includes('c') ? 'creatures' : 'artifacts and enchantments'}`); seats[i].wiped(kinds, c.limit); }
+        if (stake > 0 && (i === me || !guarded(i, stake))) { say(`${name(i)} loses ${kinds.includes('c') ? 'creatures' : 'artifacts and enchantments'}`); seats[i].wiped(kinds, c.limit); sights[i] = null; }
       }
     },
   });
 
   const games = decks.map((d, i) => d.start(g * 8 + i, undefined, tableOf(i)));
-  const state = (): SeatState[] => seats.map((s, i) => ({ life: Math.max(0, Math.round(s.life())), creatures: Math.round(s.creatures()), hand: s.hand().length, out: out[i] > 0 }));
+  const state = (): SeatState[] => {
+    const odds = seats.map((_, i) => (out[i] ? 0 : chance(i))), most = Math.max(...odds);
+    return seats.map((s, i) => ({ life: Math.max(0, Math.round(s.life())), creatures: Math.round(s.creatures()), hand: s.hand().length, out: out[i] > 0, feared: odds[i] === most }));
+  };
   const over = (winner: number): PodGame => ({ winner, turn: winner < 0 ? LAST_POD_TURN : seats[winner].turn(), how: winner < 0 ? 'damage' : seats[winner].how(), tries, stopped, out, log });
   const done = new Set<number>();
   for (active = Math.floor(rand() * n); ; active = (active + 1) % n) {
@@ -265,7 +298,9 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     const s = seats[active];
     for (let more = true; more;) {
       events = []; kept[active] = -1;
+      sights[active] = null;
       if (!games[active].step()) done.add(active);
+      sights[active] = null;
       if (kept[active] < 0) kept[active] = s.team();
       if (!s.won()) check(active);
       if (names) log.push({ seat: active, turn: s.turn(), events: tidy(events), after: state() });
