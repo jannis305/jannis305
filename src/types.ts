@@ -52,11 +52,13 @@ export interface Trigger {
   /** Mit `put`: alle passenden Kreaturen aus der Hand. */
   all?: 1;
   /** Opfert dafür so viele Artefakte dieser Art. */
-  eats?: [string, number];
+  eats?: [string, number, 1?]; // 1 = keine Token
   /** Opfert dafür einen Token oder eine kleine Kreatur. */
   sac?: 1;
   /** Löst im Upkeep aus, zusätzliche Upkeeps wiederholen es. */
   early?: 1;
+  /** Extrazüge (Time Sieve). */
+  turns?: number;
   /** So viele zusätzliche Upkeeps (Obeka: je Schaden). */
   upkeep?: number;
   /** So viele Länder kommen aus dem Graveyard ins Spiel. */
@@ -216,6 +218,14 @@ export interface Card {
   land?: 1;
   /** 1 = kommt immer getappt, 0.5 = unter Umständen. */
   tapped?: number;
+  /** Was ein Tutor findet: [Typen mit | und +, höchster und kleinster Manawert, 1 = sofort und sicher]. Fehlt, wenn eine Bedingung nicht lesbar ist. */
+  hunt?: [string, number, number, 0 | 1];
+  /** Zauber dieser Typen ('' = alle) von der Bibliothek wirken. 1 = bezahlt mit Leben (Bolas's Citadel). */
+  topcast?: [string, 0 | 1];
+  /** Karten gegen Leben: 'reveal' = Ad Nauseam, 'fill' = jeden Zug die Hand füllen (Necropotence), 'seven' = Griselbrand, 'half' = die halbe Bibliothek. */
+  bleed?: 'reveal' | 'fill' | 'seven' | 'half';
+  /** Opfert Artefakte für so viel Mana (Krark-Clan Ironworks). */
+  smelt?: number;
   /** Farben, die die Karte erzeugen kann. */
   makes?: string;
   /** Alle Farben sind bezahlbar (Chromatic Lantern). */

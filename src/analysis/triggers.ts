@@ -8,7 +8,11 @@ const COUNT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 /** Aus „elves“ wird 'Elf'. */
 const singular = (w: string) => cap(w.replace(/^elves$/, 'elf').replace(/^dwarves$/, 'dwarf').replace(/^wolves$/, 'wolf').replace(/^fungi$/, 'fungus').replace(/^mice$/, 'mouse').replace(/^(zomb|faer|hipp|kirin|eer|bog)ies$/, '$1ie').replace(/ies$/, 'y').replace(/^(?!plains$)(.*[^su])s$/, '$1'));
 /** Typen des ersten erzeugten Tokens. */
-const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creature token/.exec(e)?.[1].split(/[ ,]+/).filter((w) => w && !/^(white|blue|black|red|green|colorless|and|artifact|enchantment|legendary|snow|tapped)$/.test(w)).map(cap).join(' ');
+const kinOf = (e: string) => {
+  const words = /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creature token/.exec(e)?.[1].split(/[ ,]+/);
+  // „Artifact“ steht hinten: Thopter und Servos zählen auch als Artefakte.
+  return words && [...words.filter((w) => w && !/^(white|blue|black|red|green|colorless|and|artifact|enchantment|legendary|snow|tapped)$/.test(w)), ...words.filter((w) => w === 'artifact')].map(cap).join(' ');
+};
 
 
 /** Was „sacrifice“ und „put into a graveyard“ außer Kreaturen betrifft. Leer = alles, 'Soil' = Landkarten von überall. */
@@ -376,10 +380,14 @@ export function readSpells(text: string, isSpell: boolean): Partial<Card> {
 export function readWalk(text: string, loyalty: number): Card['walk'] {
   const list: [number, Omit<Trigger, 'on' | 'of'>][] = [];
   for (const line of text.split('\n')) {
+    // Tezzeret the Seeker: meist für ein Artefakt bis Manawert 3.
+    const find = /^[\u2212-]x: search your library for an? ([a-z]+) card with mana value x or less, put it onto the battlefield/.exec(line);
+    if (find) list.push([-Math.min(3, loyalty), { seek: [cap(find[1]), 3] }]);
     const m = /^([+\u2212-]?)(\d+): (.*)$/.exec(line);
     if (!m) continue;
     const e = /emblem/.test(m[3]) ? {} : effect(m[3]);
     if (!e.cards && /(?:put|return) (?:it|that card|one of (?:them|those cards)|(?:an?|one|up to one|target|up to one target) [^.]*card[^.]*) (?:in)?to your hand/.test(m[3])) e.cards = 1;
+    if (/^untap up to two target artifacts/.test(m[3])) e.coins = 2;
     const many = /\bdraw (four|five|six|seven|ten) cards/.exec(m[3]), back = /then put (a|two) cards? from your hand on(?: the)? top/.exec(m[3]);
     if (many) e.cards = num(many[1]);
     if (back && e.cards) e.cards = Math.max(0.5, e.cards - num(back[1]));
@@ -400,6 +408,21 @@ function loot(e: string): [number, 0 | 1] | undefined {
   const m = /each (player|opponent)(?:'s library| exiles)/.exec(e);
   if (!m || !/you may cast (?:any number of|those|them|spells)[^.]*without paying/.test(e)) return undefined;
   return [/until they exile a nonland/.test(e) ? 1 : 0.62, m[1] === 'player' ? 1 : 0];
+}
+
+const strongest = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) * 2 + (e.cards ?? 0) * 5 + (e.bodies ?? 0) * 2 + (e.power ?? 0) * 2 + (e.each ?? 0) * 5 + (e.regain ? 8 : 0);
+
+/** Was ein Tutor sicher findet: [Typen, höchster, kleinster Manawert]. Bei Bedingungen, die hier niemand liest, nichts. */
+export function readHunt(text: string, isSpell: boolean): Card['hunt'] {
+  const m = /search your library for (?:an?|up to \w+) (?:([a-z' ,]*?) )?cards?( with (?:converted )?mana (?:value|cost) (\d+)( or less| or greater)?)?(?=[,. ]*(?:reveal|put|and put|and\/or|,|then|and reveal|that))/.exec(text);
+  if (!m) return undefined;
+  const kinds = (m[1] ?? '').split(/,? or |, /).filter(Boolean).map((w) => w.trim().split(' '));
+  const known = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|equipment|aura|land|basic|permanent|nonland|historic)$/;
+  if (kinds.some((g) => g.some((w) => /^(white|blue|black|red|green|colorless|multicolored|nonlegendary|noncreature)$/.test(w)))) return undefined;
+  // „a Goblin card“ nennt einen Kreaturentyp, mehrere unbekannte Wörter sind etwas anderes.
+  if (kinds.some((g) => g.filter((w) => !known.test(w)).length > 1)) return undefined;
+  const mv = m[3] ? Number(m[3]) : 99, less = m[4] === ' or less', more = m[4] === ' or greater';
+  return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0];
 }
 
 /** Kosten wie „{2}{W}“ als Zahl. */
@@ -483,6 +506,10 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   else if (line(/if you would gain life, you gain that much life plus 1 instead/)) out.lush = 1;
   const extra = isSpell && !/\bgift\b|you lose the game|if this spell|if you win|gets more votes|any player may|this one if /.test(text) ? line(/(?:^|[\n.,] ?)(?:then )?(?:target player |you )?takes? (an|two|three) extra turns? after this one/) : null;
   if (extra) out.encore = num(extra[1]);
+  if (line(/reveal the top card of your library and put that card into your hand\. you lose life equal to its mana value\. you may repeat/)) out.bleed = 'reveal';
+  else if (line(/target player draws cards equal to half the number of cards in their library/)) out.bleed = 'half';
+  else if (line(/(?:^|\n)pay 7 life: draw seven cards/)) out.bleed = 'seven';
+  else if (line(/(?:^|\n)pay 1 life: (?:draw a card|exile the top card of your library face down)|you may pay any amount of life\. if you do, draw that many cards/)) out.bleed = 'fill';
   const ninja = line(/(?:^|\n)(?:commander )?ninjutsu ((?:\{[^}]+\})+)/), ninjas = line(/each creature card in your hand has ninjutsu ((?:\{[^}]+\})+)/);
   if (ninja) out.ninja = price(ninja[1]);
   if (ninjas) out.ninjas = price(ninjas[1]);
@@ -513,6 +540,7 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   else if (each && /^(?:instant|sorcery)[^.]* in your graveyard/.test(each[1])) out.lighter = 'spells';
   else if ((each && /^cards? in your graveyard/.test(each[1])) || line(/(?:^|\n|, )delve\b/)) out.lighter = 'mine';
   else if (line(/(?:^|\n|, )convoke\b/)) out.lighter = 'convoke';
+  else if (line(/(?:^|\n|, )improvise\b/)) out.lighter = 'improvise';
   return out;
 }
 
@@ -834,10 +862,21 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const dredge = /(?:^|\n)dredge (\d+)/.exec(text);
   if (dredge) out.dredge = Number(dredge[1]);
   // Artefakte, Food, Clues oder Treasures für eine Wirkung opfern.
-  for (const m of isSpell ? [] : text.matchAll(/(?:^|\n)((?:\{[\dwubrg]\})*)(?:, )?(\{t\})?(?:, )?sacrifice (an?|another|two|three) (?:nontoken |noncreature )?(artifact|food|clue|treasure)s?: (?!add )([^\n]*)/g)) {
-    const e = effect(m[5]);
-    if (e.hit || e.cards || e.bodies || e.power || e.each || e.regain) (out.sinks ??= []).push([price(m[1]), m[2] ? 1 : 0, { ...e, eats: [cap(m[4]), num(m[3]) || 1] }]);
+  for (const m of isSpell ? [] : text.matchAll(/(?:^|\n)((?:\{[\dwubrg]\})*)(?:, )?(\{t\})?(?:, )?sacrifice (an?|another|two|three|four|five) (nontoken |noncreature )?(artifact|food|clue|treasure)s?: (?!add )([^\n]*(?:\n•[^\n]*)*)/g)) {
+    // Bei „choose one“ zählt die stärkste Wahl.
+    const e = /^choose one/.test(m[6]) ? m[6].split('\n•').slice(1).map((x) => effect(x.trim())).sort((a, b) => strongest(b) - strongest(a))[0] : effect(m[6]);
+    if (/take an extra turn/.test(m[6])) e.turns = 1;
+    if (e.hit || e.cards || e.bodies || e.power || e.each || e.regain || e.turns) (out.sinks ??= []).push([price(m[1]), m[2] ? 1 : 0, { ...e, eats: [cap(m[5]), num(m[3]) || 1] }]);
+    if (m[4] === 'nontoken ') out.sinks?.at(-1)?.[2].eats?.push(1);
   }
+  const melt = isSpell ? null : /(?:^|\n)sacrifice an artifact: add ((?:\{\w\})+)/.exec(text);
+  if (melt) out.smelt = melt[1].length / 3;
+  // Goblin Welder: ein kleines Artefakt gegen das beste aus dem Graveyard.
+  if (/\{t\}: choose target artifact a player controls and target artifact card in that player's graveyard/.test(text)) (out.sinks ??= []).push([0, 1, { regain: 'Artifact', eats: ['Artifact', 1] }]);
+  const switched = /(?:^|\n)((?:\{[\dwubrg]\})+), \{t\}, return an artifact you control to its owner's hand: you may put an artifact card from your hand onto the battlefield/.exec(text);
+  if (switched) (out.sinks ??= []).push([price(switched[1]), 1, { put: ['Artifact'] }]);
+  const top = isSpell ? null : /(?:^|\n|, and )you may (?:play (?:historic )?lands and )?(?:cast ([a-z ,]*?) ?spells(?: of the (chosen type))?|(play) cards) from the top of your library( by paying life)?/.exec(text);
+  if (top && !/by removing|by sacrificing|level 3|until end of turn, you may look|you can't (?:play|cast) /.test(text)) out.topcast = [top[2] ? 'tribe' : (top[1] ?? '').split(/ spells and |,? (?:and|or) |, /).filter((w) => w && w !== 'spells').map((w) => w.split(' ').map(cap).join('+')).join('|'), /if you cast a spell this way, pay life equal to its mana value rather/.test(text) ? 1 : 0];
   if (/(?:^|\n)artifacts you control are foods/.test(text)) {
     out.feast = 1;
     // Mit gewonnenem Leben enttappt er am Ende jedes Zuges: Eine Mahlzeit mehr kostet {2} extra.
@@ -1226,6 +1265,10 @@ export function readRare(text: string, name: string, known: Partial<Card>): Part
     const k = m![1].split(' or ').map((g) => g.split(' ').filter((w) => !/^non/.test(w)).map(cap).join(' ')).filter(Boolean);
     if (k.length && !/face-down|kicked/.test(m![1])) out.sale = [k.join('|'), Number(m![2]), 0, 1];
   }
+  // Marionette Master verliert mit jedem Artefakt so viel Leben, wie er Stärke hat. Die Marken von Fabricate zählen mit.
+  if (find(/whenever an artifact you control [^,]*, target opponent loses life equal to this creature's power/)) trig.push({ on: 'sac', of: 'Artifact', drain: 1, per: known.power ?? 1, hit: known.power ?? 1 });
+  const again = /\{t\}: choose target (artifact|creature|enchantment) card in your graveyard\. you may cast that card this turn/.exec(text);
+  if (again) out.unbury = [[cap(again[1]), 99]];
   for (const k of Object.keys(out) as (keyof Card)[]) if (known[k] !== undefined && k !== 'now') delete out[k];
   if (trig.length) out.trig = [...(known.trig ?? []), ...trig];
   if (sinks.length) out.sinks = [...(known.sinks ?? []), ...sinks];

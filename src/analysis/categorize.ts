@@ -1,6 +1,6 @@
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readBackground, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
+import { readBackground, readHunt, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -194,6 +194,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if ([...tags].some((t) => /^tutor-(card|creature|artifact|enchantment|instant|sorcery|permanent|legendary|planeswalker)/.test(t) && t !== 'tutor-artifact-land')) {
     c.tutor = (has('tutor-card') ? 1 : 0.6) * (mv >= 5 ? 0.6 : 1);
   } else if (GC_KINDS.tutor.includes(raw.name)) c.tutor = 0.8;
+  const hunt = c.tutor && !isLand ? readHunt(text, isSpell) : undefined;
+  if (hunt) c.hunt = hunt;
 
   // Kartenvorteil
   if (!isLand && has('card-advantage')) {
@@ -254,6 +256,12 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     else if (!isCreature) c.power = Math.min(26, made);
     else c.power = (c.power ?? 0) + Math.min(6, made);
   } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
+  const servos = isCreature && !token ? Number(/(?:^|\n|, )fabricate (\d)/.exec(text)?.[1] ?? 0) : 0;
+  if (servos) {
+    c.power = (c.power ?? 0) + servos;
+    // Zählt die Karte ihre eigene Stärke, sind die Marken besser als die Servos.
+    if (/this creature's power/.test(text)) c.marks = servos; else { c.bodies = servos; c.kin = 'Servo Artifact'; }
+  }
   const army = /(?:^|\n|[.,:] )amass (?:\w+ )?(\d+|x)/.exec(text);
   if (army && !token && !repeats) { c.bodies = 1; c.power = (c.power ?? 0) + (army[1] === 'x' ? 3 : Number(army[1])); c.kin = 'Army'; }
   else if (repeats && /each opponent loses/.test(text)) c.grow = 1.5;
