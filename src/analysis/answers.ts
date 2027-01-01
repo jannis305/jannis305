@@ -1,10 +1,11 @@
+import { hitsCreatures } from './strikes';
 import type { Card } from '../types';
 
 /**
  * Was nur am Tisch zählt: Ausweichen beim Angriff und was Removal, Boardwipes und Counterspells treffen.
  * `text` ist der bereinigte Regeltext in Kleinbuchstaben, `cost` die aufgedruckten Kosten.
  */
-export function readAnswers(c: Card, text: string, cost: string) {
+export function readAnswers(c: Card, text: string, cost: string, printed = text) {
   const lines = text.split('\n').map((l) => l.replace(/\([^)]*\)/g, '').trim());
   const round = (x: number) => Math.round(x * 100) / 100;
   /** Teil des Schadens, der an Blockern vorbeikommt. */
@@ -38,7 +39,7 @@ export function readAnswers(c: Card, text: string, cost: string) {
   const limit = small ? Number(small[1] ?? small[2]) : 0;
   const creature = /(?:target|each|all|every|enchanted|a|another|those|other)[^.\n]*\b(?:creatures?|permanents?)\b|any target|creatures get -/.test(text);
   if (c.removal) {
-    if (c.hitsStax && !creature) c.spares = 1;
+    if (c.hitsStax && !hitsCreatures(printed)) c.spares = 1;
     if (limit) c.limit = limit;
   }
   if (c.wipe) {

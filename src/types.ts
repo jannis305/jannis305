@@ -306,6 +306,8 @@ export interface Card {
   myriad?: 1 | 2;
   /** Planeswalker: Loyalität beim Eintreten und je Fähigkeit Kosten und Wirkung. Leer = nicht lesbar. */
   walk?: [number, [number, Omit<Trigger, 'on' | 'of'>][]];
+  /** Wann Removal wirkt, das nicht einfach beim Ausspielen trifft, siehe strikes.ts. */
+  kill?: [when: number, edict: 0 | 1 | 2 | 3 | 4, cost: number];
   /** Nur am Tisch wichtig, siehe answers.ts. Anteil des Schadens, der an Blockern vorbeikommt: selbst, für das ganze Team, für eigene Token. */
   evade?: number; lift?: number; airy?: number;
   /** Boardwipe: Preis (Overload zählt), 1 = trifft nur die Gegner, was er trifft: c = Kreaturen, a = Artefakte und Verzauberungen. */

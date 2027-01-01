@@ -40,6 +40,8 @@ export interface Seat {
   prey(by: Card): Prey | null;
   /** Was ein Boardwipe kosten würde. */
   stake(kinds: string, limit?: number): number;
+  /** Was dieser Spieler opfert, wenn er selbst wählt: das Schwächste (`nontoken`: kein Token) oder das Stärkste. */
+  bait(most: boolean, nontoken: boolean): { card?: Card; value: number } | null;
   lose(c: Card): void; trade(n: number): void; wiped(kinds: string, limit?: number): void;
   library(): number; graves(): number; mill(n: number): void; discard(n: number): void;
 }
@@ -157,6 +159,11 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     seats[i].spend(own.card, own.price, false);
     say(`${name(i)} saves it with ${front(own.card)}`);
     return true;
+  };
+  /** Wer bei „sacrifices a creature“ etwas verliert. Zielt die Karte auf einen Spieler, trifft es den, der am meisten verliert. */
+  const victims = (me: number, edict: number) => {
+    const list = foes(me).flatMap((at) => { const x = seats[at].bait(edict === 3, edict === 4); return x ? [{ at, ...x }] : []; });
+    return edict === 2 ? list.sort((a, b) => b.value - a.value).slice(0, 1) : list;
   };
   const pick = (me: number, c: Card) => {
     let at = -1, prey: Prey | null = null, most = 0;
@@ -343,8 +350,17 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       }
       return true;
     },
-    prey: (c) => pick(me, c).most,
+    prey: (c) => (c.kill?.[1] ? victims(me, c.kill[1]).reduce((x, v) => x + v.value, 0) : pick(me, c).most),
     removal(c) {
+      const edict = c.kill?.[1];
+      if (edict) {
+        for (const v of victims(me, edict)) {
+          say(`${front(c)}: ${name(v.at)} sacrifices ${v.card ? front(v.card) : 'a token'}`);
+          if (v.card) seats[v.at].lose(v.card); else seats[v.at].trade(1);
+          sights[v.at] = null;
+        }
+        return;
+      }
       const { at, prey, most } = pick(me, c);
       if (!prey || most < 3) return;
       say(`${front(c)} hits ${name(at)}'s ${front(prey.card)}`);

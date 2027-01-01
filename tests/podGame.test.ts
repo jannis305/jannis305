@@ -17,7 +17,7 @@ function actor({ act, hold = [], ...more }: Actor = {}) {
     table.join({
       life: () => me.life, hurt: (n) => { me.life -= n; }, kill: () => { me.life = 0; }, won: () => false, how: () => 'damage', turn: () => me.turn, again: () => false,
       hand: () => me.hand, open: () => 9, mana: () => 0, price: (c) => c.mv, spend: (c) => { me.spent.push(c.name); me.hand.splice(me.hand.indexOf(c), 1); },
-      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, combos: () => false, chains: () => [], signs: () => signs(), prey: () => null, stake: () => 0,
+      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, combos: () => false, chains: () => [], signs: () => signs(), prey: () => null, bait: () => null, stake: () => 0,
       lose: (c) => { me.lost.push(c.name); }, trade: () => {}, wiped: () => {}, library: () => 60, graves: () => 0, mill: () => {}, discard: () => {}, ...more,
     });
     return { step: () => { me.turn++; act?.(table, me); return me.turn < 20; }, end: () => {} };
@@ -153,6 +153,18 @@ describe('Antworten', () => {
     const a = actor({ prey: () => ({ card: oracle, value: 5 }) }), b = actor({ prey: () => ({ card: bomb, value: 20 }) });
     play(actor({ act: (t, me) => { if (me.life === 40) t.removal(push); me.life = 39; } }), a, b);
     expect([a.me.lost, b.me.lost]).toEqual([[], [bomb.name]]);
+  });
+  it('„Each opponent sacrifices“: Jeder gibt sein Schwächstes, mit „target player“ nur einer', () => {
+    const run = (by: string) => {
+      let traded = 0;
+      const a = actor({ bait: () => ({ card: oracle, value: 5 }) }), b = actor({ bait: () => ({ value: 1 }), trade: (n) => { traded += n; } }), c = actor();
+      const r = play(actor({ act: (t, me) => { if (me.life === 40) t.removal(card(by)); me.life = 39; } }), a, b, c);
+      return [a.me.lost, traded, told(r)] as const;
+    };
+    const [all, tokens, log] = run('Fleshbag Marauder');
+    expect([all, tokens]).toEqual([[oracle.name], 1]);
+    expect(log).toContain("Fleshbag Marauder: Cem sacrifices a token");
+    expect(run('Diabolic Edict').slice(0, 2)).toEqual([[oracle.name], 0]);
   });
   it('Stax trifft die anderen mit seiner Wirkung', () => {
     const seen: Lock[][] = [[], []], chains = ['Winter Orb', 'Rule of Law', 'Thalia, Guardian of Thraben', 'Thorn of Amethyst', 'Drannith Magistrate', 'Ghostly Prison'].map(card);

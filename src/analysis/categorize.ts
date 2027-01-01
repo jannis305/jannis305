@@ -1,4 +1,5 @@
 import { readAnswers } from './answers';
+import { readKill, readTheft } from './strikes';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
 import { readBackground, readEarned, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
@@ -377,7 +378,13 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
   if (c.tutor && !isLand && !isSpell && !c.sinks?.some(([, , e]) => e.seek)) { const probe = readProbe(text); if (probe) c.probe = probe; }
-  readAnswers(c, text, cost);
+  // Bei Adventures wie Brazen Borrower steckt das Removal im zweiten Zauber und wirkt beim Ausspielen.
+  const tale = faces.length === 2 && !half && /Instant|Sorcery/.test(faces[1].type_line ?? '') && !/Instant|Sorcery/.test(frontType);
+  const rules = tale ? faces.map((f) => f.oracle_text ?? '').join('\n') : half?.oracle_text ?? front?.oracle_text ?? raw.oracle_text ?? '';
+  // Aetherflux Reservoir schaltet Spieler aus, das zählt als Siegweg.
+  if (c.nuke) delete c.removal;
+  if (!isLand && (!c.wipe || /Planeswalker/.test(frontType))) { const kill = (c.removal ? readKill : readTheft)(rules, raw.name, frontType); if (kill && !(tale && [2, 5].includes(kill[0]))) c.kill = kill; }
+  readAnswers(c, text, cost, rules);
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;
   for (const k of ['ramp', 'burst'] as const) if (!c[k]) delete c[k];

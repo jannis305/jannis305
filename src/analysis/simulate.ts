@@ -384,6 +384,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     let storming = 0;
     const granters: Card[] = [];
     const walkers: { card: Card; loyal: number }[] = [];
+    /** Am Tisch: Permanents, deren Removal noch kommt. */
+    let killers: Card[] = [];
     /** Kartendaten rechnen mit drei Gegnern: ab 1 gilt es je Gegner, darunter für einen allein. */
     const taken = (x: number) => (x >= 1 ? x * rivals : x * DATA_RIVALS);
     const doses = (x: number) => (x >= DATA_RIVALS ? (x * rivals) / DATA_RIVALS : x);
@@ -1255,6 +1257,18 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     };
     /** Planeswalker: eine Fähigkeit pro Zug, die beste gemessen an Wirkung und Loyalität. */
     const activate = (w: (typeof walkers)[number]) => {
+      const kill = table && w.card.kill?.[0] === 6 ? w.card.kill : undefined;
+      // Removal geht vor, wenn das Ziel die Loyalität wert ist. Er selbst soll dabei möglichst überleben.
+      if (kill && w.loyal + kill[2] >= 0) {
+        const least = 5 + (w.loyal + kill[2] <= 0 ? 8 : 0), all = !kill[1] && kill[2] < 0 && w.card.sweep ? table!.sweeps(w.card) : 0;
+        if (all > least || table!.prey(w.card) > least) {
+          w.loyal += kill[2];
+          if (w.loyal <= 0) walkers.splice(walkers.indexOf(w), 1);
+          if (all > least) table!.sweep(w.card); else table!.removal(w.card);
+          return;
+        }
+      }
+      if (!w.card.walk) { w.loyal++; return; }
       const plus = Math.max(0, ...w.card.walk![1].filter(([n]) => n >= 0).map(([, e]) => gain(e)));
       const value = ([n, e]: [number, Omit<Trigger, 'on' | 'of'>]) => gain(e) + n + (w.loyal + n <= 0 ? -2 * plus - 2 : 0);
       const best = w.card.walk![1].filter(([n]) => w.loyal + n >= 0).sort((a, b) => value(b) - value(a))[0];
@@ -1509,8 +1523,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (table) {
           if (c.lift) { if (/Instant|Sorcery/.test(c.type)) lifting = Math.max(lifting, c.lift); else lifted = Math.max(lifted, c.lift); }
           if (c.airy) airy = Math.max(airy, c.airy);
-          if (c.removal) table.removal(c);
-          if (c.sweep && !/Instant|Sorcery/.test(c.type) && table.sweeps(c) > 0) table.sweep(c);
+          // Manches trifft sofort, anderes erst später und gegen Mana, siehe strikes.ts.
+          if (c.removal || c.kill) { const when = c.kill?.[0] ?? 0; if (when === 0 || when === 4) table.removal(c); if (when && when < 5) killers.push(c); }
+          if (c.sweep && !/Instant|Sorcery/.test(c.type) && c.kill?.[0] !== 6 && table.sweeps(c) > 0) table.sweep(c);
         }
         if (!/Instant|Sorcery/.test(c.type)) board.add(c.id);
         if (c.rainbow || c.lends) short = false;
@@ -1696,7 +1711,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
         if (c.mirror && !zoned.has(c)) mirrors.push(c);
         if (c.saga) { const s = { card: c, at: 0 }; sagas.push(s); chapter(s); }
-        if (c.walk) { const w = { card: c, loyal: c.walk[0] }; walkers.push(w); activate(w); }
+        if (c.walk || (table && c.kill?.[0] === 6)) { const w = { card: c, loyal: c.walk?.[0] ?? 4 }; walkers.push(w); activate(w); }
         relend();
         if (c.swell !== undefined) swell = c.swell;
         else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.onslaught && !c.twice && !c.trig?.some((t) => t.phase || t.hulk) && !c.anthem && !c.pump && !c.quest) boost = true;
@@ -1707,6 +1722,23 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (digger && (c.dig || c.clone || c.flicker)) chain(digger);
       };
       place = enter;
+      /** Removal von Permanents. Was Mana kostet, kommt am Ende aus dem Rest. */
+      const snipe = (paid: boolean) => {
+        killers = killers.filter((c) => board.has(c.id));
+        for (const c of [...killers]) {
+          const [when, , price] = c.kill!;
+          if (price > 0 !== paid || price > mana || sniped.has(c) || (/Creature/.test(c.type) && freshBodies.includes(c))) continue;
+          // Was erst passieren muss, passiert nicht in jedem Zug.
+          if (when === 2 && rand() < 0.5) continue;
+          const x = table!.prey(c);
+          if (x < (when === 3 ? 7 + price + worth(c, turn) * 0.5 : 3 + price)) continue;
+          sniped.add(c); mana -= price;
+          table!.removal(c);
+          if (when === 3) { if (bodies.includes(c)) sacrifice(c); else { board.delete(c.id); leave(c); relics.push(c); } }
+        }
+      };
+      const sniped = new Set<Card>();
+      if (table) snipe(false);
       // Upkeep: Was in diesem Zug erst kommt, wartet bis zum nächsten.
       for (const t of [...trigs]) if (dawns(t) && trigs.includes(t)) resolve(t);
       for (const w of [...walkers]) activate(w);
@@ -1798,7 +1830,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       const answer = (least: number) => {
         for (let i = 0; i < 4; i++) {
           let best: Card | undefined, most = 0, price = 0;
-          for (const c of hand) if ((c.removal || c.sweep) && /Instant|Sorcery/.test(c.type) && !c.suspend) {
+          for (const c of hand) if ((c.sweep || aims(c)) && /Instant|Sorcery/.test(c.type) && !c.suspend) {
             const pay = c.sweep && c.sweep[0] !== c.mv ? c.sweep[0] : gratis(c) ? 0 : cost(c);
             if (pay > mana || !payable(c)) continue;
             const x = c.sweep ? table!.sweeps(c) - least - 6 : table!.prey(c) - least;
@@ -2112,7 +2144,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (c.now?.plow && !c.trig) return lands + hand.filter((x) => x.land).length < 7;
           // Was von der Bibliothek gespielt wird, macht den Weg zur nächsten Karte frei.
           if (c === top || c.now?.tempt || c.now?.venture || c.now?.rads) return true;
-          if (table && (c.sweep || c.removal) && /Instant|Sorcery/.test(c.type)) return false;
+          if (table && (c.sweep || aims(c)) && /Instant|Sorcery/.test(c.type)) return false;
           return worthy.has(c) || (c.strip && trigs.some((t) => t.on === 'strip')) || (c.proliferate && venom >= 1) || (c.harvest && tokens + freshTokens >= 3) || (c.mill && buries) || (c.raise && ripe(c.raise)) ||
             (c.untaps && dorkMana() + lent >= cost(c) + 2) || (c.overrun && !c.plague && team() >= 4) || (c.plague && damage + 4 * (assault(mana - cost(c)) + team() * times) >= goal) || c.x !== undefined ||
             (c.cheat && ((turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)))) ||
@@ -2183,7 +2215,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         say(`Suspends ${front(c)}`);
       }
 
-      if (table && !won) answer(4);
+      if (table && !won) { answer(4); snipe(true); }
       // Übriges Mana fließt in Fähigkeiten, außer ein ganzes Team wartet auf Pump.
       if (!won && !(team() >= 3 && helpers.some((c) => c.pump || c.even))) sink(false);
       const unspent = mana, held1 = hand.length, drops1 = drops;
@@ -2511,7 +2543,14 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           let best: Prey | null = null;
           const look = (c: Card) => { const x = value(c); if (!best || x > best.value) best = { card: c, value: x }; };
           if (!by.spares) for (const l of [bodies, freshBodies]) for (const c of l) if (!by.limit || toughness(c) <= by.limit) look(c);
-          if (by.hitsStax) for (const c of still()) look(c);
+          if (by.hitsStax) for (const c of still()) if (!by.spares || !/Planeswalker/.test(c.type)) look(c);
+          return best;
+        },
+        bait: (most, nontoken) => {
+          const list = [...bodies, ...freshBodies];
+          if (!most && !nontoken && tokens + freshTokens >= 1) return { value: 1 };
+          let best: Prey | null = null;
+          for (const c of list) { const x = value(c); if (!best || (most ? x > best.value : x < best.value)) best = { card: c, value: x }; }
           return best;
         },
         stake: (kinds, limit) => (kinds.includes('c') ? [...bodies, ...freshBodies].reduce((x, c) => x + (!limit || toughness(c) <= limit ? size(c) + 0.4 * worth(c, now) : 0), 0) + tokenPower() + tokens + freshTokens : 0) +
@@ -2550,6 +2589,8 @@ const MINE: Omit<Trigger, 'on' | 'of'>[] = [{}, { coins: 1, gold: 1 }, { per: 1,
 const UNDERCITY: Omit<Trigger, 'on' | 'of'>[] = [{ cards: 1 }, { power: 2 }, { per: 5, hit: 5 }, { cards: 1 }, { bodies: 1, power: 6 }];
 
 const front = (c: Card) => c.name.split(' // ')[0];
+/** Trifft am Tisch etwas. Torment of Hailfire zählt als Removal, tut das aber nicht. */
+const aims = (c: Card) => Boolean(c.removal) && c.kill?.[0] !== 5;
 const STEADY = ['brims', 'clamp', 'relight', 'divine', 'ascends', 'venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
   'doubleTokens', 'cheaper', 'lends', 'twin', 'flock', 'burn', 'loot', 'draw', 'power', 'grow', 'ramp', 'arms', 'stash', 'encore', 'ninja', 'ninjas', 'star', 'prism', 'flat', 'walk', 'cascade', 'grants', 'myriad', 'doubleX', 'maker', 'hoard', 'baker', 'pantry', 'quest', 'awaken', 'gratis', 'even', 'banner', 'sinks', 'spend', 'sale', 'raze', 'tithe', 'wins', 'revive', 'piles', 'toss', 'wheel', 'saga', 'chatter', 'stirs', 'forges', 'broods', 'unbury', 'recast', 'blitz', 'affin', 'storms', 'casualty', 'feast', 'evokes', 'rises', 'undying', 'eases', 'staff', 'mimic', 'prolific', 'keeps', 'smelt', 'topcast'] as const satisfies readonly (keyof Card)[];
 /** Mana, das eine Karte jeden Zug selbst macht. */
