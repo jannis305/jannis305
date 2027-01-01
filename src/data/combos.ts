@@ -78,10 +78,14 @@ export class ComboIndex {
     const payoff = payoffCommander ?? cards.find((c) => c.etbPayoff);
     const finish = (x: Combo): Combo => (!x.etb || !payoff || x.cards.includes(payoff.name) ? x
       : payoffCommander ? { ...x, wins: true, cards: [...x.cards, payoff.name], slow: !payoff.etbPayoff }
-        : { ...x, wins: true, extra: x.extra + 1 });
+        : { ...x, wins: true, extra: x.extra + 1, needs: [...(x.needs ?? []), cards.filter((c) => c.etbPayoff && !x.cards.includes(c.name)).map((c) => c.name)] });
     return cards.flatMap((c) => this.byFirst.get(c.name) ?? [])
       .filter((x) => x.cards.every((n) => has.has(n)) && (!x.commander || cmd.has(x.commander)))
-      .filter((x) => (this.needs.get(x) ?? []).every((ok) => cards.some((c) => ok.has(c.name) && !x.cards.includes(c.name))))
+      .map((x) => {
+        const needs = this.needs.get(x);
+        return needs ? { ...x, needs: needs.map((ok) => cards.filter((c) => ok.has(c.name) && !x.cards.includes(c.name)).map((c) => c.name)) } : x;
+      })
+      .filter((x) => (x.needs ?? []).every((n) => n.length))
       .map(finish)
       .sort((a, b) => Number(b.wins) - Number(a.wins) || Number(b.twoCard) - Number(a.twoCard) || a.cards.length + a.extra - b.cards.length - b.extra);
   }

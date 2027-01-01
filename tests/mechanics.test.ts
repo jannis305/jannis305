@@ -686,3 +686,54 @@ describe('Sagas und Commander-Mechaniken', () => {
     expect(card('Marit Lage\'s Slumber').trig).toBeUndefined();
   });
 });
+
+describe('Kopien, Wiederkehrer und geopferte Artefakte', () => {
+  it('liest, wer Zauber kopiert', () => {
+    expect(card('Swarm Intelligence').trig).toEqual([{ on: 'cast', of: 'spell', copy: 1 }]);
+    expect(card('Double Vision').trig).toMatchObject([{ copy: 1, once: 1 }]);
+    expect(card('Fire Lord Azula').trig).toMatchObject([{ of: 'Instant', copy: 1 }]);
+    expect(card('Archmage of Echoes').trig).toMatchObject([{ of: 'Faerie|Wizard', copy: 1 }]);
+    expect(card('Krark, the Thumbless').trig).toMatchObject([{ copy: 0.5 }]);
+    expect(card('Thousand-Year Storm').storms).toBe(1);
+    expect(card('Ashling, the Limitless').evokes).toEqual(['Elemental', 4]);
+  });
+  it('kopiert Zauber und Kreaturen', () => {
+    expect(events(run('Fire Lord Azula', [['Command Tower', 45], ['Raise the Alarm', 54]]))).toContain('Copies Raise the Alarm');
+    faster('Ulalek, Fused Atrocity', ['trig'], [['Command Tower', 45], ['Matter Reshaper', 54]]);
+    faster('Ashling, the Limitless', ['evokes'], [['Command Tower', 45], ['Avenger of Zendikar', 54]]);
+    faster('Silverquill, the Disputant', ['casualty'], [['Command Tower', 45], ['Raise the Alarm', 54]]);
+  });
+  it('lässt Kreaturen aus dem Graveyard zurückkehren', () => {
+    expect(card('Gravecrawler').rises).toEqual([1, 'Zombie']);
+    expect(card('Reassembling Skeleton').rises).toEqual([2, '']);
+    expect(card('Bloodghast').rises).toEqual([0, 'land']);
+    expect(card('Drownyard Temple').rises).toBeUndefined();
+    expect(card('Kitchen Finks').undying).toBe(1);
+    expect(card('Mikaeus, the Unhallowed')).toMatchObject({ again: 1, anthem: 1 });
+    const r = run('Norin the Wary', [['Command Tower', 40], ['Reassembling Skeleton', 20], ['Viscera Seer', 19], ['Blood Artist', 20]]);
+    expect(events(r)).toContain('Reassembling Skeleton returns from the graveyard');
+  });
+  it('opfert Artefakte, mit Ragost auch als Food', () => {
+    expect(card('Ragost, Deft Gastronaut')).toMatchObject({ feast: 1, sinks: [[1, 1, { hit: 9, eats: ['Food', 1] }], [3, 0, { eats: ['Food', 2] }]] });
+    expect(card('Sai, Master Thopterist').sinks).toEqual([[2, 0, { cards: 1, eats: ['Artifact', 2] }]]);
+    faster('Ragost, Deft Gastronaut', ['sinks'], [['Command Tower', 45], ['Strike It Rich', 30], ['Grizzly Bears', 24]]);
+  });
+  it('liest weitere Rabatte und seltene Boni', () => {
+    expect(card('Goblin Anarchomancer').cheaper).toEqual([1, ['red', 'green']]);
+    expect(card('Goreclaw, Terror of Qal Sisma').cheaper).toEqual([2, ['power4']]);
+    expect(card('Jetmir, Nexus of Revels').trig).toMatchObject([{ min: [3, 'Creature'] }, { min: [6, 'Creature'] }, { dbl: 3, min: [9, 'Creature'] }]);
+    expect(card('Death Baron').anthem).toBe(1);
+  });
+  it('wartet bei Combos auf das fehlende Zusatzteil', () => {
+    const celes = card('Celes, Rune Knight');
+    const go = (persist: number) => {
+      const list: [string, number][] = [['Command Tower', 45], ['Goblin Bombardment', 30], ['Kitchen Finks', persist], ['Grizzly Bears', 24 - persist]];
+      const main = list.filter(([, n]) => n).map(([n, qty]) => ({ card: card(n), qty }));
+      const combos = data.combos.find([celes, ...main.map((d) => d.card)], [celes]);
+      return { combos, sim: simulate({ name: 'x', commanders: [celes], combos, main }, 200) };
+    };
+    expect(go(0).combos.some((c) => c.cards.includes('Goblin Bombardment') && c.wins)).toBe(false);
+    expect(go(1).combos.find((c) => c.cards.includes('Goblin Bombardment'))?.needs).toEqual([['Kitchen Finks']]);
+    expect(go(24).sim.win[1]).toBeLessThan(go(1).sim.win[1]);
+  });
+});

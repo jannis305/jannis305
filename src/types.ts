@@ -32,6 +32,14 @@ export interface Trigger {
   lay?: number;
   /** Erfahrungsmarken. */
   xp?: number;
+  /** Kopiert den gezauberten Spruch so oft. */
+  copy?: number;
+  /** Holt die beste Karte dieser Art aus dem Graveyard ins Spiel. */
+  regain?: string;
+  /** Mit `put`: alle passenden Kreaturen aus der Hand. */
+  all?: 1;
+  /** Opfert dafür so viele Artefakte dieser Art. */
+  eats?: [string, number];
   /** Opfert dafür einen Token oder eine kleine Kreatur. */
   sac?: 1;
   /** Löst im Upkeep aus, zusätzliche Upkeeps wiederholen es. */
@@ -463,6 +471,18 @@ export interface Card {
   recast?: 1;
   /** Kreaturen ab Manawert 4 greifen sofort an, sterben und ziehen eine Karte (Henzie). */
   blitz?: 1;
+  /** Artefakte sind Food (Ragost). */
+  feast?: 1;
+  /** 1: kopiert Spontanzauber und Hexereien je vorher gespieltem (Thousand-Year Storm). 2: nur den letzten im Zug (Storm). */
+  storms?: 1 | 2;
+  /** Spontanzauber und Hexereien werden kopiert, wenn eine kleine Kreatur geopfert wird (Silverquill). */
+  casualty?: 1;
+  /** Karten dieser Art kommen für so viel Mana, lösen doppelt aus und greifen als Kopie sofort an (Ashling). */
+  evokes?: [string, number];
+  /** Kommt für so viel Mana selbst aus dem Graveyard zurück, wenn diese Art im Spiel ist. 'land': bei jedem Land. */
+  rises?: [number, string];
+  /** Undying oder Persist: stirbt zweimal. */
+  undying?: 1;
   /** Spontanzauber und Hexereien kosten je eigener Kreatur {1} weniger. */
   affin?: 1;
   /** Diese Saga kommt am Ende verwandelt zurück, mit dieser Stärke (0: keine Kreatur). */
@@ -519,6 +539,8 @@ export interface Combo {
   slow?: boolean;
   /** Karte, die Commander sein muss. */
   commander?: string;
+  /** Je prüfbarem Zusatzteil die Karten im Deck, die es liefern, z. B. alle Persist-Kreaturen. In `extra` mitgezählt. */
+  needs?: string[][];
   result: string;
 }
 

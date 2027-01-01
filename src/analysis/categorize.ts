@@ -266,6 +266,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     if (!isCreature) delete c.power;
     if (!isLand && c.ramp) { c.flow = 1; delete c.lays; }
   }
+  if (!isCreature) delete c.rises;
+  if (c.rises?.[0] === -1) c.rises[0] = c.mv;
   // Light-Paws sucht in der Simulation selbst.
   if (c.weaves && c.trig) { c.trig = c.trig.filter((t) => t.of !== 'Aura'); if (!c.trig.length) delete c.trig; }
   // Der Bonus je Erfahrungsmarke zählt über den Auslöser.
