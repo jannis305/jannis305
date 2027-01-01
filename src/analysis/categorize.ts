@@ -178,7 +178,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   // Kartenvorteil
   if (!isLand && has('card-advantage')) {
-    const m = /draw (two|three|four|five|six|seven|x|that many) (additional )?cards?/.exec(text);
+    const m = /(?:draw|(?:target|each) player draws) (two|three|four|five|six|seven|x|that many) (additional )?cards?/.exec(text);
     if (!isSpell && has('draw-engine', 'repeatable-draw', 'repeatable-card-advantage', 'repeatable-impulsive-draw')) c.draw = 1.5;
     else if (m) c.draw = Math.min(2, num(m[1]) / 2);
     else if (has('burst-draw', 'wheel')) c.draw = 1.5;
@@ -270,6 +270,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout)) delete c.grow;
+  // Was nur gegen Mana oder einmalig wächst, kommt nicht jede Runde von selbst dazu.
+  const unpaid = text.split('\n').filter((l) => !/^(?:[^{:]*— |\d+\+ \| )?(?:\{[^t}]|[^:]*sacrifice (?:this|~))[^:]*:/.test(l)).map((l) => l.replace(/when(?:ever)? [^,]*,/g, '')).join('\n');
+  if (c.grow && !/create |puts? [^.]*\+1\/\+1 counters? on|each opponent loses/.test(unpaid)) delete c.grow;
   // Fester Schaden wäre doppelt gezählt.
   if (c.amp && /life they lost this turn/.test(text)) delete c.trig;
 

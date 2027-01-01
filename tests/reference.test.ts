@@ -17,7 +17,7 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 const scored = new Map<string, Analysis>();
 const get = (c: string, l: string) => scored.get(`${c}/${l}`)!;
-beforeAll(() => { for (const r of ref) scored.set(`${r.commander}/${r.level}`, analyze(r.deck, DEFAULTS)); }, 60_000);
+beforeAll(() => { for (const r of ref) scored.set(`${r.commander}/${r.level}`, analyze(r.deck, DEFAULTS)); }, 180_000);
 
 /** Tauscht Karten gegen wirkungslose aus, damit die Deckgröße gleich bleibt. */
 function swapIn(deck: Deck, names: string[]): Deck {

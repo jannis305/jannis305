@@ -545,6 +545,53 @@ describe('Manafarben', () => {
   });
 });
 
+describe('Abwerfen, Friedhof und Marken', () => {
+  const trig = (n: string, on: string) => card(n).trig?.find((t) => t.on === on);
+  it('liest eigenes Abwerfen, auch als Zusatzkosten', () => {
+    expect(card('Faithless Looting').toss).toBe(2);
+    expect(card('Big Score').toss).toBe(1);
+    expect(card('Gamble').toss).toBe(1);
+    expect(card('Wheel of Fortune').wheel).toBe(7);
+    // Das trifft andere oder ist freiwillig zu umgehen.
+    for (const n of ['Bitter Triumph', 'Painful Quandary', 'Torment of Hailfire', 'Plaguecrafter']) expect(card(n).toss, n).toBeUndefined();
+    expect(trig('Smuggler\'s Copter', 'turn')).toMatchObject({ cards: 1, toss: 1 });
+  });
+  it('liest Auslöser beim Abwerfen und beim Verlassen des Friedhofs', () => {
+    expect(trig('Monument to Endurance', 'toss')?.steps).toHaveLength(3);
+    expect(trig('Glint-Horn Buccaneer', 'toss')).toMatchObject({ of: '', hit: 3 });
+    expect(trig('Hashaton, Scarab\'s Fist', 'toss')).toMatchObject({ of: 'Creature', fee: 3, ghost: ['Creature', 4] });
+    expect(trig('Teval, the Balanced Scale', 'leave')).toMatchObject({ bodies: 1, power: 2, batch: 1 });
+    expect(trig('Teval, the Balanced Scale', 'turn')).toMatchObject({ mill: 3, soil: 1 });
+  });
+  it('unterscheidet mehr Marken und mehr Token', () => {
+    expect(card('Hardened Scales')).toMatchObject({ piles: [1, 1] });
+    expect(card('Hardened Scales').doubleTokens).toBeUndefined();
+    expect(card('Parallel Lives').piles).toBeUndefined();
+    expect(card('Doubling Season')).toMatchObject({ piles: [2, 0], doubleTokens: 1 });
+  });
+  it('zählt Wachstum gegen Mana nicht als gratis', () => {
+    for (const n of ['Maskwood Nexus', 'Castle Ardenvale', 'Idol of Oblivion', 'Cemetery Reaper']) expect(card(n).grow, n).toBeUndefined();
+    expect(card('Steel Overseer').grow).toBe(1);
+  });
+  it('Looten bringt keine Karten, Abwerfen mit Glint-Horn Buccaneer aber Schaden', () => {
+    const base: Entry[] = [['Mountain', 40]];
+    const loot = run('Norin the Wary', [...base, ['Faithless Looting', 20], ['Gigantosaurus', 39]]);
+    const draw = run('Norin the Wary', [...base, ['Night\'s Whisper', 20], ['Gigantosaurus', 39]]);
+    expect(loot.cards).toBeLessThan(draw.cards - 1);
+    const burns = run('Norin the Wary', [...base, ['Faithless Looting', 20], ['Glint-Horn Buccaneer', 20], ['Gigantosaurus', 19]]);
+    expect(burns.burnShare).toBeGreaterThan(0.1);
+  });
+  it('verdoppelt Marken dauerhaft', () => {
+    const hydra = run('Norin the Wary', [['Forest', 50], ['Mossborn Hydra', 20], ['Gigantosaurus', 29]]);
+    const plain = run('Norin the Wary', [['Forest', 50], ['Grizzly Bears', 20], ['Gigantosaurus', 29]]);
+    expect(hydra.typical).toBeLessThan(plain.typical);
+  });
+  it('spielt Kopien aus dem Friedhof', () => {
+    const copies = run('Hashaton, Scarab\'s Fist', [['Command Tower', 40], ['Faithless Looting', 15], ['Archon of Cruelty', 20], ['Arcane Signet', 24]]);
+    expect(copies.example.flatMap((e) => e.events).join()).toMatch(/Copies Archon of Cruelty as a 4\/4/);
+  });
+});
+
 describe('Opfern und andere Siege', () => {
   it('liest, was geopfert wird', () => {
     const on = (n: string) => card(n).trig!.map((t) => `${t.on}:${t.of}`);

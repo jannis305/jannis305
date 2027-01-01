@@ -16,11 +16,20 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'now';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'sac' | 'toss' | 'leave' | 'mark' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
-  /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams. */
-  dbl?: 1 | 2 | 3;
+  /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams.
+   *  Verdoppelt +1/+1-Marken: 4 = eigene, 5 = auf allen Kreaturen, 6 = auf einer Kreatur. */
+  dbl?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** So viele eigene Karten werden nach dem Ziehen abgeworfen, 99 = die ganze Hand. */
+  toss?: number;
+  /** Bei 'toss' und 'leave': einmal je Ereignis, egal wie viele Karten es sind. */
+  batch?: 1;
+  /** Token-Kopie einer Karte dieser Art aus dem Graveyard (bei 'toss' der abgeworfenen) mit dieser Stärke (The Scarab God). */
+  ghost?: [string, number];
+  /** So viele Länder kommen aus dem Graveyard ins Spiel. */
+  soil?: number;
   /** Millt Gegner: [Karten, 1 = jeden Gegner]. −1 = die halbe Bibliothek. */
   rout?: [number, 0 | 1];
   /** Magecraft: Auch kopierte Zauber lösen aus. */
@@ -423,6 +432,12 @@ export interface Card {
   /** Bonus für alle für einen Zug, -1 = Zahl der Kreaturen. */
   overrun?: number;
   doubleTokens?: 1;
+  /** Mehr +1/+1-Marken: [mal, plus], z. B. [1, 1] für Hardened Scales. */
+  piles?: [number, number];
+  /** So viele eigene Karten werden nach dem Ziehen abgeworfen. */
+  toss?: number;
+  /** Wirft die Hand ab und zieht so viele neue Karten (Wheel of Fortune). */
+  wheel?: number;
   /** Macht passende eigene Zauber billiger: [Betrag, Arten]. Ohne Arten für alles, 'tribe'/'kind' = häufigste Art im Deck. */
   cheaper?: [number, string[]];
   /** Mana wächst mit: 'Creature', ein Typ wie 'Elf' oder 'Forest', 'power' (größte Stärke) oder 'grave' (Kreaturen im Graveyard). */
