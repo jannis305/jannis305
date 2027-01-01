@@ -1,7 +1,7 @@
 import type { Card, Lock, Deck, Raise, Trigger } from '../types';
 import { STAX_POINTS } from './stax';
 import { free as gratis } from './cedh';
-import type { Prey, Table, Win } from './podGame';
+import type { Attack, Prey, Table, Win } from './podGame';
 
 export interface SimResult {
   /** Spieler am Tisch, dich eingeschlossen. */
@@ -200,7 +200,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const depth = pod || digs || buries || [...lib, ...deck.commanders].some((c) => c.bleed || c.topcast?.[1]) ? lib.length : 40;
 
   const taste = favorites(lib);
-  const moats = pod && [...lib, ...deck.commanders].some((c) => c.moat);
+  const moats = pod ? [...new Set([...lib, ...deck.commanders])].filter((c) => c.moat) : [];
   /** Welcher Teil der Kreaturen und Token zu einem Lord passt. */
   const followers = new Map<string, number>();
   const lordly = (c: Card): number => {
@@ -279,6 +279,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** Zusätzliche Karte über den normalen Zug hinaus. */
     /** Was fremde Stax-Karten in diesem Zug verbieten. */
     let lock: Lock = {}, taxed = false, tied = false;
+    /** Kreaturen, die nach einem Angriff getappt geblieben sind, und das Mana dieses Zugs. */
+    let weary = 0, funds = 0;
     /** So viel vom eigenen Zug nimmt Stax: 0 = nichts, 1 = alles, was ohne ihn gegangen wäre. */
     let grip = 0;
     const extraCard = () => { if (!lock.draw) pickUp(); };
@@ -309,7 +311,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     let legion = false;
     let freebie: string | undefined, swell: string | undefined, freshBodies: Card[] = [], bodies: Card[] = [];
     let pileTimes = 1, morePiles = 0, marked = 0;
-    let haste = false, quick = false, times = 1, strikes = 1, tokenTimes = 1, anthem = 0, overrun = 0, tokens = 0, freshTokens = 0, drawn = 0, busy = 0;
+    let haste = false, hasty = false, quick = false, times = 1, strikes = 1, tokenTimes = 1, anthem = 0, overrun = 0, tokens = 0, freshTokens = 0, drawn = 0, busy = 0;
     const trigs: Trigger[] = [];
     const source = new Map<Trigger, Card>(), echoes: Card[] = [], split = new Map<Trigger, number>(), climbs = new Map<Trigger, number>();
     /** So oft löst eine Fähigkeit zusätzlich aus, z. B. mit Isshin oder Harmonic Prodigy. */
@@ -515,7 +517,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     const gifts: [string, number][] = [];
     const cost = (c: Card): number => {
       const x = dues(c);
-      return !taxed || c.land || x >= 99 ? x : Math.max(lock.floor ?? 0, x + (lock.tax ?? 0) + (/Creature/.test(c.type) ? 0 : lock.toll ?? 0));
+      return !taxed || c.land || x >= 99 ? x : Math.max(lock.floor ?? 0, Math.round(x + (lock.tax ?? 0) + (lock.creep ?? 0) * storming + (/Creature/.test(c.type) ? 0 : lock.toll ?? 0)));
     };
     /** Rule of Law und Co.: Nach dem ersten Zauber ist Schluss. Außerdem: keine Suche, kein Commander, nichts aus dem Graveyard. */
     const banned = (c: Card) => Boolean((lock.once && storming > 0 && (lock.once === 1 || !/Creature/.test(c.type))) || (lock.seek && c.tutor && !/Creature/.test(c.type)) || (lock.draw && c.wheel) ||
@@ -1252,6 +1254,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
 /** Kreaturen treten ein. Token erzeugen keine weiteren Token, sonst liefe es endlos. */
     const entered = (type: string, n = 1, might = 1, token = false, self?: Card) => {
       if (token) minted(n);
+      // Torpor Orb: Was ins Spiel kommt, löst nichts aus.
+      if (lock.hollow && (lock.hollow === 2 || /Creature/.test(type) || token)) return;
       for (const t of trigs) if (t.on === 'etb' && might >= (t.strong ?? 0) && might <= (t.weak ?? 99) && (!t.of || (self ? isOf(self, t.of) : type.includes(t.of))) && !(t.other && self && source.get(t) === self)) resolve(token && t.bodies ? { ...t, bodies: undefined, power: 0 } : t, n * (1 + doublers), might);
     };
     /** Eigene Angreifer einer Art, auch „equipped“, „enchanted“ und „modified“. */
@@ -1427,13 +1431,16 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (idle.length && stillers.some((id) => board.has(id))) { mine = mine.filter((c) => !c.lock!.idle); say(`Taps ${idle.map(front).join(' and ')} in the end step before this turn`); }
           if (wakers.some((c) => c.wakes === 'all' || c.wakes === 'Land')) mine = mine.filter((c) => !chokes(c));
         }
-        lock = table.locks(mine); tied = Object.keys(lock).length > 0; taxed = Boolean(lock.tax || lock.toll || lock.floor);
+        lock = table.locks(mine); tied = Object.keys(lock).length > 0; taxed = Boolean(lock.tax || lock.toll || lock.creep || lock.floor);
+        haste = hasty && !lock.dazed;
         const whole = mana;
         if (lock.rocks) mana -= rockMana();
         if (lock.dorks) mana -= dorkMana();
         if (lock.lands !== undefined) mana -= Math.max(0, lands - lock.lands);
         if (lock.rest !== undefined) mana = Math.min(mana, treasure + lock.rest);
         mana = Math.max(treasure, Math.round(mana * (1 - (lock.mana ?? 0)) * (lock.moon ? 1 - 0.5 * fancy : 1)));
+        funds = mana;
+        weary = lock.wake === undefined ? 0 : Math.max(0, Math.min(weary, team()) - lock.wake);
         if (!tied) grip = 0;
         else {
           const more = hand.some((c) => c.land) ? 1 : 0, wish = usable(whole + more, true);
@@ -1618,7 +1625,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         anthem += lordly(c);
         // Frische Manakreaturen dürfen ab jetzt sofort tappen.
         if ((c.haste || c.quick) && !haste && !quick) mana += freshBodies.reduce((x, b) => x + dork(b), 0);
-        if (c.haste) haste = true;
+        if (c.haste) { hasty = true; haste = !lock.dazed; }
         if (c.quick) quick = true;
         if (c.twice) { times *= 3 - strikes; strikes = 2; }
         if (c.amp) { amp = Math.min(9, amp * c.amp[0]); if (c.amp[1]) ampFight = Math.min(9, ampFight * c.amp[0]); }
@@ -1660,8 +1667,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.toss) toss(c.toss);
         if (/Creature/.test(c.type) && !c.blink) {
           // Mit eigener Haste greift sie sofort an.
-          if (c.swift && !c.clone) { bodies.push(c); power += size(c); fresh -= size(c); } else freshBodies.push(c);
-          if (c.double) { if (c.swift) power += size(c); else fresh += size(c); }
+          const swift = c.swift && !lock.dazed;
+          if (swift && !c.clone) { bodies.push(c); power += size(c); fresh -= size(c); } else freshBodies.push(c);
+          if (c.double) { if (swift) power += size(c); else fresh += size(c); }
         }
         // Miirym und Co.: eine Token-Kopie jeder passenden Kreatur.
         if (/Creature/.test(c.type) && !c.clone) for (const by of mirrors) {
@@ -1795,7 +1803,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       const main = (post: boolean) => { for (let step = 0; step < 14; step++) {
         origin = 'hand';
         if (drops > 0) playLands();
-        if (!haste && grave.some((c) => c.haunts)) { haste = true; say('Haste from the graveyard'); }
+        if (!hasty && grave.some((c) => c.haunts)) { hasty = true; haste = !lock.dazed; say('Haste from the graveyard'); }
         // Reicht der Angriff schon, bleibt das Mana für Pump-Fähigkeiten und die Kreaturen ungetappt.
         if (helpers.length && damage + strike(mana) >= goal) break;
         const top = fromTop();
@@ -2285,13 +2293,18 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       }
       if (bite) { poison(bite); if (!table) say(`${Math.round(venom)} poison counters so far`); }
       if (table) {
-        const n = single ? 1 : team();
+        const all = team(), n = single ? 1 : all - weary;
+        // Static Orb, Stasis: Getappte Kreaturen greifen nicht an, die stärksten enttappen zuerst.
+        if (weary && !single) swing *= n > 0 ? (n / all) ** 0.7 : 0;
+        if (weary >= 1) say(`${plural(Math.round(weary), 'creature')} ${Math.round(weary) === 1 ? 'stays' : 'stay'} tapped`);
         if (swing > 0 && n > 0 && !won) {
           const boss = front1 && (lethal === 10 || cmdIds.has(front1.card.id)) ? front1 : null;
           const air = bodies.reduce((x, c) => x + Math.max(0.5, size(c)) * (c.evade ?? 0), 0) + Math.max(0, power - bodies.reduce((x, c) => x + size(c), 0)) * airy;
           const team = Math.max(lifted, lifting), slip = (x: number) => 1 - (1 - Math.min(1, x)) * (1 - team);
-          damage += table.attack({ force: swing, bodies: n, slip: slip(single ? front1!.card.evade ?? 0 : air / Math.max(1, power)),
-            boss: boss && { id: boss.card.id, hit: boss.hit, times, slip: slip(boss.card.evade ?? 0), infect: lethal === 10 } });
+          const raid: Attack = { force: swing, bodies: n, slip: slip(single ? front1!.card.evade ?? 0 : air / Math.max(1, power)),
+            boss: boss && { id: boss.card.id, hit: boss.hit, times, slip: slip(boss.card.evade ?? 0), infect: lethal === 10 } };
+          damage += table.attack(raid);
+          weary += raid.used ?? 0;
         }
         swing = 0;
         sync();
@@ -2443,8 +2456,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         },
         price: (c) => (payable(c) ? (gratis(c) ? 0 : cost(c)) : 99),
         creatures: () => team() + freshBodies.length + freshTokens,
-        exposed: () => { let x = 1; if (moats) for (const id of board) x *= 1 - (cardById.get(id)?.moat ?? 0); return x; },
-        ready: () => freshBodies.length + freshTokens, team, grip: () => grip,
+        exposed: () => { let x = 1; if (moats.length) for (const c of moats) if (!c.gate && board.has(c.id)) x *= 1 - c.moat!; return x; },
+        gates: () => (moats.length ? moats.filter((c) => c.gate && board.has(c.id)).map((c) => c.gate!) : []),
+        purse: () => Math.max(mana, Math.floor(funds / 3)), pay: (n) => { mana = Math.max(0, mana - n); },
+        ready: () => (lock.dazed ? 0 : freshBodies.length + freshTokens), team: () => Math.max(0, team() - weary), grip: () => grip,
         force, combos: () => combos.length > 0, chains: () => (chained.length ? chained.filter((c) => board.has(c.id)) : chained),
         signs: () => ({
           force: Math.max(0, force()), heat: burnNow, hand: hand.length, mana: sources, engines, stax, walkers: walkers.length, creatures: Math.max(0, team() + freshBodies.length + freshTokens),
@@ -2588,7 +2603,7 @@ const rushes = (c: Card) => Boolean(c.now || c.burn || c.strip || c.legacy || c.
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fromGrave = memo((c) => ({ ...c, mv: c.flashback!, pips: '', flashback: undefined }));
 /** Stax, der das Enttappen verhindert: Winter Orb, Static Orb, Stasis. */
-const chokes = (c: Card) => c.lock?.lands !== undefined || c.lock?.rest !== undefined || (c.lock?.mana ?? 0) >= 0.5;
+const chokes = (c: Card) => c.lock?.wake !== undefined || c.lock?.lands !== undefined || c.lock?.rest !== undefined || (c.lock?.mana ?? 0) >= 0.5;
 /** Wert einer Karte ohne den Teil, der vom Zug abhängt. */
 const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.probe ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 

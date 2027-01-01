@@ -29,6 +29,10 @@ export function readAnswers(c: Card, text: string, cost: string) {
   const moat = /prevent all damage that would be dealt to you(?!r| this turn)|(?:^|\n)creatures (?:without flying )?can't attack(?: you)?\.?(?:\n|$)/.test(text) ? 0.85
     : /(?:no more than (?:one|two) creatures?|only (?:one|two) creatures?) can attack/.test(text) ? 0.6 : tax ? Math.min(0.6, 0.15 + 0.15 * (Number(tax[1]) || 2)) : 0;
   if (moat && !/Instant|Sorcery/.test(c.type)) c.moat = round(moat);
+  // „More than one creature can attack you“ meint nur dich, „can attack each combat“ alle. Angriffe auf Planeswalker zählen nicht.
+  const few = /no more than (one|two) creatures? can attack( you)? each combat/.exec(text);
+  if (c.moat && (few || tax)) c.gate = few ? { few: few[1] === 'one' ? 1 : 2, ...(few[2] ? {} : { all: 1 as const }) } : { pay: Number(tax![1]) || 4 };
+  else if (few === null && moat === 0.6 && !tax) delete c.moat;
 
   const small = /(?:deals? (\d+) damage to (?:each|any|target|all|another|up to)|gets? -\d+\/-(\d+))/.exec(text);
   const limit = small ? Number(small[1] ?? small[2]) : 0;

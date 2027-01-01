@@ -1,13 +1,13 @@
 import type { Card, Deck, Lock } from '../types';
-import { STAX_POINTS } from './stax';
+import { binding, STAX_POINTS } from './stax';
 import { LAST_POD_TURN, prepare, rng, fear, tidy, type Prepared } from './simulate';
 
 /** Womit eine Partie endet: Combo, Karte wie Thassa's Oracle, Abfluss durch Auslöser, endlose Züge oder Schaden. */
 export type Win = 'combo' | 'card' | 'drain' | 'turns' | 'damage';
 export interface Prey { card: Card; value: number }
 
-/** Ein Angriff: ganzer Schaden, Zahl der Angreifer, Anteil, der an Blockern vorbeikommt, und der Commander, wenn er zuschlägt. */
-export interface Attack { force: number; bodies: number; slip: number; boss: { id: string; hit: number; times: number; slip: number; infect: boolean } | null }
+/** Ein Angriff: ganzer Schaden, Zahl der Angreifer, Anteil, der an Blockern vorbeikommt, und der Commander, wenn er zuschlägt. `used`: So viele haben am Ende angegriffen. */
+export interface Attack { force: number; bodies: number; slip: number; used?: number; boss: { id: string; hit: number; times: number; slip: number; infect: boolean } | null }
 
 /** Was alle am Tisch von einem Spieler sehen: Schaden pro Zug, Handkarten, Manaquellen, Kartenmotoren, Stax, Planeswalker, Kreaturen, Wert des Boards und Combo-Teile, die neben Board und Commander noch fehlen. */
 /** `heat`: Direktschaden aus der letzten Runde, z. B. Impact Tremors mit Norin. */
@@ -28,6 +28,8 @@ export interface Seat {
   /** Alle Kreaturen, frische (können blocken, weil sie nicht angegriffen haben), alte. */
   /** So viel von einem Angriff auf diesen Spieler kommt durch. */
   exposed(): number;
+  /** Karten wie Propaganda und Silent Arbiter, Mana, das dafür da ist, und die Zahlung. */
+  gates?(): NonNullable<Card['gate']>[]; purse?(): number; pay?(n: number): void;
   creatures(): number; ready(): number; team(): number; force(): number;
   /** Spielt das Deck Combos? Das sagt man vor der Partie. */
   combos(): boolean;
@@ -90,7 +92,7 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   const tries: number[] = Array(n).fill(0), stopped: number[] = Array(n).fill(0);
   const locked: number[] = Array(n).fill(0), jails: number[] = Array(n).fill(0), sealed: boolean[] = Array(n).fill(false), stuck: number[] = Array(n).fill(0);
   /** Stax-Karten eines Platzes, die andere bremsen. */
-  const binds = (i: number) => seats[i].chains().filter((c) => !c.moat && !c.lock?.hush);
+  const binds = (i: number) => seats[i].chains().filter(binding);
   const jailed = (i: number) => !out[i] && stuck[i] > 1 && foes(i).some((k) => binds(k).length > 0);
   /** Nach jedem eigenen Zug: Wie viel hat Stax übrig gelassen? */
   const restrain = (i: number) => {
@@ -167,6 +169,21 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     return { at, prey, most };
   };
 
+  /** Silent Arbiter: So viele Kreaturen dürfen in einem Kampf überhaupt angreifen. */
+  const arbiter = () => { let few = 99; for (let k = 0; k < n; k++) if (!out[k]) for (const g of seats[k].gates?.() ?? []) if (g.all) few = Math.min(few, g.few!); return few; };
+  /** Was ein Angriff auf diesen Spieler kostet und wie viele Kreaturen ihn angreifen dürfen. */
+  const toll = (i: number) => {
+    let pay = 0, few = 99;
+    for (const g of seats[i].gates?.() ?? []) { pay += g.pay ?? 0; few = Math.min(few, g.few ?? 99); }
+    return { pay, few: Math.min(few, arbiter()) };
+  };
+  /** So viele von k Angreifern kommen an Propaganda und Silent Arbiter vorbei. */
+  const passes = (from: number, to: number, k: number) => { const { pay, few } = toll(to); return Math.min(k, few, pay ? Math.floor((seats[from].purse?.() ?? 0) / pay) : k); };
+  /** Die Stärksten greifen zuerst an. */
+  const elite = (go: number, all: number) => (go >= all ? 1 : (go / all) ** 0.7);
+  /** So viel Schaden droht diesem Spieler von jenem. */
+  const menace = (from: number, to: number) => { const k = Math.max(1, seats[from].creatures()); return seats[from].force() * elite(passes(from, to, k), k); };
+
   const tableOf = (me: number): Table => ({
     say, join: (s) => { seats[me] = s; },
     rivals: () => foes(me).length,
@@ -191,43 +208,60 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     knock() { const at = top(me); if (at < 0) return 0; const x = Math.max(0, seats[at].life()); seats[at].kill(); check(at); return x; },
     finish() { for (const i of foes(me)) { seats[i].kill(); check(i); } },
     marked: () => { const at = top(me); let x = 0; for (const [k, v] of scars) if (k.startsWith(`${me}>`) && k.endsWith(`>${at}`)) x = Math.max(x, v); return x; },
-    attack({ force, bodies, slip, boss }) {
-      const list = foes(me);
+    attack(a) {
+      const { force, bodies, slip, boss } = a, list = foes(me);
       if (!list.length || force <= 0) return 0;
       sights[me] = null;
+      let slots = arbiter();
       const blockers = (i: number) => seats[i].ready() + kept[i];
       const through = (i: number, share: number) => {
-        const b = Math.min(blockers(i), bodies * share * (1 - slip));
-        return { hurt: force * share * seats[i].exposed() * Math.max(0, 1 - (1.25 * b) / Math.max(1, bodies * share)), blocked: b };
+        const all = bodies * share, go = Math.min(slots, passes(me, i, all)), b = Math.min(blockers(i), go * (1 - slip));
+        return { hurt: force * share * elite(go, all) * seats[i].exposed() * Math.max(0, 1 - (1.25 * b) / Math.max(1, go)), blocked: b, go };
       };
-      // Wer selbst der Stärkste ist, wird von allen angegriffen. Wer bedroht ist, lässt einen Teil der Kreaturen zu Hause, außer der Angriff schaltet jemanden aus.
-      const danger = list.reduce((x, i) => x + seats[i].force() * (top(i) === me ? 1 : 0.25), 0), life = seats[me].life();
-      const kills = list.some((i) => through(i, 1).hurt >= seats[i].life());
-      let share = kills || danger * 1.2 < life ? 1 : danger * 0.7 < life ? 0.7 : 0.4;
+      // Ein Angriff lohnt sich, wenn er mehr bringt, als die fehlenden Blocker kosten. Ein Schaden gegen den Stärksten wiegt so viel wie einer gegen dich: In 7.200 Partien war kein anderes Verhältnis besser. Wer jemanden ausschalten kann, greift mit allem an.
+      let share = 1;
+      if (!list.some((i) => through(i, 1).hurt >= seats[i].life())) {
+        const aim = top(me), mine = seats[me].exposed(), ready = seats[me].ready();
+        // Wer selbst der Stärkste ist, wird von allen angegriffen.
+        const raids = list.map((i) => ({ k: Math.max(1, passes(i, me, seats[i].creatures())), x: menace(i, me) * mine * (top(i) === me ? 1 : 0.25) })).filter(({ x }) => x > 0);
+        let best = -Infinity;
+        for (const s of raids.length ? [1, 0.75, 0.5, 0.25, 0] : [1]) {
+          const stay = bodies * (1 - s) + ready;
+          const gain = through(aim, s).hurt - raids.reduce((sum, { k, x }) => sum + x * Math.max(0, 1 - 1.25 * Math.min(0.75, stay / k)), 0);
+          if (gain > best + 1e-9) { best = gain; share = s; }
+        }
+      }
       kept[me] = bodies * (1 - share);
+      if (!share) return 0;
       let dealt = 0, main = -1;
       // Das stärkste Board zuerst, wenig Leben schützt nicht. Offene Spieler sind etwas beliebter.
       const mights = scaled(list.map((i) => [i, might(i)]));
       const order = list.map((i) => ({ i, pull: 30 * mights.get(i)! * (0.6 + 0.4 * (through(i, share).hurt / (force * share))) + rand() * 4 })).sort((a, b) => b.pull - a.pull);
       const fight = (i: number, part: number, x: number, blocked: number) => {
         if (main < 0) main = i;
+        const fee = toll(i).pay * part * bodies;
+        if (fee >= 1) { seats[me].pay?.(Math.round(fee)); say(`Pays ${Math.round(fee)} mana to attack`); }
         say(`Attacks ${name(i)} for ${Math.round(x)}`);
         dealt += hit(i, x);
         const lost = Math.floor(blocked * 0.35 + rand()), own = Math.floor(blocked * 0.3 + rand());
         if (lost && !out[i]) { seats[i].trade(lost); sights[i] = null; }
         if (own) seats[me].trade(own);
-        share -= part;
+        share -= part; slots -= part * bodies;
       };
       // Erst alle, die sich ausschalten lassen, dann der Stärkste.
       for (const { i } of order) {
-        const { hurt, blocked } = through(i, share), need = seats[i].life();
-        if (share > 0.01 && hurt >= need) { const part = share * (need / hurt); fight(i, part, need, blocked * (need / hurt)); }
+        const { hurt, blocked, go } = through(i, share), need = seats[i].life();
+        if (share > 0.01 && hurt >= need) { const part = (go / bodies) * (need / hurt); fight(i, part, need, blocked * (need / hurt)); }
       }
-      const rest = order.find(({ i }) => !out[i]);
-      if (rest && share > 0.05) {
-        const { hurt, blocked } = through(rest.i, share);
-        if (hurt >= 1) fight(rest.i, share, hurt, blocked); else kept[me] += bodies * share;
+      // Wer wegen Propaganda nicht durchkommt, greift den Nächsten an.
+      for (const { i } of order) {
+        if (out[i] || share <= 0.05) continue;
+        const { hurt, blocked, go } = through(i, share), held = go < bodies * share - 0.01;
+        if (hurt >= 1) fight(i, go / bodies, hurt, blocked);
+        if (!held) break;
       }
+      if (share > 0.05) kept[me] += bodies * share;
+      a.used = bodies - kept[me];
       if (boss && main >= 0 && !out[main]) {
         const open = Math.max(0, 1 - blockers(main) / Math.max(1, bodies));
         if (rand() < boss.slip + (1 - boss.slip) * open) {
@@ -258,11 +292,12 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       for (const { lock, stax, moat } of own.length ? [...cards, ...own] : cards) {
         // Nicht gelesene Stax-Karten kosten pauschal etwas Mana, Angriffssteuern nur Angriffe.
         free *= 1 - (lock ? lock.mana ?? 0 : stax && !moat ? 0.1 * STAX_POINTS[stax] : 0);
-        for (const k of ['tax', 'toll'] as const) if (lock?.[k]) all[k] = (all[k] ?? 0) + lock[k]!;
-        for (const k of ['lands', 'rest'] as const) if (lock?.[k] !== undefined) all[k] = Math.min(all[k] ?? 99, lock[k]!);
+        for (const k of ['tax', 'toll', 'creep'] as const) if (lock?.[k]) all[k] = (all[k] ?? 0) + lock[k]!;
+        for (const k of ['lands', 'rest', 'wake'] as const) if (lock?.[k] !== undefined) all[k] = Math.min(all[k] ?? 99, lock[k]!);
         if (lock?.floor) all.floor = Math.max(all.floor ?? 0, lock.floor);
         if (lock?.once) all.once = all.once === 1 ? 1 : lock.once;
-        for (const k of ['moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb'] as const) if (lock?.[k]) all[k] = 1;
+        if (lock?.hollow) all.hollow = all.hollow === 2 ? 2 : lock.hollow;
+        for (const k of ['dazed', 'moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb'] as const) if (lock?.[k]) all[k] = 1;
       }
       if (free < 1) all.mana = Math.min(0.85, 1 - free);
       return all;

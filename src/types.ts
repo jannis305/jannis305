@@ -5,10 +5,14 @@ export interface Lock {
   mana?: number; moon?: 1;
   /** So viele Länder (Winter Orb) oder Permanents (Static Orb) enttappen noch. */
   lands?: number; rest?: number;
+  /** So viele Kreaturen enttappen noch. Wer angegriffen hat, bleibt sonst getappt. */
+  wake?: number;
   /** Trifft auch den Besitzer. Und: Wirkt nur ungetappt, wer es im Endstep vor dem eigenen Zug tappt, umgeht es selbst (Urza). */
   both?: 1; idle?: 1;
   /** Zauber kosten mehr: alle, nur die ohne Kreatur, mindestens so viel (Trinisphere). */
   tax?: number; toll?: number; floor?: number;
+  /** Je Zauber, der in diesem Zug schon gespielt ist, so viel mehr (Damping Sphere). */
+  creep?: number;
   /** Ein Zauber pro Zug, 2 = Kreaturen sind frei. */
   once?: 1 | 2;
   /** Fähigkeiten von Artefakten oder Kreaturen sind aus. */
@@ -17,6 +21,8 @@ export interface Lock {
   seek?: 1; draw?: 1; zone?: 1;
   /** Nichts aus dem Graveyard. Und: Im Zug des Besitzers kann niemand antworten (Grand Abolisher). */
   tomb?: 1; hush?: 1;
+  /** Kreaturen kommen getappt ins Spiel. Und: Was ins Spiel kommt, löst nichts aus, 1 = Kreaturen, 2 = alles. */
+  dazed?: 1; hollow?: 1 | 2;
 }
 export type GcKind = 'fastmana' | 'tutor' | 'advantage' | 'disruption' | 'combo' | 'other';
 
@@ -300,6 +306,8 @@ export interface Card {
   sweep?: [number, 0 | 1, string];
   /** Anteil des Angriffs auf dich, den die Karte verhindert (Propaganda, Silent Arbiter). */
   moat?: number;
+  /** Genauer: Mana je Angreifer, höchstens so viele Angreifer. `all`: gilt für jeden Angriff, auch für deine. */
+  gate?: { pay?: number; few?: number; all?: 1 };
   /** Removal, das keine Kreaturen trifft. */
   spares?: 1;
   /** Removal und Boardwipes mit festem Schaden: größere Kreaturen überleben. */

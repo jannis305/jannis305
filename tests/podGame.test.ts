@@ -84,6 +84,25 @@ describe('Regeln am Tisch', () => {
     expect(a.me.life).toBe(40);
     expect(b.me.life).toBe(30);
   });
+  it('bezahlt Propaganda und greift mit dem Rest den Nächsten an', () => {
+    const raid = (mana: number, gates: NonNullable<Seat['gates']>) => {
+      const paid: number[] = [], safe = actor({ gates, signs: () => signs({ force: 30 }) }), open = actor();
+      play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10, { bodies: 5 })); me.life = 39; }, purse: () => mana, pay: (x) => paid.push(x) }), safe, open);
+      return [40 - safe.me.life, 40 - open.me.life, ...paid];
+    };
+    expect(raid(0, () => [])).toEqual([10, 0]);
+    expect(raid(0, () => [{ pay: 2 }])).toEqual([0, 10]);
+    // Zwei der fünf kommen durch, die stärksten zuerst.
+    const [hurt, rest, fee] = raid(4, () => [{ pay: 2 }]);
+    expect(hurt).toBeGreaterThan(4); expect(hurt).toBeLessThan(6); expect(rest).toBeCloseTo(6); expect(fee).toBe(4);
+    expect(raid(9, () => [{ few: 1, all: 1 }])[1]).toBe(0);
+  });
+  it('lässt Blocker zu Hause, wenn der Gegenangriff zu teuer wäre', () => {
+    const left: number[] = [];
+    const attack = (force: number) => { left.length = 0; play(actor({ act: (t, me) => { if (me.life === 40) { const a = hit(4, { bodies: 4 }); t.attack(a); left.push(a.used ?? 0); } me.life = 39; } }), actor({ creatures: () => 4, force: () => force })); return left[0]; };
+    expect(attack(0)).toBe(4);
+    expect(attack(30)).toBeLessThan(4);
+  });
 });
 
 describe('Antworten', () => {

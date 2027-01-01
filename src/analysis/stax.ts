@@ -1,4 +1,4 @@
-import type { Lock, StaxLevel } from '../types';
+import type { Card, Lock, StaxLevel } from '../types';
 
 const HARD = [
   'Winter Orb', 'Static Orb', 'Stasis', 'Rising Waters', 'Hokori, Dust Drinker', 'Winter Moon', 'Tangle Wire', 'Smokestack',
@@ -63,15 +63,26 @@ export function readLock(text: string): Lock | undefined {
   else if (/^permanents don't untap during/m.test(text)) l.mana = 0.7;
   else if (/can't untap more than one land|that player untaps a land they control/.test(text)) l.lands = 1;
   else if (/can't untap more than two permanents/.test(text)) l.rest = 2;
-  else if (/nonbasic lands? (?:don't|doesn't) untap|nonbasic lands are (?:mountains|islands|swamps|plains|forests)/.test(text)) l.moon = 1;
+  else if (/can't untap more than one nonbasic land|nonbasic lands? (?:don't|doesn't) untap|nonbasic lands are (?:mountains|islands|swamps|plains|forests)/.test(text)) l.moon = 1;
   else if (/(?<!nonbasic |\w)lands don't untap during|that land doesn't untap during/.test(text)) l.mana = 0.5;
   else if (/if a land is tapped for mana, it produces|lands? (?:produces?|tapped for mana).*(?:\{b\}|colorless).* instead/.test(text)) l.mana = 0.5;
   else if (/returns? a land they control to its owner's hand|whenever a land is tapped for mana, return it/.test(text)) l.mana = 0.3;
   else if (/each player's upkeep, that player (?:sacrifices|taps)|all creatures have "at the beginning of your upkeep, (?:destroy|sacrifice) this creature unless you pay/.test(text)) l.mana = 0.3;
   else if (/(?:lands|permanents|artifacts, creatures, and lands)[^.]*enter(?: the battlefield)? tapped/.test(text)) l.mana = 0.15;
+  // Was nicht enttappt, greift auch nicht wieder an. Bei Static Orb geht eins der zwei Permanents an eine Kreatur.
+  if (l.mana && l.mana >= 0.7) l.wake = 0;
+  else if (l.rest || /can't untap more than one creature/.test(text)) l.wake = 1;
+  else if (/^creatures don't untap during/m.test(text) && !/untap all creatures/.test(text)) l.wake = 0;
   // Nur Steuern auf alle Zauber, nicht auf einzelne Farben oder Ziele.
   const tax = /(?:^|\. |, |— )(nonartifact |noncreature )?spells(?: your opponents cast)? cost \{(\d)\} more to cast(?! during| except| for each)/m.exec(text) ?? /whenever a(?:n opponent| player) casts (a )spell, [^.]*unless (?:that player pays?|they pay) \{(\d)\}/.exec(text);
   if (tax) l[tax[1]?.startsWith('noncreature') ? 'toll' : 'tax'] = Number(tax[2]);
+  // Artefakte und Verzauberungen sind etwa die Hälfte der Zauber ohne Kreatur.
+  const half = /(?:^|\n)artifact[^.\n]* spells your opponents cast cost \{(\d)\} more/.exec(text);
+  if (half && !tax) l.toll = Number(half[1]) / 2;
+  if (/each spell a player casts costs \{1\} more to cast for each other spell/.test(text)) l.creep = 1;
+  if (/(?:creatures|permanents)(?:[^.\n]* your opponents(?: control)?)? enter(?: the battlefield)? tapped(?! this turn)/.test(text) && !/as long as/.test(text)) l.dazed = 1;
+  const hollow = /(creatures|permanents) entering(?: the battlefield)?(?: or dying)? don't cause abilities/.exec(text);
+  if (hollow) l.hollow = hollow[1] === 'permanents' ? 2 : 1;
   if (/spell that would cost less than three mana/.test(text)) l.floor = 3;
   if (/can't cast more than one noncreature spell each turn/.test(text)) l.once = 2;
   else if (/can't cast more than one (?:non[\w-]+ )?spell each turn|has cast a nonartifact spell this turn can't cast/.test(text)) l.once = 1;
@@ -87,6 +98,9 @@ export function readLock(text: string): Lock | undefined {
   if (/^as long as this artifact is untapped/m.test(text)) l.idle = 1;
   return l;
 }
+
+/** Nimmt die Karte anderen Mana oder Zauber? Getappte Kreaturen allein sperren niemanden aus. */
+export const binding = (c: Card): boolean => (c.lock ? Object.keys(c.lock).some((k) => !['both', 'idle', 'hush', 'wake', 'dazed', 'hollow'].includes(k)) : Boolean(c.stax) && !c.moat);
 
 /** Kann die Karte jederzeit ein eigenes Artefakt tappen? Damit liegt das eigene Winter Orb beim Enttappen schon getappt. */
 export const tapsOwn = (text: string): boolean => text.split('\n').some((line) => {
