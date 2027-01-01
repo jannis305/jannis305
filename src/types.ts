@@ -19,6 +19,8 @@ export interface Lock {
   rocks?: 1; dorks?: 1;
   /** Keine Suche, keine zusätzlichen Karten, Zauber nur aus der Hand. */
   seek?: 1; draw?: 1; zone?: 1;
+  /** Keine Zauber mit geraden Manakosten (Void Winnower). */
+  even?: 1;
   /** Nichts aus dem Graveyard. Und: Im Zug des Besitzers kann niemand antworten (Grand Abolisher). */
   tomb?: 1; hush?: 1;
   /** Kreaturen kommen getappt ins Spiel. Und: Was ins Spiel kommt, löst nichts aus, 1 = Kreaturen, 2 = alles. */
@@ -399,8 +401,16 @@ export interface Card {
   haunts?: 1;
   /** Angreifer werden für jeden anderen Angreifer des Typs stärker (Shared Animosity). */
   horde?: 1;
-  /** Kostet weniger: je Permanent einer Art, 'power' = Gesamtstärke, 'strong' = größte Stärke, 'convoke'. */
+  /**
+   * Kostet weniger: je Permanent einer Art, 'power' = Gesamtstärke, 'strong' = größte Stärke, 'convoke', 'swing' = Angreifer,
+   * 'rivals' = Gegner, 'domain' = zwei je Landtyp, 'loot' = Artefakte eines Gegners, 'hurt' = verlorene Lebenspunkte,
+   * 'sum:…' und 'top:…' = Summe oder höchster Wert der Manakosten dieser Permanents.
+   */
   lighter?: string;
+  /** Kostet so viel weniger, sobald die Bedingung erfüllt ist. Ohne Bedingung gilt sie als erfüllt. */
+  cut?: [number, [number, string]?];
+  /** Kopiert einen eigenen Instant oder Sorcery, der gerade gespielt wird (Reverberate, Dualcaster Mage). */
+  forks?: 1;
   /** Stärke wächst je eigenem Permanent dieser Art, siehe Trigger.by (Adeline, Master of Etherium). */
   star?: [string, number];
   /** Schläft, bis es von `star` so viele gibt, und hat dann diese Stärke (Götter mit Devotion, The Ancient One). */

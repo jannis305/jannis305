@@ -305,7 +305,7 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
         if (lock?.floor) all.floor = Math.max(all.floor ?? 0, lock.floor);
         if (lock?.once) all.once = all.once === 1 ? 1 : lock.once;
         if (lock?.hollow) all.hollow = all.hollow === 2 ? 2 : lock.hollow;
-        for (const k of ['dazed', 'moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb'] as const) if (lock?.[k]) all[k] = 1;
+        for (const k of ['dazed', 'moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb', 'even'] as const) if (lock?.[k]) all[k] = 1;
       }
       if (free < 1) all.mana = Math.min(0.85, 1 - free);
       return all;

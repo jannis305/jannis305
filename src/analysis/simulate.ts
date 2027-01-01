@@ -218,7 +218,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const spells = lib.filter((c) => !c.land);
   /** Anteil der Zauber, die vermutlich aus dem Exil kommen. */
   const exiled = Math.min(0.7, lib.filter((c) => c.impulse).length / Math.max(1, spells.length));
-  const healing = pod || [...lib, ...deck.commanders].some((c) => c.nuke || c.wins?.[0] === 'life' || c.trig?.some((t) => t.on === 'gain' || t.by === 'life' || t.min?.[1] === 'life'));
+  const healing = pod || [...lib, ...deck.commanders].some((c) => c.nuke || c.wins?.[0] === 'life' || c.cut?.[1]?.[1] === 'life' || c.trig?.some((t) => t.on === 'gain' || t.by === 'life' || t.min?.[1] === 'life'));
   const givers = [...lib, ...deck.commanders].some((c) => c.trig?.some((t) => t.put && t.on === 'turn'));
   const growing = [...lib, ...deck.commanders].some((c) => c.star);
   // Zauber auf eigene Kreaturen warten auf den Commander, der sie belohnt.
@@ -501,9 +501,20 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** Rabatt je nach Board, z. B. Affinity, Convoke oder The Great Henge. */
     const off = (c: Card) => {
       const k = c.lighter!;
-      const n = k === 'power' ? power + fresh : k === 'strong' ? strongest : k === 'convoke' ? Math.floor(freshBodies.length + freshTokens + (bodies.length + tokens) / 2) : k === 'Token' ? count('Token', true) : k === 'improvise' ? trinkets() + thopters() + freshBodies.filter((x) => /Artifact/.test(x.type)).length : k === 'Land' ? lands : /^(?:grave|mine|spells)$/.test(k) ? amount(k) : tally(k);
+      const n = k === 'power' ? power + fresh : k === 'strong' ? strongest : k === 'convoke' ? Math.floor(freshBodies.length + freshTokens + (bodies.length + tokens) / 2) : k === 'Token' ? count('Token', true) : k === 'improvise' ? trinkets() + thopters() + freshBodies.filter((x) => /Artifact/.test(x.type)).length : k === 'Land' ? lands : /^(?:grave|mine|spells)$/.test(k) ? amount(k)
+        : k === 'swing' ? team() + (haste ? freshBodies.length + freshTokens : 0) : k === 'rivals' ? rivals : k === 'domain' ? 2 * basics() : k === 'loot' ? Math.min(8, turn * 0.7) : k === 'hurt' ? Math.max(0, 40 - life)
+        : k === 'types' ? new Set(grave.flatMap((x) => x.type.split(' — ')[0].split(' ').filter((w) => w !== 'Legendary'))).size : /^(?:sum|top):/.test(k) ? values(k.slice(4), k[0] === 's') : tally(k);
       return Math.max(0, Math.min(c.mv - c.pips.length, n));
     };
+    /** Verschiedene Landtypen unter den eigenen Ländern. */
+    const basics = () => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].filter((t) => landTypes.some((x) => x.includes(t))).length;
+    /** Manakosten der eigenen Permanents einer Art: Summe oder höchster Wert. */
+    const values = (k: string, sum: boolean) => {
+      const own = [...bodies, ...freshBodies, ...[...board].map((id) => cardById.get(id)!).filter((c) => c && !c.land && !/Creature/.test(c.type))]
+        .filter((c) => (k === 'rocks' ? /Artifact/.test(c.type) && !/Creature/.test(c.type) : k === 'historic' ? /Artifact|Legendary|Saga/.test(c.type) : c.type.includes(k))).map((c) => c.mv);
+      return sum ? own.reduce((x, y) => x + y, 0) : Math.max(0, ...own);
+    };
+    const cheap = (c: Card) => { const [n, when] = c.cut!; return !when || amount(when[1]) >= when[0] ? Math.min(c.mv - c.pips.length, n) : 0; };
     let flat = 99, spent = 0, saleAge = 0, sold = false;
     let sale: Card['sale'];
     const prisms: Card[] = [];
@@ -513,7 +524,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       return !taxed || c.land || x >= 99 ? x : Math.max(lock.floor ?? 0, Math.round(x + (lock.tax ?? 0) + (lock.creep ?? 0) * storming + (/Creature/.test(c.type) ? 0 : lock.toll ?? 0)));
     };
     /** Rule of Law und Co.: Nach dem ersten Zauber ist Schluss. Außerdem: keine Suche, kein Commander, nichts aus dem Graveyard. */
-    const banned = (c: Card) => Boolean((lock.once && storming > 0 && (lock.once === 1 || !/Creature/.test(c.type))) || (lock.seek && c.tutor && !/Creature/.test(c.type)) || (lock.draw && c.wheel) ||
+    const banned = (c: Card) => Boolean((lock.even && c.mv % 2 === 0 && !c.x) || (lock.once && storming > 0 && (lock.once === 1 || !/Creature/.test(c.type))) || (lock.seek && c.tutor && !/Creature/.test(c.type)) || (lock.draw && c.wheel) ||
       (lock.zone && (cmdIds.has(c.id) || !hand.includes(c) || second.has(c))) || (lock.tomb && (second.has(c) || c.now?.recite || (c.raise && /Instant|Sorcery/.test(c.type)))) || (lock.rocks && c.ramp && /Artifact/.test(c.type) && !/Creature/.test(c.type)));
     /** Mana, das mit den Karten auf der Hand höchstens verbaut wird, mit oder ohne Rücksicht auf Stax. */
     const usable = (m: number, free: boolean) => {
@@ -533,7 +544,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       const less = prisms.reduce((s, { prism: [colors, own] = ['', 0] }) => s + (own && !c.type.includes(taste.tribe) ? 0 : own ? [...colors].filter((p) => c.pips.includes(p)).length : [...c.pips].filter((p) => colors.includes(p)).length - (c.phy ?? 0)), 0);
       return due + Math.max(0, Math.min(x - Math.max(0, less), flat - (prisms.some((p) => p.prism![1]) && c.type.includes(taste.tribe) ? 5 : 0)));
     };
-    const plainCost = (c: Card): number => evoking && c.mv > evoking[1] && c.type.includes(evoking[0]) && !cmdIds.has(c.id) ? evoking[1] : (c.lighter ? off(c) : 0) * -1 - (affinity && /Instant|Sorcery/.test(c.type) ? Math.min(c.mv - c.pips.length, count('Creature', true)) : 0) + (reducers.length ? Math.max(Math.min(c.mv, c.pips.length), c.mv - reducers.reduce((x, b) => x + discount(b, c, taste), 0)) : c.mv);
+    const plainCost = (c: Card): number => evoking && c.mv > evoking[1] && c.type.includes(evoking[0]) && !cmdIds.has(c.id) ? evoking[1] : (c.lighter ? off(c) : c.cut ? cheap(c) : 0) * -1 - (affinity && /Instant|Sorcery/.test(c.type) ? Math.min(c.mv - c.pips.length, count('Creature', true)) : 0) + (reducers.length ? Math.max(Math.min(c.mv, c.pips.length), c.mv - reducers.reduce((x, b) => x + discount(b, c, taste), 0)) : c.mv);
     /** Je Farbgruppe (Bits WUBRG): wie viele Quellen im Spiel mindestens eine dieser Farben geben. */
     const cover: number[] = Array(32).fill(0);
     /** Solange Farben für irgendeine Karte des Decks fehlen können. */
@@ -1809,7 +1820,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       /** Verhindert eine fremde Stax-Karte diese Combo gerade? */
       const sealed = (co: (typeof combos)[number]): boolean => {
         const cards = co.ids.map((id) => cardById.get(id)!), left = cards.filter((c) => !board.has(c.id));
-        return Boolean((lock.once && (co.breach || left.length + co.needs.filter((n) => !n.some((c) => board.has(c.id))).length + storming > 1)) || (lock.zone && left.some((c) => cmdIds.has(c.id))) || (lock.tomb && co.breach) ||
+        return Boolean((lock.once && (co.breach || left.length + co.needs.filter((n) => !n.some((c) => board.has(c.id))).length + storming > 1)) || (lock.even && left.some((c) => c.mv % 2 === 0)) || (lock.zone && left.some((c) => cmdIds.has(c.id))) || (lock.tomb && co.breach) ||
           (lock.rocks && cards.some((c) => /Artifact/.test(c.type) && !/Creature/.test(c.type))) || (lock.dorks && cards.some((c) => /Creature/.test(c.type) && (c.ramp || c.sinks || c.untaps))));
       };
       /** Combo am Tisch: Manche gewinnen erst nächsten Zug, und die anderen dürfen antworten. */
@@ -2132,6 +2143,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         for (const c of cast.filter((c) => {
           if (c.x?.find || (c.gear && c.gear.equip === undefined && !ready)) return false;
           if (c.storm && storming < 3 && turn < 12) return false;
+          if (c.forks && (/Instant|Sorcery/.test(c.type) || (turn < 8 && hand.some(copyable)))) return false;
           if (post && (c.overrun || c.aims)) return false;
           // Akroma's Will: nur für einen großen Angriff, sonst bleibt es als Schutz auf der Hand.
           if (c.onslaught) { if (post || twin) return false; const x = assault(mana - cost(c)); return x >= 14 || damage + 2 * x >= goal; }
@@ -2186,7 +2198,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         other = done;
         // Rituale geben ihr Mana auch, wenn sie wegen ihrer Karten gespielt werden.
         if (other.burst && /Instant|Sorcery/.test(other.type)) mana += other.mv + other.burst;
+        // Reverberate, Dualcaster Mage: ein lohnender eigener Zauber wird gleich kopiert.
+        const fork = /Instant|Sorcery/.test(other.type) && !other.forks && copyable(other) ? hand.filter((c) => c.forks && !(tied && banned(c)) && cost(c) <= mana && payable(c)).sort((a, b) => cost(a) - cost(b))[0] : undefined;
+        const by = fork && play(fork);
         bonus(other); enter(other); origin = 'hand';
+        if (by) { enter(by); clone(other, 1); if (other.burst) mana += other.mv + other.burst; }
         litter(other);
         // Ashling: Der Elemental wird geopfert und kommt als Token mit Haste wieder.
         if (evoking && other.mv > evoking[1] && other.type.includes(evoking[0]) && freshBodies.includes(other)) duplicate(other, 1, 1);
@@ -2635,6 +2651,8 @@ const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) 
 const second = new WeakSet<Card>();
 /** Kopien durch Storm und das zweite Mal durch Flashback, je Karte nur einmal angelegt. */
 const memo = (make: (c: Card) => Card) => { const known = new WeakMap<Card, Card>(); return (c: Card) => { let x = known.get(c); if (!x) known.set(c, (x = make(c))); return x; }; };
+/** Lohnt sich eine Kopie dieses Zaubers? */
+const copyable = (c: Card) => /Instant|Sorcery/.test(c.type) && !c.counter && ((c.draw ?? 0) >= 1 || Boolean(c.tutor || c.burn || c.extraTurn || c.maker || (c.burst ?? 0) >= 2 || (c.raise && c.mv > 1) || (c.now && c.mv > 2) || (c.x && !c.x.find)));
 const stormCopy = memo((c) => ({ ...c, storm: undefined }));
 /** Ein X-Zauber mit festem X als gewöhnliche Karte. */
 const solids = new WeakMap<Card, Card[]>();

@@ -227,7 +227,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   }
 
   // Interaktion
-  if (has('counterspell') && !isLand) c.counter = speed;
+  // Commandeer stiehlt den Zauber, statt ihn zu kontern.
+  const taken = isSpell && /(?:^|\n)gain control of target (noncreature )?spell/.exec(text);
+  if ((has('counterspell') || taken) && !isLand) c.counter = speed;
+  if (taken && taken[1]) c.bars = 'Noncreature';
   if (has('sweeper') && !isLand) c.wipe = speed;
   if (has('removal') && !isLand && !c.wipe && !c.counter) c.removal = isSpell ? speed : speed * 0.7;
   const hits = has('removal-artifact', 'removal-enchantment', 'removal-permanent', 'removal-nonland', 'removal-noncreature') ||

@@ -588,16 +588,44 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
     if (line(/if (?:an opponent|a player|one or more cards|an? \w+) would mill[^.\n]*, (?:they|that player) mills? twice that many/)) out.routs = 1;
     if (line(/would lose life during your turn, they lose twice that much/) || line(/each opponent loses life equal to the life they lost this turn/)) out.amp = [2, 1];
   } else if (line(/for each token you control, create a token that's a copy/)) out.harvest = 1;
+  const heap = line(/this spell costs \{x\} less to cast, where x is the (total|greatest) mana value (?:of|among) ([\w ]+?) you control/);
   const less = line(/this spell costs \{x\} less to cast, where x is the (total power|greatest power|greatest toughness|total mana value)/);
   const each = line(/(?:^|\n)(?:this spell costs \{1\} less to cast for each|affinity for) ([^.\n(]+)/);
-  if (less && !/mana value/.test(less[1])) out.lighter = less[1] === 'total power' ? 'power' : 'strong';
-  else if (each && !/opponent|graveyard|target|attacking|life|hand/.test(each[1])) { const k = kind(each[1].replace(/ (?:you control|on the battlefield).*/, '')); if (k) out.lighter = k; }
+  if (heap) out.lighter = `${heap[1] === 'total' ? 'sum' : 'top'}:${/historic/.test(heap[2]) ? 'historic' : /noncreature artifact/.test(heap[2]) ? 'rocks' : singular(heap[2].replace('noncreature ', ''))}`;
+  else if (line(/this spell costs \{x\} less to cast, where x is the greatest number of artifacts an opponent controls/)) out.lighter = 'loot';
+  else if (line(/this spell costs \{1\} less to cast for each attacking creature/)) out.lighter = 'swing';
+  else if (line(/(?:^|\n)undaunted\b/)) out.lighter = 'rivals';
+  else if (line(/this spell costs \{2\} less to cast for each basic land type among lands you control/)) out.lighter = 'domain';
+  else if (line(/if your life total is less than your starting life total, this spell costs \{x\} less to cast/)) out.lighter = 'hurt';
+  else if (line(/this spell costs \{1\} less to cast for each card type among cards in your graveyard/)) out.lighter = 'types';
+  else if (less && !/mana value/.test(less[1])) out.lighter = less[1] === 'total power' ? 'power' : 'strong';
+  else if (each && !/opponent|graveyard|target|attacking|life|hand/.test(each[1])) { const what = each[1].replace(/ (?:you control|on the battlefield).*/, '').trim(), k = kind(what) ?? (/^[a-z]+s?$/.test(what) && !/^(?:historic|permanent|color|planeswalker)/.test(what) ? singular(what) : undefined); if (k) out.lighter = k; }
   else if (each && /^(?:creature|permanent|historic) cards? in your graveyard/.test(each[1])) out.lighter = 'grave';
   else if (each && /^(?:instant|sorcery)[^.]* in your graveyard/.test(each[1])) out.lighter = 'spells';
   else if ((each && /^cards? in your graveyard/.test(each[1])) || line(/(?:^|\n|, )delve\b/)) out.lighter = 'mine';
   else if (line(/(?:^|\n|, )convoke\b/)) out.lighter = 'convoke';
   else if (line(/(?:^|\n|, )improvise\b/)) out.lighter = 'improvise';
+  const cut = out.lighter ? undefined : readCut(text);
+  if (cut) out.cut = cut;
+  if (/copy target instant or sorcery spell(?: you control)?(?:\.|, except| with mana value 4 or less)/.test(text) && (isSpell || /when [^.\n]* enters,(?: if you cast it,)? copy target instant or sorcery/.test(text))) out.forks = 1;
   return out;
+}
+
+/** „This spell costs {3} less to cast if …“. Was nur vom Gegner abhängt, gilt als erfüllt. */
+function readCut(text: string): Card['cut'] {
+  const m = /this spell costs \{(\d)\} less to cast (?:if|as long as) ([^.\n]+)/.exec(text) ?? /if (there are ten or more creature cards total in all graveyards), this spell costs \{(\d)\} less/.exec(text);
+  if (!m) return undefined;
+  const [n, when] = /^\d$/.test(m[1]) ? [Number(m[1]), m[2]] : [Number(m[2]), m[1]];
+  let x: RegExpExecArray | null;
+  if (/ten or more creature cards/.test(when)) return [n, [25, 'graves']];
+  if ((x = /you control a creature with power (\d) or greater|creature you control with power (\d) or greater/.exec(when))) return [n, [Number(x[1] ?? x[2]), 'best']];
+  if (/you gained life this turn/.test(when)) return [n, [1, 'life']];
+  if ((x = /drawn (\w+) or more cards this turn/.exec(when))) return [n, [num(x[1]), 'draws']];
+  if ((x = /(\w+) or more instant (?:and\/or|or) sorcery cards in your graveyard/.exec(when))) return [n, [num(x[1]), 'spells']];
+  if (/you control a creature with flying/.test(when)) return [n, [2, 'Creature']];
+  if ((x = /you control (three|two|four|five) or more (artifacts|creatures|enchantments|lands)/.exec(when))) return [n, [num(x[1]), singular(x[2])]];
+  if ((x = /(?:you control|targets) an? (?!creature|permanent|nonland|legendary|tapped|artifact|spell|multi)([a-z]+)(?: you control)?$/.exec(when))) return [n, [1, singular(x[1])]];
+  return /^(?:an opponent controls|it targets a (?:legendary|tapped) creature|an opponent has|there are ten or more nonland permanents)/.test(when) ? [n] : undefined;
 }
 
 /** Zusätzliche Länder, Länder aus Graveyard oder Bibliothek, Token je Land. */

@@ -90,6 +90,7 @@ export function readLock(text: string): Lock | undefined {
   if (/activated abilities of (?:[^.]*, )?creatures[^.]*can't be activated/.test(text)) l.dorks = 1;
   if (/(?:opponents?|players?) can't search|while (?:they're|an opponent is|that player is) searching|opponents? (?:would search|searches) (?:a|their) library/.test(text)) l.seek = 1;
   if (/can't draw more than one card each turn|(?:an opponent|a player) would draw a card except the first/.test(text)) l.draw = 1;
+  if (/opponents can't cast spells with even mana values/.test(text)) l.even = 1;
   if (/can't cast spells from anywhere other than their hands?/.test(text)) l.zone = 1;
   if (/can't cast spells from graveyards|put into (?:a|an opponent's) graveyard from anywhere, (?:instead )?exile it/.test(text)) l.tomb = 1;
   if (/during your turn, your opponents can't cast|opponents can't cast spells during your turn|cast spells(?: and activate abilities)? only during their own turns|only any time they could cast a sorcery/.test(text)) l.hush = 1;
