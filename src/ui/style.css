@@ -460,3 +460,22 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .share { grid-column: 1 / 3; position: relative; height: .6rem; margin: .35rem 0; border-radius: .3rem; background: var(--track); }
 .share > span { display: block; height: 100%; border-radius: .3rem; background: var(--accent); }
 .share > i { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 2px 0 0 var(--bg), -2px 0 0 var(--bg); }
+
+/* Eine Partie Zug für Zug */
+.arena { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 .75rem; }
+.arena li { display: grid; justify-items: center; align-content: center; gap: .1rem; min-width: 0; height: 7.8rem; padding: .35rem .5rem; border: 3px solid transparent; border-radius: 14px; background: linear-gradient(#0007, #0007) padding-box, var(--frame) padding-box; color: #fff; text-align: center; text-shadow: 0 1px 3px #000c; line-height: 1.25; }
+.arena li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.arena .pips { font-size: .7rem; text-shadow: none; }
+.arena .kind { display: flex; align-items: center; gap: .4rem; min-height: 1.1rem; }
+.arena .kind small { line-height: 1; }
+.arena strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena small { color: #fff; font-size: .875rem; }
+.arena .active { border-color: var(--gold); }
+.arena .out { background: var(--track); color: var(--quiet); text-shadow: none; }
+.arena .out small { color: inherit; } .arena .out .pips { opacity: .5; }
+.lifenow { position: relative; font-family: var(--title); font-weight: 600; font-size: 2.4rem; line-height: 1; }
+.lifenow small { position: absolute; left: calc(100% + .35rem); bottom: .3rem; font-family: 'Alegreya Sans', system-ui, sans-serif; font-weight: 700; }
+.steps { display: grid; grid-template-columns: 1fr 2fr; gap: .5rem; margin: 0 0 .5rem; }
+.happens { margin-top: .25rem; }
+.happens h2 { margin-top: 0; }
+.scrub { display: block; width: 100%; height: 2.25rem; margin: 0; accent-color: var(--accent); }

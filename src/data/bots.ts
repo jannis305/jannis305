@@ -17,7 +17,7 @@ export function botDecks(bots: BotFile, level: BotLevel, index: CardIndex, combo
   return bots.decks.filter((d) => d.b === level).map((d) => {
     const commanders = d.c.flatMap(get);
     const main = d.m.flatMap((x) => { const [i, qty] = typeof x === 'number' ? [x, 1] : x; return get(i).map((card) => ({ card, qty })); });
-    return { name: commanders.map((c) => c.name.split(/,| \/\/ /)[0]).join(' & '), commanders, main, combos: combos.find([...commanders, ...main.map((m) => m.card)], commanders) };
+    return { name: commanders.map((c) => c.name.split(/,| \/\/ | of | the /)[0]).join(' & '), commanders, main, combos: combos.find([...commanders, ...main.map((m) => m.card)], commanders) };
   });
 }
 

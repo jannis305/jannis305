@@ -1717,7 +1717,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) + parts.reduce((s, x) => s + x, 0);
           if (pay <= mana + burst + reserve && co.ids.every((id) => board.has(id) || payable(cardById.get(id)!)) && luck < 0.65 ** (co.extra - co.needs.length)) {
             if (table && !goesOff(co)) { stopped = true; break; }
-            won = turn + (co.slow ? 1 : 0); byCombo = true; say(`Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
+            won = turn + (co.slow ? 1 : 0); byCombo = true; say(table ? 'Nobody stops it' : `Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
         }
         if (won) break;
         closest = bestMissing;
@@ -2114,7 +2114,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
       }
       hitFor(twin && !single ? assault(mana) : 0);
-      if (plague) { poison(assault(mana)); say('Infect: ' + Math.round(venom) + ' poison counters so far'); }
+      if (plague) { poison(assault(mana)); if (!table) say('Infect: ' + Math.round(venom) + ' poison counters so far'); }
       else hitFor(single ? front1!.hit * times : assault(mana) + (front1 && (gears.length || up || two || twofold || front1.card.fire) ? front1.extra * times : 0));
       // 21 Commander-Schaden (10 mit Infect) schalten einen Gegner aus, mehr als dessen Leben verpufft.
       const lethal = deadly(front1);
@@ -2124,10 +2124,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const s = size(c) + (counters.get(c) ?? 0) + anthem + flares;
         if (c.infect) { bite += Math.min(10, s * times); hitFor(-(s * times)); } else if (c.toxic) bite += c.toxic * times;
       }
-      if (bite) { poison(bite); say(`${Math.round(venom)} poison counters so far`); }
+      if (bite) { poison(bite); if (!table) say(`${Math.round(venom)} poison counters so far`); }
       if (table) {
         const n = single ? 1 : team();
-        if (swing > 0 && n > 0) {
+        if (swing > 0 && n > 0 && !won) {
           const boss = front1 && (lethal === 10 || cmdIds.has(front1.card.id)) ? front1 : null;
           const air = bodies.reduce((x, c) => x + Math.max(0.5, size(c)) * (c.evade ?? 0), 0) + Math.max(0, power - bodies.reduce((x, c) => x + size(c), 0)) * airy;
           const team = Math.max(lifted, lifting), slip = (x: number) => 1 - (1 - Math.min(1, x)) * (1 - team);

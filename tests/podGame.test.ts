@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Table } from '../src/analysis/podGame';
 import type { Prepared } from '../src/analysis/simulate';
 import type { Card } from '../src/types';
+import { clockwise } from '../src/ui/PodReplay';
 import { card, data } from './play';
 import { loadReference } from './reference';
 
@@ -137,4 +138,8 @@ describe('Ganze Partien mit Referenzdecks', () => {
     expect(turns).toEqual([...turns].sort((a, b) => b - a));
     expect(turns[0]).toBeGreaterThan(turns[3] + 2);
   });
+});
+
+it('Plätze liegen im Uhrzeigersinn', () => {
+  expect([2, 3, 4, 5, 6].map(clockwise)).toEqual([[0, 1], [0, 1, 2], [0, 1, 3, 2], [0, 1, 4, 2, 3], [0, 1, 5, 2, 4, 3]]);
 });

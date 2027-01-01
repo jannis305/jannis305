@@ -107,6 +107,7 @@ Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätze
 - `src/analysis/podGame.ts`: der Tisch. `playPod` lässt reihum ziehen, wählt Angriffsziele (`attack`, meist der Stärkste), lässt blocken, kontern (`allows`, `claim`), Removal und Boardwipes verteilen. `threat` im `Seat` sagt, wer als stärkster Spieler gilt. Gegner sehen die Hand nicht, nur ihre Größe.
 - `src/analysis/answers.ts`: liest Evasion, Boardwipes, Grenzen von Removal und Countern und Karten wie Propaganda.
 - `public/bots.json`: die Decks der Bots, 17 Durchschnittslisten von EDHREC je Bracket 2 bis 4 und cEDH-Listen, die die App selbst als cEDH erkennt. Neu bauen mit `npm run bots`.
+- `src/ui/PodReplay.tsx`: „Watch one game“ zeigt eine der 400 Partien Zug für Zug. Die Ereignisse entstehen nur, wenn `playPod` Namen bekommt, das Ergebnis bleibt gleich.
 - Nach Änderungen prüfen: gleiche Decks gewinnen gleich oft, stärkere Brackets öfter, höhere Brackets sind früher fertig (`tests/podGame.test.ts`).
 - Bekannte Schwächen: Stax-Decks gewinnen zu selten, schnelle Combo-Decks wohl auch. Absprachen, Bluffs und gestohlene Karten fehlen.
 

@@ -133,7 +133,9 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     poison(k) {
       const at = foes(me).reduce((a, b) => (a < 0 || venom[b] > venom[a] ? b : a), -1);
       if (at < 0) return 0;
-      venom[at] += k; check(at);
+      venom[at] += k;
+      if (names) say(`${name(at)} has ${Math.round(venom[at])} poison counters`);
+      check(at);
       return 4 * k;
     },
     spread(k) { let x = 0; for (const i of foes(me)) if (venom[i] > 0) { venom[i] += k; x += 4 * k; check(i); } return x; },

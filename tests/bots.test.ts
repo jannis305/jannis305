@@ -18,7 +18,7 @@ describe('Bots', () => {
   });
   it('alle Karten sind noch bekannt', () => expect(file.names.filter((n) => !data.index.find(n))).toEqual([]));
   it('kennen auch Combos mit ihrem Commander', () => {
-    for (const name of ['Kinnan', 'Magda', 'Niv-Mizzet', 'The Gitrog Monster']) {
+    for (const name of ['Kinnan', 'Magda', 'Niv-Mizzet', 'The Gitrog Monster', 'Inalla']) {
       const d = decks[3].find((x) => x.name === name)!;
       expect(d.combos.some((c) => c.cards.includes(d.commanders[0].name)), name).toBe(true);
     }

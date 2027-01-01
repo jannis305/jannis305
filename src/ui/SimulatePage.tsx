@@ -1,5 +1,5 @@
-import { useMemo, type ReactNode } from 'react';
-import type { PodEntry, PodStats, Win } from '../analysis/podGame';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { podTable, type PodEntry, type PodStats, type Win } from '../analysis/podGame';
 import { graded } from '../analysis/score';
 import { LAST_POD_TURN } from '../analysis/simulate';
 import { POD } from '../analysis/weights';
@@ -9,7 +9,9 @@ import type { Player } from '../data/store';
 import { deckOf, type DeckView } from '../data/useAnalyses';
 import { POD_GAMES, type PodRun } from '../data/usePodSim';
 import type { CardIndex } from '../import/resolve';
+import { identity } from './magic';
 import { Playing, Stepper } from './parts';
+import { PodReplay, type Watched } from './PodReplay';
 import { TurnColumns } from './WinChart';
 
 /** Wer sitzt am Tisch? Ein leerer Platz ist ein Bot. */
@@ -87,10 +89,26 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   const change = (i: number, id: string) => onTable({ ...table, seats: table.seats.map((x, k) => (k === i ? id : x)) });
   const resize = (n: number) => onTable({ ...table, seats: Array.from({ length: n }, (_, i) => table.seats[i] ?? '') });
 
-  const start = () => onStart(key, async () => {
+  const [watched, setWatched] = useState<Watched | null>(null);
+  const [failed, setFailed] = useState(false);
+  const entries = async () => {
     const pool = bots ? botDecks(await loadBots(), level, index!, combos!) : [];
     return seats.map((v) => (v ? [deckOf(v.saved.name, v.resolved, combos!)] : pool));
-  });
+  };
+  // Zum Ansehen reicht eine Partie, die rechnet das Gerät sofort. Es ist eine der Partien aus dem Ergebnis.
+  const shown = useRef<{ key: string; table: ReturnType<typeof podTable> } | null>(null);
+  const watch = async () => {
+    setFailed(false);
+    try {
+      if (shown.current?.key !== key) shown.current = { key, table: podTable(await entries()) };
+      const { table: t } = shown.current!;
+      let g = Math.floor(Math.random() * POD_GAMES);
+      if (g + 1 === watched?.number) g = (g + 1) % POD_GAMES;
+      const decks = t.seated(g);
+      const names = decks.map((d, i) => (decks.findIndex((x) => x.name === d.name) < i ? `${d.name} ${i + 1}` : d.name));
+      setWatched({ number: g + 1, game: t.play(g, names), seats: decks.map((d, i) => ({ name: names[i], bot: !seats[i], colors: identity(d.commanders) })) });
+    } catch { setFailed(true); }
+  };
   const rows = (stats: PodStats): Row[] => {
     const mine = seats.flatMap((v, i) => (v ? [{ key: String(i), name: v.saved.name, note: owner(v), share: stats.seats[i].wins / stats.games, stats: stats.seats[i] }] : []));
     mine.sort((a, b) => b.share - a.share);
@@ -106,6 +124,8 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   const stax = own.filter((v) => v.analysis?.stax.plan).map((v) => v.saved.name);
   const groups = [...players.map((p) => ({ name: p.name, decks: views.filter((v) => v.saved.playerId === p.id) })), { name: 'No player', decks: views.filter((v) => !v.saved.playerId) }].filter((g) => g.decks.length);
 
+  if (watched) return <PodReplay watched={watched} onAnother={() => void watch()} onClose={() => setWatched(null)} />;
+  const playable = own.length > 0 && index && combos && !empty.length;
   return (
     <>
       <header className="top"><h1>Simulate</h1>{counter}</header>
@@ -140,11 +160,12 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
               <Playing>Playing game {Math.min(POD_GAMES, current.done + 1)} of {POD_GAMES}…</Playing><button onClick={onCancel}>Cancel</button>
             </div>
           ) : !current?.stats && (
-            <button className="primary wide" disabled={!own.length || !index || !combos || empty.length > 0 || !ready} onClick={start}>
+            <button className="primary wide" disabled={!playable || !ready} onClick={() => onStart(key, entries)}>
               {own.length && !ready && !empty.length ? 'Playtesting decks…' : 'Start simulation'}
             </button>
           )}
-          {current?.failed && <p className="banner bad" role="alert">{bots ? "The bots' decks could not be loaded. Check your connection and try again." : 'The simulation stopped. Please try again.'}</p>}
+          <button className="wide" disabled={!playable} onClick={() => void watch()}>Watch one game</button>
+          {(current?.failed || failed) && <p className="banner bad" role="alert">{bots ? "The bots' decks could not be loaded. Check your connection and try again." : 'The simulation stopped. Please try again.'}</p>}
           {current?.stats && <Result stats={current.stats} rows={rows(current.stats)} />}
           {current?.stats && stax.length > 0 && (
             <p className="banner">{stax.join(', ')}: stax decks are the hardest to play for the simulation. Trust this win share less.</p>
