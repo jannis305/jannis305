@@ -400,6 +400,8 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .page li output { flex: none; min-width: 2.1rem; text-align: center; font-weight: 700; font-size: 1.25rem; }
 .page .hot output { color: var(--far); }
 .page > .row { margin: .75rem 0 0; }
+.page > .row [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: #1c1608; font-weight: 700; }
+.page > details { margin-top: .5rem; }
 .menu { width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border-radius: .9rem; }
 .menu::backdrop { background: #000b; }
 .menu > button, .choices > button { width: 100%; }
@@ -416,3 +418,10 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .standing .span::before { content: ''; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: var(--track); }
 .standing .span i { position: absolute; top: calc(50% - 5px); height: 10px; border-radius: 4px; background: var(--accent); }
 .standing .span b { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 2px 0 0 var(--bg), -2px 0 0 var(--bg); }
+
+/* Bilanz je Spieler */
+.tally { margin: 0; padding: 0; list-style: none; }
+.tally li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: .75rem; padding: .5rem 0; margin: 0; }
+.tally small { display: block; color: var(--quiet); font-size: .9rem; }
+.tally b { font-variant-numeric: lining-nums tabular-nums; }
+.tally .meter { grid-column: 1 / 3; }

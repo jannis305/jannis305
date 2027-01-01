@@ -46,7 +46,7 @@ function Ranking({ views, players, art, gap, onOpen }: { views: DeckView[]; play
           const owner = players.find((p) => p.id === saved.playerId)?.name;
           return (
             <li key={saved.id}>
-              {apart > gap && <p className="apart">{apart} points apart</p>}
+              {apart > gap && <p className="apart">{apart} {apart === 1 ? 'point' : 'points'} apart</p>}
               <button className={works.length ? 'pictured' : undefined} onClick={() => onOpen(saved.id)}>
                 {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
                 <span>

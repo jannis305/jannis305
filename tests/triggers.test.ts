@@ -54,6 +54,9 @@ describe('Mulligan', () => {
     expect(keeps(hand(2, 'Sol Ring', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(true);
     expect(keeps(hand(2, 'Grizzly Bears', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(false);
     expect(keeps(hand(6, 'Grizzly Bears'))).toBe(false);
+    // Ein Land reicht mit zwei schnellen Manaquellen.
+    expect(keeps(hand(1, 'Sol Ring', 'Mana Crypt', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(true);
+    expect(keeps(hand(1, 'Sol Ring', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(false);
     expect(keeps(hand(3, 'Craw Wurm', 'Craw Wurm', 'Craw Wurm', 'Craw Wurm'))).toBe(false);
   });
   it('legt teure Karten oder überzählige Länder ab', () => {
@@ -190,8 +193,10 @@ describe('Nethroi-Liste aus der Runde', () => {
   });
   it('opfert Protean Hulk für neue Kreaturen', () => {
     const main = [{ card: card('Forest'), qty: 38 }, { card: card('Sol Ring'), qty: 10 }, ...['Protean Hulk', 'Viscera Seer', 'Zulaport Cutthroat'].map((n) => ({ card: card(n), qty: 12 })), { card: card('Gray Ogre'), qty: 15 }];
-    const log = simulate({ name: 'x', commanders: [card('Jedit Ojanen')], main, combos: [] }, 200).example.flatMap((t) => t.events);
-    expect(log.some((x) => x.startsWith('Protean Hulk fetches'))).toBe(true);
+    // Über viele Partien gezählt, eine einzelne hängt zu sehr vom Zufall ab. Gemessen: gut 65 %.
+    const fetches = Array.from({ length: 40 }, (_, seed) => simulate({ name: 'x', commanders: [card('Jedit Ojanen')], main, combos: [] }, 1, seed))
+      .filter((r) => r.example.some((t) => t.events.some((x) => x.startsWith('Protean Hulk fetches')))).length;
+    expect(fetches).toBeGreaterThan(18);
   });
 });
 

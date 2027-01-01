@@ -3,6 +3,8 @@ import type { AxisKey } from '../analysis/weights';
 import { costSymbols } from '../data/manaCost';
 import type { Card } from '../types';
 
+/** „1 point apart“, „12 points apart“ */
+export const apart = (n: number) => `${n} ${n === 1 ? 'point' : 'points'} apart`;
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 export function Meter({ value, tone }: { value: number; tone?: 'stax' }) {

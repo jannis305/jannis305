@@ -30,9 +30,10 @@ function spread(chances: number[]): number[] {
   return p;
 }
 
-export function record(games: Game[], deckId: string): DeckRecord {
-  const played = games.filter((g) => g.seats.some((s) => s.deckId === deckId));
-  const won = played.filter((g) => g.winner === deckId);
+type Seat = Game['seats'][number];
+function tally(games: Game[], own: (s: Seat) => boolean): DeckRecord {
+  const played = games.filter((g) => g.seats.some(own));
+  const won = played.filter((g) => g.seats.some((s) => s.deckId === g.winner && own(s)));
   const chances = played.map((g) => 1 / g.seats.length);
   const p = spread(chances);
   const sum = (from: number, to: number) => p.slice(from, to).reduce((a, b) => a + b, 0);
@@ -44,6 +45,23 @@ export function record(games: Game[], deckId: string): DeckRecord {
     trend: played.length < 3 ? null : won.length > expected && sum(won.length, p.length) <= SURPRISE ? 'often'
       : won.length < expected && sum(0, won.length + 1) <= SURPRISE ? 'rarely' : null,
   };
+}
+
+export const record = (games: Game[], deckId: string): DeckRecord => tally(games, (s) => s.deckId === deckId);
+
+export interface PlayerRecord extends DeckRecord {
+  player: string;
+  /** Deck mit den meisten Siegen dieser Person. */
+  best: { deck: string; wins: number } | null;
+}
+/** Bilanz je Spieler, die meisten Siege je Partie zuerst. Decks ohne Spieler fehlen. */
+export function playerRecords(games: Game[]): PlayerRecord[] {
+  return [...new Set(games.flatMap((g) => g.seats.map((s) => s.player)))].filter(Boolean).map((player) => {
+    const wins = new Map<string, number>();
+    for (const g of games) for (const s of g.seats) if (s.player === player && s.deckId === g.winner) wins.set(s.deck, (wins.get(s.deck) ?? 0) + 1);
+    const top = [...wins].sort((a, b) => b[1] - a[1])[0];
+    return { player, ...tally(games, (s) => s.player === player), best: top ? { deck: top[0], wins: top[1] } : null };
+  }).sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games || a.player.localeCompare(b.player));
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanGames, misrated, record, type Game } from '../src/analysis/gameLog';
+import { cleanGames, misrated, playerRecords, record, type Game } from '../src/analysis/gameLog';
 
 const game = (winner: string, turn = 0, decks = ['a', 'b', 'c', 'd']): Game =>
   ({ id: `${winner}${turn}${Math.random()}`, date: '2026-12-31', winner, turn, seats: decks.map((d) => ({ deckId: d, deck: d, player: '' })) });
@@ -27,6 +27,12 @@ describe('Spielprotokoll', () => {
     expect(misrated(often, 'a', new Map([['a', 50]]), 10)).toBe('low'); // Gegner inzwischen gelöscht
   });
   it('kommt ohne Partien aus', () => expect(record([], 'a')).toEqual({ games: 0, wins: 0, expected: 0, turn: null, trend: null }));
+  it('führt die Bilanz je Spieler über alle Decks', () => {
+    const play = (winner: string, seats: [string, string][]): Game => ({ id: winner, date: '2027-01-01', winner, turn: 7, seats: seats.map(([deckId, player]) => ({ deckId, deck: `Deck ${deckId}`, player })) });
+    const games = [play('a', [['a', 'Anna'], ['b', 'Ben']]), play('c', [['c', 'Anna'], ['b', 'Ben']]), play('c', [['c', 'Anna'], ['b', 'Ben'], ['x', '']]), play('b', [['a', 'Anna'], ['b', 'Ben']])];
+    expect(playerRecords(games).map((p) => [p.player, p.wins, p.games, p.best])).toEqual([['Anna', 3, 4, { deck: 'Deck c', wins: 2 }], ['Ben', 1, 4, { deck: 'Deck b', wins: 1 }]]);
+    expect(playerRecords(games)[0].expected).toBeCloseTo(1.5 + 1 / 3);
+  });
   it('verwirft kaputte Einträge', () => {
     const good = game('a', 8);
     expect(cleanGames([good, { id: 1 }, null, { ...good, date: 'gestern' }, { ...good, seats: [] }])).toEqual([good]);

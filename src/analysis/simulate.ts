@@ -60,6 +60,8 @@ export function keeps(hand: Card[]): boolean {
   const lands = real + (real < 3 ? hand.filter((c) => c.orLand).length : 0);
   const spells = hand.filter((c) => !c.land);
   const ramp = spells.some((c) => (c.ramp || c.burst) && c.mv <= 2);
+  // Ein Land reicht mit zwei schnellen Manaquellen.
+  if (lands === 1 && spells.filter((c) => (c.ramp || c.burst) && c.mv <= 1).length >= 2) return true;
   if (lands < 2 || lands > 5 || (lands === 2 && !ramp && hand.length > 5)) return false;
   return hand.length <= 5 || spells.some((c) => c.mv <= 3);
 }

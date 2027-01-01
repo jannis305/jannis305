@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Game } from '../analysis/gameLog';
-import { again, changeCasts, changeLife, changeOthers, changePoison, decide, hit, LIMITS, lost, nameOf, pass, shortName, source, sourceName, spots, standing, toSeats, undo, type LifeGame, type LifeSeat, type Spot } from '../life/lifeGame';
+import { again, changeCasts, changeCounter, changeLife, changeOthers, changePoison, claim, COUNTERS, decide, hit, LIMITS, lost, nameOf, pass, shortName, source, sourceName, spots, standing, TITLES, toSeats, undo, type Counter, type LifeGame, type LifeSeat, type Spot, type Title } from '../life/lifeGame';
 import { credit, Picture, useArt } from './art';
 import { LogForm } from './LogGame';
 import { frame } from './magic';
@@ -23,6 +23,9 @@ function Count({ label, sign, disabled, onStep }: { label: string; sign: 1 | -1;
     </button>
   );
 }
+
+const titles = Object.keys(TITLES) as Title[];
+const counters = Object.keys(COUNTERS) as Counter[];
 
 /** Dreht den Inhalt zum Spieler. Das Feld darum gibt die Größe vor. */
 const Turned = ({ angle, className, children }: { angle: number; className: string; children: ReactNode }) => (
@@ -52,8 +55,10 @@ function Tile({ seat, game, spot, art, onGame, onOpen }: {
   const works = seat.commanders.flatMap((c) => art.get(c.id) ?? []);
   const name = nameOf(seat);
   const marks = [
+    ...titles.filter((t) => game[t] === seat.id).map((t) => TITLES[t]),
     ...game.seats.flatMap((s) => s.commanders.map((_, i) => ({ n: seat.damage[source(s.id, i)] ?? 0, from: sourceName(s, i) }))).filter((x) => x.n).map((x) => `${x.from}: ${x.n}`),
     ...(seat.poison ? [`Poison: ${seat.poison}`] : []),
+    ...counters.filter((k) => seat.more[k]).map((k) => `${COUNTERS[k]}: ${seat.more[k]}`),
     ...(seat.casts.some(Boolean) ? [`Tax: ${seat.casts.map((n) => `+${2 * n}`).join(' / ')}`] : []),
   ];
   return (
@@ -119,6 +124,11 @@ function SeatSheet({ seat, game, angle, onGame, onClose }: { seat: LifeSeat; gam
           <Row label="Each opponent" note="Life, for drain effects" value={signed(drained)} down="Each opponent loses life" up="Each opponent gains life"
             onStep={(by) => { setDrained((x) => x + by); onGame(changeOthers(game, seat.id, by, Date.now())); }} />
         </ul>
+        <p className="row">{titles.map((t) => <button key={t} aria-pressed={game[t] === seat.id} onClick={() => onGame(claim(game, seat.id, t, Date.now()))}>{TITLES[t]}</button>)}</p>
+        <details open={counters.some((k) => seat.more[k]) || undefined}>
+          <summary>More counters</summary>
+          <ul>{counters.map((k) => <Row key={k} label={COUNTERS[k]} value={seat.more[k] ?? 0} min={!seat.more[k]} down={`Less ${k}`} up={`More ${k}`} onStep={(by) => onGame(changeCounter(game, seat.id, k, by, Date.now()))} />)}</ul>
+        </details>
         <p className="row">
           {why ? <><span>Out: {why}</span><button onClick={() => onGame(decide(game, seat.id, 'in', Date.now()))}>Still in the game</button></>
             : <button className="danger" onClick={() => { onGame(decide(game, seat.id, 'out', Date.now())); box.current?.close(); }}>Lost the game</button>}
@@ -180,7 +190,7 @@ export function LifeTable({ game, art: showArt, onGame, onSave, onDiscard }: {
       <div className="bar">
         <button onClick={() => onGame(undo(game))} disabled={!game.past.length}>Undo</button>
         {alive.length <= 1 ? <button className="primary" onClick={() => show('finish')}>{won ? `${nameOf(won)} wins` : 'Nobody is left'}<small>Save the game</small></button>
-          : <button className="primary" onClick={() => onGame(pass(game, Date.now()))}>End turn<small>Turn {game.turn}, {nameOf(game.seats[game.active])}</small></button>}
+          : <button className="primary" onClick={() => onGame(pass(game, Date.now()))}>End turn<small>{game.monarch === game.seats[game.active].id ? `${nameOf(game.seats[game.active])}, monarch draws` : `Turn ${game.turn}, ${nameOf(game.seats[game.active])}`}</small></button>}
         <button onClick={() => show('menu')}>Menu</button>
       </div>
       {art.size > 0 && <p className="by">{credit([...art.values()])}</p>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { again, changeCasts, changeLife, changeOthers, changePoison, cleanLife, decide, hit, lost, newLife, pass, source, sourceName, spots, standing, toSeats, undo, type LifeGame, type NewSeat } from '../src/life/lifeGame';
+import { again, changeCasts, changeCounter, changeLife, claim, changeOthers, changePoison, cleanLife, decide, hit, lost, newLife, pass, source, sourceName, spots, standing, toSeats, undo, type LifeGame, type NewSeat } from '../src/life/lifeGame';
 
 const seat = (id: string, ...commanders: string[]): NewSeat => ({ id, deck: `Deck ${id}`, player: id.toUpperCase(), colors: 'UB', commanders: commanders.map((name) => ({ id: name, name })) });
 const game = (first = 0) => newLife([seat('a', "Kraum, Ludevic's Opus", 'Tymna the Weaver'), seat('b', 'Breya, Etherium Shaper'), seat('c', 'Lathril, Blade of the Elves'), seat('d', 'Krenko, Mob Boss')], 40, first);
@@ -94,5 +94,32 @@ describe('Lebenspunkte-Zähler', () => {
     expect(cleanLife({ seats: [g.seats[0], g.seats[0]] })).toBeNull();
     expect(cleanLife({ seats: [g.seats[0], { id: 'x' }] })).toBeNull();
     expect(cleanLife({ ...g, active: 99, turn: 'x' })).toMatchObject({ active: 3, turn: 1 });
+  });
+  it('gibt Monarch und Initiative immer nur einer Person', () => {
+    let g = claim(claim(game(), 'a', 'monarch', 0), 'b', 'initiative', 1);
+    expect(g).toMatchObject({ monarch: 'a', initiative: 'b' });
+    g = claim(g, 'c', 'monarch', 2);
+    expect(g.monarch).toBe('c');
+    expect(undo(g).monarch).toBe('a');
+    expect(claim(g, 'c', 'monarch', 3).monarch).toBeUndefined();
+    expect(undo(claim(game(), 'a', 'monarch', 0)).monarch).toBeUndefined();
+  });
+  it('gibt den Titel weiter, wenn jemand ausscheidet, aber erst am Ende des Zugs', () => {
+    const g = decide(claim(game(), 'c', 'monarch', 0), 'c', 'out', 1);
+    expect(g.monarch).toBe('c');
+    expect(pass(g, 2).monarch).toBe('a');
+    // Scheidet die Person aus, die am Zug ist, bekommt ihn der Nächste.
+    expect(pass(decide(claim(game(), 'a', 'initiative', 0), 'a', 'out', 1), 2).initiative).toBe('b');
+  });
+  it('zählt Energy, Experience und Rad und speichert alles', () => {
+    const g = claim(changeCounter(changeCounter(game(), 'b', 'energy', 10, 0), 'b', 'energy', -3, 1), 'b', 'monarch', 2);
+    expect(by(g, 'b').more).toEqual({ energy: 7 });
+    expect(by(changeCounter(g, 'b', 'energy', -20, 3), 'b').more.energy).toBe(0);
+    const saved = cleanLife(JSON.parse(JSON.stringify(g)))!;
+    expect(saved.monarch).toBe('b');
+    expect(by(saved, 'b').more).toEqual({ energy: 7 });
+    // Ältere Spielstände kennen beides nicht, unbekannte Plätze fallen weg.
+    const old = JSON.parse(JSON.stringify(g)); for (const s of old.seats) delete s.more; old.monarch = 'niemand';
+    expect(cleanLife(old)).toMatchObject({ monarch: undefined, seats: [{ more: {} }, { more: {} }, { more: {} }, { more: {} }] });
   });
 });

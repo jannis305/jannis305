@@ -12,13 +12,20 @@ import { PodTable, WinLanes } from './PodTable';
 import { useArt } from './art';
 import { drawPod } from './cardImage';
 import { identity, toneColors, TONES, winRange } from './magic';
-import { CardNames, ImageButton, Playing, Stepper, Symbol } from './parts';
+import { apart, CardNames, ImageButton, Playing, Stepper, Symbol } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
   near: ['Noticeable gap', 'Playable, but not everyone starts with the same chances.'],
   far: ['Unbalanced', "At least one deck clearly doesn't fit this pod."],
 };
+
+/** Ein stärkerer Pod, der schon als Tausch oben steht, erscheint nicht noch einmal. */
+function distinct(levels: ReturnType<typeof otherLevels>, swaps: Lineup[]): ReturnType<typeof otherLevels> {
+  const known = new Set(swaps.map((l) => l.ids.join()));
+  const fresh = (l?: Lineup) => (l && !known.has(l.ids.join()) ? l : undefined);
+  return { weaker: fresh(levels.weaker), stronger: fresh(levels.stronger) };
+}
 
 function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; onUse: () => void }) {
   const pts = (o: Option) => adjusted(o.analysis.raw, o.adjust);
@@ -29,7 +36,7 @@ function LineupCard({ title, lineup, onUse }: { title: string; lineup: Lineup; o
         <li key={x.from.id}><strong>{x.to.owner}</strong>: {x.to.name} ({pts(x.to)}) instead of {x.from.name} ({pts(x.from)})</li>
       ))}</ul>
       <div className="row">
-        <small>{VERDICT[lineup.result.verdict][0]}, {lineup.result.spread} points apart, average {lineup.average}</small>
+        <small>{VERDICT[lineup.result.verdict][0]}, {apart(lineup.result.spread)}, average {lineup.average}</small>
         <button aria-label={`${title}: use this pod`} onClick={onUse}>Use this pod</button>
       </div>
     </div>
@@ -70,7 +77,7 @@ function FairPods({ players, options, settings, start, onUse }: {
             <ul>{seats.map((o) => <li key={o.id}><strong>{o.owner}</strong>: {o.name} ({adjusted(o.analysis.raw, o.adjust)})</li>)}</ul>
             {l.result.notes.filter((n) => n.level === 'warn').map((n) => <p className="quiet" key={n.text}>{n.text}</p>)}
             <div className="row">
-              <small>{VERDICT[l.result.verdict][0]}, {l.result.spread} points apart, average {l.average}</small>
+              <small>{VERDICT[l.result.verdict][0]}, {apart(l.result.spread)}, average {l.average}</small>
               <button aria-label={`${title(l, i)}: use this pod`} onClick={() => onUse(l.ids)}>Use this pod</button>
             </div>
           </div>
@@ -96,7 +103,8 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
   const { result, swaps, levels } = useMemo(() => {
     const seats = options.filter((o) => pod.includes(o.id));
     if (seats.length < 2 || seats.length !== chosen.length) return { result: null, swaps: [], levels: {} as ReturnType<typeof otherLevels> };
-    return { result: comparePod(seats, settings), swaps: suggestSwaps(seats, options, settings), levels: otherLevels(seats, options, settings) };
+    const swaps = suggestSwaps(seats, options, settings);
+    return { result: comparePod(seats, settings), swaps, levels: distinct(otherLevels(seats, options, settings), swaps) };
   }, [options, pod, settings, chosen.length]);
   // Die Tabelle zeigt die Decks in derselben Reihenfolge wie der Tisch.
   const seats = result ? result.ranking.map((r) => ready[r.index]) : [];
@@ -175,7 +183,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
             <div className="frame">
               <div className="plate"><h2>{VERDICT[result.verdict][0]}</h2></div>
               <div className="text">
-                <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
+                <p>{VERDICT[result.verdict][1]} The strongest and weakest are {apart(result.spread)}.</p>
                 {result.notes.length > 0 && <ul>{result.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
               </div>
             </div>

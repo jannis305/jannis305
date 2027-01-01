@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
-import { misrated, record, type Game } from '../analysis/gameLog';
+import { misrated, playerRecords, record, type Game } from '../analysis/gameLog';
 import { adjusted } from '../analysis/score';
 import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
+import { Meter } from './parts';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
@@ -17,6 +18,7 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
   const [asking, setAsking] = useState('');
   const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
     .sort((a, b) => b.r.wins / b.r.games - a.r.wins / a.r.games || b.r.games - a.r.games);
+  const people = playerRecords(games);
   const art = useArt(showArt, rows.flatMap((x) => x.v.resolved.commanders));
   const points = new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, adjusted(v.analysis.raw, v.saved.adjust)] as const] : [])));
   const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
@@ -42,8 +44,20 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
               ))}</ul>
             </section>
           )}
+          {people.length > 1 && (
+            <section>
+              <h2>Players</h2>
+              <ul className="tally">{people.map((p) => (
+                <li key={p.player}>
+                  <span><strong>{p.player}</strong><small>{p.best ? `Best deck: ${p.best.deck}` : 'No wins yet'}{p.games >= 3 && `. Even odds: ${p.expected.toFixed(1).replace('.0', '')}`}</small></span>
+                  <b>{p.wins} of {p.games}</b>
+                  <Meter value={(p.wins / p.games) * 100} />
+                </li>
+              ))}</ul>
+            </section>
+          )}
           <section>
-            <h2>Record</h2>
+            <h2>Decks</h2>
             <ul className="records">{rows.map(({ v, r }) => {
               const works = v.resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
               const colors = frame(identity(v.resolved.commanders), 180);
@@ -67,7 +81,7 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
               const w = g.seats.find((s) => s.deckId === g.winner);
               return (
                 <li key={g.id}>
-                  <div><strong>{w ? `${w.deck} won` : 'Nobody won'}{w && g.turn > 0 && ` on Turn ${g.turn}`}</strong>
+                  <div><strong>{w ? `${w.deck}${w.player && w.player !== w.deck ? ` (${w.player})` : ''} won` : 'Nobody won'}{w && g.turn > 0 && ` on Turn ${g.turn}`}</strong>
                     <small>{day(g.date)}. {w ? 'Against' : 'Played by'} {g.seats.filter((s) => s !== w).map((s) => s.deck).join(', ')}</small></div>
                   {asking === g.id ? <span className="row"><button className="danger" onClick={() => onRemove(g.id)}>Remove</button><button onClick={() => setAsking('')}>Keep</button></span>
                     : <button className="link" aria-label={`Remove game from ${day(g.date)}`} onClick={() => setAsking(g.id)}>Remove</button>}

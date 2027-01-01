@@ -3,6 +3,13 @@ import type { Game } from '../analysis/gameLog';
 
 export const LIMITS = { commander: 21, poison: 10, life: 999, seats: 6 } as const;
 
+/** Seltenere Marken, im Zähler eingeklappt. */
+export const COUNTERS = { energy: 'Energy', experience: 'Experience', rad: 'Rad' } as const;
+export type Counter = keyof typeof COUNTERS;
+/** Hat immer höchstens eine Person. */
+export const TITLES = { monarch: 'Monarch', initiative: 'Initiative' } as const;
+export type Title = keyof typeof TITLES;
+
 export interface LifeSeat {
   /** Deck-ID, bei Gästen `guest:…`. */
   id: string;
@@ -15,12 +22,13 @@ export interface LifeSeat {
   /** Commander-Schaden je Quelle, siehe `source`. */
   damage: Record<string, number>;
   poison: number;
+  more: Partial<Record<Counter, number>>;
   /** Wie oft jeder eigene Commander aus der Command Zone gespielt wurde. */
   casts: number[];
   /** Von Hand entschieden: aufgegeben, oder trotz 0 Leben noch dabei (Platinum Angel). */
   fate?: 'out' | 'in';
 }
-type Board = { seats: LifeSeat[]; active: number; turn: number };
+type Board = { seats: LifeSeat[]; active: number; turn: number; /** Platz-ID, solange jemand den Titel hat. */ monarch?: string; initiative?: string };
 export interface LifeGame extends Board {
   start: number;
   /** Wer angefangen hat. Kommt dieser Platz wieder dran, beginnt der nächste Turn. */
@@ -46,7 +54,7 @@ export const sourceName = (s: LifeSeat, commander: number) =>
 
 export function newLife(seats: NewSeat[], start: number, first: number, flat = false): LifeGame {
   return {
-    seats: seats.map((s) => ({ id: s.id, deck: s.deck, player: s.player, colors: s.colors, commanders: s.commanders, life: start, damage: {}, poison: 0, casts: s.commanders.map(() => 0) })),
+    seats: seats.map((s) => ({ id: s.id, deck: s.deck, player: s.player, colors: s.colors, commanders: s.commanders, life: start, damage: {}, poison: 0, more: {}, casts: s.commanders.map(() => 0) })),
     start, first, active: first, turn: 1, flat, open: true, past: [], last: { key: '', at: 0 },
   };
 }
@@ -67,7 +75,7 @@ const SAME = 2500;
 const DEEP = 60;
 function edit(g: LifeGame, key: string, now: number, next: Partial<Board>): LifeGame {
   const again = key !== '' && key === g.last.key && now - g.last.at < SAME;
-  return { ...g, ...next, last: { key, at: now }, past: again ? g.past : [...g.past, { seats: g.seats, active: g.active, turn: g.turn }].slice(-DEEP) };
+  return { ...g, ...next, last: { key, at: now }, past: again ? g.past : [...g.past, { seats: g.seats, active: g.active, turn: g.turn, monarch: g.monarch, initiative: g.initiative }].slice(-DEEP) };
 }
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
 const patch = (g: LifeGame, test: (s: LifeSeat) => boolean, fn: (s: LifeSeat) => Partial<LifeSeat>) => g.seats.map((s) => (test(s) ? { ...s, ...fn(s) } : s));
@@ -89,15 +97,24 @@ export const changePoison = (g: LifeGame, id: string, by: number, now: number) =
 export const changeCasts = (g: LifeGame, id: string, commander: number, by: number, now: number) => edit(g, `cast ${id} ${commander}`, now, {
   seats: patch(g, (s) => s.id === id, (s) => ({ casts: s.casts.map((n, i) => (i === commander ? clamp(n + by, 0, 99) : n)) })),
 });
+export const changeCounter = (g: LifeGame, id: string, kind: Counter, by: number, now: number) => edit(g, `${kind} ${id}`, now, {
+  seats: patch(g, (s) => s.id === id, (s) => ({ more: { ...s.more, [kind]: clamp((s.more[kind] ?? 0) + by, 0, LIMITS.life) } })),
+});
+/** Nimmt den Titel an sich oder gibt ihn ab, wenn man ihn schon hat. */
+export const claim = (g: LifeGame, id: string, title: Title, now: number) => edit(g, '', now, { [title]: g[title] === id ? undefined : id });
 export const decide = (g: LifeGame, id: string, fate: LifeSeat['fate'], now: number) => edit(g, '', now, { seats: patch(g, (s) => s.id === id, () => ({ fate })) });
 
 /** Der Nächste im Uhrzeigersinn, der noch dabei ist. */
 export function pass(g: LifeGame, now: number): LifeGame {
   let { turn } = g;
+  // Scheidet jemand mit einem Titel aus, bekommt ihn, wer gerade am Zug ist, sonst der Nächste. Erst hier, damit ein Vertipper nichts verschiebt.
+  const out = (id?: string) => id !== undefined && g.seats.some((s) => s.id === id && lost(s, g.seats));
+  const heir = g.seats.map((_, k) => g.seats[(g.active + k) % g.seats.length]).find((s) => !lost(s, g.seats))?.id;
+  const titles = { monarch: out(g.monarch) ? heir : g.monarch, initiative: out(g.initiative) ? heir : g.initiative };
   for (let k = 1; k <= g.seats.length; k++) {
     const active = (g.active + k) % g.seats.length;
     if (active === g.first) turn++;
-    if (!lost(g.seats[active], g.seats)) return edit(g, '', now, { active, turn });
+    if (!lost(g.seats[active], g.seats)) return edit(g, '', now, { active, turn, ...titles });
   }
   return g;
 }
@@ -141,6 +158,7 @@ function cleanSeat(x: unknown): LifeSeat | null {
   return {
     id: x.id, deck: text(x.deck), player: text(x.player), colors: /^[WUBRG]{1,5}$/.test(String(x.colors)) ? String(x.colors) : 'C', commanders,
     life: int(x.life, 40), poison: Math.max(0, int(x.poison, 0)), casts: commanders.map((_, i) => Math.max(0, int(casts[i], 0))),
+    more: Object.fromEntries(Object.keys(COUNTERS).map((k) => [k, clamp(int(isRaw(x.more) ? x.more[k] : 0, 0), 0, LIMITS.life)]).filter(([, n]) => n)) as LifeSeat['more'],
     damage: Object.fromEntries(Object.entries(isRaw(x.damage) ? x.damage : {}).filter(([, n]) => int(n, 0) > 0)) as Record<string, number>,
     ...(x.fate === 'out' || x.fate === 'in' ? { fate: x.fate } : {}),
   };
@@ -150,9 +168,10 @@ export function cleanLife(x: unknown): LifeGame | null {
   if (!isRaw(x) || !Array.isArray(x.seats)) return null;
   const seats = x.seats.map(cleanSeat);
   if (seats.length < 2 || seats.length > LIMITS.seats || seats.some((s) => !s) || new Set(seats.map((s) => s!.id)).size < seats.length) return null;
+  const holder = (id: unknown) => seats.find((s) => s!.id === id)?.id;
   const at = (n: unknown) => clamp(int(n, 0), 0, seats.length - 1);
   return {
-    seats: seats as LifeSeat[], start: clamp(int(x.start, 40), 1, LIMITS.life), first: at(x.first), active: at(x.active), turn: Math.max(1, int(x.turn, 1)),
+    seats: seats as LifeSeat[], start: clamp(int(x.start, 40), 1, LIMITS.life), first: at(x.first), active: at(x.active), turn: Math.max(1, int(x.turn, 1)), monarch: holder(x.monarch), initiative: holder(x.initiative),
     flat: x.flat === true, open: x.open === true, past: [], last: { key: '', at: 0 },
   };
 }
