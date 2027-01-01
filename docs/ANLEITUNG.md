@@ -31,6 +31,8 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Länder und Schätze: zusätzliche Länder pro Zug, Fetchlands (zwei Eintritte), Länder aus Graveyard oder Bibliothek und Schätze (`readLands`, `coins`). Schätze bleiben bis zum Ausgeben liegen.
 - Auslöser verdoppeln (`readEcho`, z. B. Isshin, Teysa Karlov), Lebensgewinn (zählt nur mit „whenever you gain life“), Abwerfen und Opfern der Gegner (`strip`, z. B. Tergrid), Gift und Proliferate. Eine Giftmarke zählt wie 4 Schaden, weil 10 Marken so viel bewirken wie 40 Schaden.
 - Zauber auf eigene Kreaturen (`aims`): Zada kopiert sie auf das Team (`fan`), Feather holt sie zurück (`refund`), Heroic löst aus (`on: 'aim'`). Solche Zauber warten auf den Commander.
+- Planeswalker (`walk`): `readWalk` liest Loyalität und Fähigkeiten. In den Testpartien nutzt jeder pro Zug eine davon, abgewogen nach Wirkung und verbleibender Loyalität. Proliferate erhöht sie. Embleme zählen nicht, und Gegner greifen Planeswalker nicht an.
+- Schutz (`shield` in `categorize.ts`): Umlenken, Silence-Effekte, Hexproof oder Indestructible für das Team und Schutz-Ausrüstung zählen zur Interaktion, aber schwächer als Antworten.
 - Extrazüge (`encore`) spielt die App als weiteren Zug in derselben Runde. Ninjutsu (`ninja`, mit Satoru Umezawa `ninjas`) nimmt einen kleinen Angreifer zurück auf die Hand. Mit Seedborn Muse und Co. (`wakes`) lösen Tap-Fähigkeiten auch in den Zügen der Gegner aus, und Karten mit Flash werden dort bezahlt. Amass zählt als wachsender Token.
 - Mengen nach dem Board: Kreaturen wie Adeline wachsen mit (`star`), Auslöser wie bei The Scarab God zählen, was wirklich im Spiel ist (`by`, gerechnet in `amount`). `now` ist dasselbe für einmalige Wirkungen (Gray Merchant). „You may pay {1}“ kostet Mana (`fee`). Morophon und K'rrik sparen farbiges Mana (`prism`), Fist of Suns deckelt die Kosten (`flat`), Phyrexian Mana wird mit Leben bezahlt (`phy`), Changelings haben jeden Kreaturentyp im Deck (`shifter`).
 - Regeln fürs Team (`readTeamRules`): Token-Kopien (Miirym), Schaden nach Widerstandskraft (Doran, Arcades), Defender greifen sonst nicht an, Shared Animosity, Anger im Graveyard, Rabatte nach Board (Affinity, Convoke, The Great Henge). Mill (`rout`) leert drei Bibliotheken zu je 90 Karten. „Whenever you draw a card“ löst bei jeder gezogenen Karte aus.
@@ -72,7 +74,7 @@ Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Ger
 
 ## Grenzen
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
-- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Decks wie Superfriends oder Schreine können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
+- Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Schreine und Planeswalker mit Emblemen können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

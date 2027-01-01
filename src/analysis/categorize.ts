@@ -1,9 +1,10 @@
 import type { Card, GcKind } from '../types';
-import { readStar, readTeam } from './triggers';
+import { readStar, readTeam, readWalk } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
 export interface RawCard {
+  loyalty?: string;
   id?: string;
   artist?: string;
   oracle_id?: string;
@@ -21,7 +22,7 @@ export interface RawCard {
   legalities?: Record<string, string>;
   layout?: string;
   edhrec_rank?: number;
-  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string; toughness?: string; artist?: string }[];
+  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string; toughness?: string; artist?: string; loyalty?: string }[];
 }
 
 /** Offizielle Einteilung der Game Changer vom 14.12.2026. Neue Karten fallen auf eine Schätzung zurück. */
@@ -73,7 +74,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const front = faces[0];
   // Rückseite als Land: Dann beschreibt nur die Vorderseite den Zauber.
   const orLand = faces.length === 2 && /\bLand\b/.test(faces[1].type_line ?? '') && !/\bLand\b/.test(front?.type_line ?? '') && !/transform/i.test(raw.layout ?? '');
-  const text = (raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
+  let text = (raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
     .replace(/\([^)]*\)/g, '');
   const type = raw.type_line ?? front?.type_line ?? '';
   const frontType = type.split(' // ')[0];
@@ -189,6 +190,16 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/you win the game|(?<!you )loses? the game/.test(text) && !/can't (win|lose)/.test(text)) c.finisher = 1;
   else if (/creatures you control (get|gain|have)[^.]*\+(x|[3-9])\/\+(x|[3-9])|additional combat phase|double (the )?(power|damage)|deals? double/.test(text)) c.finisher = 0.7;
   else if (/each opponent loses (x|that much|\d+) life/.test(text)) c.finisher = 0.35;
+
+  // Planeswalker: Die Fähigkeiten mit Loyalität liest readWalk, der Rest wird gelesen wie bei jeder Karte.
+  if (/Planeswalker/.test(type)) {
+    const walk = /Planeswalker/.test(frontType) ? readWalk(text, Number(raw.loyalty ?? front?.loyalty)) : undefined;
+    if (walk) {
+      c.walk = walk;
+      if (c.ramp && walk[1].some(([, e]) => e.coins)) c.flow = 1;
+    }
+    text = text.split('\n').filter((l) => !/^[+\u2212-]?(?:\d+|x): /.test(l)).join('\n');
+  }
 
   // Spielfeld-Wachstum
   const token = /create (a|two|three|four|five|x|that many) (tapped )?(\d+)\/\d+/.exec(text);

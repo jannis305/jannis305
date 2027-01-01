@@ -153,6 +153,8 @@ export interface Card {
   counter?: number;
   wipe?: number;
   protect?: number;
+  /** Planeswalker: Loyalität beim Eintreten und je Fähigkeit Kosten und Wirkung. Leer = nicht lesbar. */
+  walk?: [number, [number, Omit<Trigger, 'on' | 'of'>][]];
   /** Kann Artefakte oder Verzauberungen entfernen. */
   hitsStax?: 1;
   stax?: StaxLevel;

@@ -256,3 +256,20 @@ describe('„Another creature“', () => {
     expect(log).not.toContain('Burn');
   });
 });
+
+describe('Planeswalker', () => {
+  it('liest Loyalität, Kosten und Wirkung', () => {
+    expect(card("Elspeth, Sun's Champion").walk).toEqual([4, [[1, { bodies: 3, power: 3, kin: 'Soldier' }], [-3, {}], [-7, {}]]]);
+    expect(card('Garruk Wildspeaker')).toMatchObject({ flow: 1, walk: [3, [[1, { coins: 2 }], [-1, { bodies: 1 }], [-4, { flare: 3 }]]] });
+    expect(card('Wrenn and Seven').walk![1][2]).toEqual([-3, { bodies: 1, power: 1, tall: 1, by: 'Land' }]);
+    // Der Rest der Karte zählt weiter.
+    expect(card('Liliana, Dreadhorde General').trig).toEqual([expect.objectContaining({ on: 'dies', cards: 1 })]);
+  });
+  it('nutzt eine Fähigkeit pro Zug und verliert dabei Loyalität', () => {
+    const log = run("Elspeth, Sun's Champion", [['Plains', 99]], 50).example.map((t) => t.events.join('. '));
+    const from = log.findIndex((x) => x.includes('Commander: Elspeth'));
+    expect(log.slice(from).every((x) => x.split("Elspeth, Sun's Champion: +1").length === 2)).toBe(true);
+    faster("Elspeth, Sun's Champion", ['walk'], [['Plains', 99]]);
+    expect(events(run('Garruk Wildspeaker', [['Forest', 60], ['Grizzly Bears', 39]], 50))).toMatch(/Garruk Wildspeaker: −[14]/);
+  });
+});

@@ -116,7 +116,7 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   // Ob du Monarch bleibst, weiß niemand: nur der sichere Teil zählt.
   e = e.replace(/\.? (?:then )?if you're the monarch,(?! instead)[^]*/, '');
   const out = plain(e), much = scale(e);
-  const grown = /create (?:a|an) 0\/0 [^."]*token with "this token gets \+1\/\+1 for each ([^."]+)/.exec(e) ?? /create (?:a|an) [^.]*token with "this token's power and toughness are each equal to the number of ([^."]+)/.exec(e);
+  const grown = /create (?:a|an) 0\/0 [^."]*token with "this token gets \+1\/\+1 for each ([^."]+)/.exec(e) ?? /create (?:a|an) [^.]*token with (?:[\w ,]+ and )?"this token's power and toughness are each equal to the number of ([^."]+)/.exec(e);
   const size = grown ? counted(grown[1]) : undefined;
   if (size) return { ...out, bodies: 1, power: 1, tall: 1, ...size };
   if (!much) return out;
@@ -180,6 +180,24 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
+}
+
+/** Fähigkeiten eines Planeswalkers. Embleme und andere letzte Fähigkeiten, die `effect` nicht kennt, bleiben leer. */
+export function readWalk(text: string, loyalty: number): Card['walk'] {
+  const list: [number, Omit<Trigger, 'on' | 'of'>][] = [];
+  for (const line of text.split('\n')) {
+    const m = /^([+\u2212-]?)(\d+): (.*)$/.exec(line);
+    if (!m) continue;
+    const e = /emblem/.test(m[3]) ? {} : effect(m[3]);
+    if (!e.cards && /(?:put|return) (?:it|that card|one of (?:them|those cards)|(?:an?|one|up to one|target|up to one target) [^.]*card[^.]*) (?:in)?to your hand/.test(m[3])) e.cards = 1;
+    const many = /\bdraw (four|five|six|seven|ten) cards/.exec(m[3]), back = /then put (a|two) cards? from your hand on(?: the)? top/.exec(m[3]);
+    if (many) e.cards = num(many[1]);
+    if (back && e.cards) e.cards = Math.max(0.5, e.cards - num(back[1]));
+    const lands = /untap (?:up to )?(\w+) (?:target )?lands/.exec(m[3]);
+    if (lands) e.coins = Math.min(4, num(lands[1]));
+    list.push([m[1] && m[1] !== '+' ? -Number(m[2]) : Number(m[2]), e]);
+  }
+  return list.some(([, e]) => Object.keys(e).length) ? [Number.isFinite(loyalty) ? loyalty : 3, list] : undefined;
 }
 
 /** Wird stärker, je mehr Gegner am Tisch sitzen. */
@@ -459,8 +477,8 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; }
   const toxic = isSpell ? null : /(?:^|\n|, )toxic (\d+)/.exec(text);
   if (toxic) out.toxic = Number(toxic[1]);
-  // „0: …“ oder „+1: …“ auf Planeswalkern und Landfähigkeiten mit Proliferate zählen einmal pro Zug.
-  if (!isSpell && /(?:^|\n)(?:[0+][\d]*|(?:\{[^}]+\}(?:, )?)+): [^\n]*proliferate/.test(text)) trig.push({ on: 'turn', of: '', proliferate: 1 });
+  // Fähigkeiten von Ländern und Artefakten mit Proliferate zählen einmal pro Zug.
+  if (!isSpell && /(?:^|\n)(?:\{[^}]+\}(?:, )?)+: [^\n]*proliferate/.test(text)) trig.push({ on: 'turn', of: '', proliferate: 1 });
   Object.assign(out, readLands(text, isSpell), readEcho(text), readTeamRules(text, isSpell));
   if (/when(?:ever)? a player casts a spell or a creature attacks, exile [^.]*\. return it to the battlefield [^.]*next end step/.test(text)) out.blink = 1;
   if (trig.length) out.trig = trig;
@@ -538,9 +556,6 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   // Lords für einen Typ, z. B. „Other Elves you control get +1/+1“.
   const lord = isSpell || out.anthem ? null : /(?:^|\n)other (?!attacking|legendary|creatures)(\w+)(?: creatures)?(?: you control)? get \+(\d+)\/\+\d+(?![^\n]*until)/.exec(text);
   if (lord) out.anthem = Number(lord[2]);
-  // Planeswalker, die jeden Zug einen Token machen.
-  const walk = isSpell ? null : /(?:^|\n)(?:0|\+\d): (create [^\n]*)/.exec(text);
-  if (walk) { const e = effect(walk[1]); if (e.bodies) out.trig = [...(out.trig ?? []), { on: 'turn', of: '', bodies: e.bodies, power: e.power, ...(e.kin ? { kin: e.kin } : {}) }]; }
   if (/when this aura enters[^]*return enchanted creature card to the battlefield/.test(text)) out.cheat = 1;
   if (/(?:return|put) (?:target |up to one target |a |enchanted )?[^.]*creature card[^.]*(?:onto|to) the battlefield/.test(text) && isSpell && !/library|mana value [1-3] or less/.test(text)) out.cheat = 1;
   return out;
