@@ -230,7 +230,7 @@ describe('Hinweis auf nicht gelesene Karten', () => {
     for (const n of ['Dragon Fodder', 'Rhythm of the Wild', 'Soul Warden', 'Isshin, Two Heavens as One', 'Crucible of Worlds']) expect(readable(card(n))).toBe(true);
     // Ohne Gegner wirkungslos ist etwas anderes als nicht gelesen.
     for (const n of ['Gray Ogre', 'Whispersilk Cloak', 'Vedalken Orrery', 'Hardened Scales']) expect(readable(card(n))).toBe(true);
-    for (const n of ['The Ozolith', 'Ratadrabik of Urborg']) expect(readable(card(n))).toBe(false);
+    expect(readable({ ...card('Gray Ogre'), power: undefined, idle: undefined })).toBe(false);
   });
 });
 
@@ -771,5 +771,35 @@ describe('Ring, Dungeons, Rad-Marken und Zauber aus dem Graveyard', () => {
   it('macht Fähigkeiten mit Training Grounds billiger', () => {
     const list = (n: string): Entry[] => [['Command Tower', 45], [n, 20], ['Gigantosaurus', 34]];
     expect(run('Kinnan, Bonder Prodigy', list('Training Grounds')).typical).toBeLessThan(run('Kinnan, Bonder Prodigy', list('Opt')).typical);
+  });
+});
+
+describe('Prowess, Ländersuche und Kopien von Artefakten', () => {
+  it('liest sie', () => {
+    expect(card('Monastery Swiftspear').trig).toEqual([{ on: 'cast', of: 'noncreature', hulk: 1 }]);
+    expect(card('Goblin Piledriver').trig).toMatchObject([{ war: 1, hulk: 2, by: 'Goblin' }]);
+    expect(card('Land Tax').trig).toEqual([{ on: 'turn', of: '', early: 1, plow: 1 }]);
+    expect(card('Sylvan Scrying').now).toEqual({ plow: 1 });
+    expect(card('Shaman of the Pack').now).toMatchObject({ hit: 1, by: 'Elf' });
+    expect(card('Mirrormade').mimic).toBe('Artifact|Enchantment');
+    expect(card('Ogre Battledriver')).toMatchObject({ haste: 1, trig: [{ on: 'etb', hulk: 2 }] });
+    expect(card('Hare Apparent').now).toMatchObject({ by: 'named:hare apparent' });
+  });
+  it('spielt Prowess nur in dem Zug, in dem gezaubert wird', () => {
+    const list: Entry[] = [['Command Tower', 45], ['Opt', 40], ['Grizzly Bears', 14]];
+    faster('Elsha of the Infinite', ['trig'], list);
+  });
+  it('findet fehlende Länder', () => {
+    const list = (c: Card): Entry[] => [['Forest', 24], [c, 30], ['Gigantosaurus', 45]];
+    expect(run('Norin the Wary', list(card('Sylvan Scrying'))).typical).toBeLessThan(run('Norin the Wary', list(without('Sylvan Scrying', 'now'))).typical);
+  });
+  it('kopiert die beste Verzauberung', () => {
+    const list = (c: Card): Entry[] => [['Command Tower', 45], [c, 25], ['Impact Tremors', 29]];
+    expect(events(run('Norin the Wary', list(card('Mirrormade'))))).toMatch(/Mirrormade copies Impact Tremors/);
+    expect(run('Norin the Wary', list(card('Mirrormade'))).typical).toBeLessThan(run('Norin the Wary', list(without('Mirrormade', 'mimic'))).typical);
+  });
+  it('lässt Kaninchen mit jedem weiteren mehr Token machen', () => {
+    const list = (c: Card): Entry[] => [['Command Tower', 45], [c, 54]];
+    expect(run('Norin the Wary', list(card('Hare Apparent'))).typical).toBeLessThan(run('Norin the Wary', list(without('Hare Apparent', 'now'))).typical);
   });
 });

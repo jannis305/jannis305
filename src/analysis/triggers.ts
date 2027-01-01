@@ -108,6 +108,7 @@ function raised(e: string): Raise | undefined {
     const many = /any number|all|each/.test(m[1]) ? 99 : num(m[1].replace('up to ', ''));
     return [many, Number(/total power (\d+)/.exec(e)?.[1] ?? 99), Number(/mana value (\d+) or less/.exec(m[0])?.[1] ?? 99)];
   }
+  if (/put any number of target creature cards with total mana value x or less from graveyards onto the battlefield/.test(e)) return [2, 10, 10];
   const pick = /choose (?:up to )?(\w+) target creature cards? in your graveyard[^]*return the chosen/.exec(e);
   if (pick) return [num(pick[1]), 99, 99];
   return /exiles all creature cards from their graveyard[^]*puts all cards they exiled this way onto the battlefield/.test(e) ? [99, 99, 99] : undefined;
@@ -231,6 +232,14 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   else if (/create an? tarmogoyf token/.test(e)) { out.bodies = 1; out.power = 4; }
   if ((m = /you get (an|two|three) experience counters?/.exec(e))) out.xp = num(m[1]);
   if (/the ring tempts you/.test(e)) out.tempt = 1;
+  if ((m = /\b(?:it|this creature) gets \+(\d+|x)\/\+(?:\d+|x) until end of turn(?: for each (?:other )?([\w ]+?)(?=[.,]|$))?/.exec(e)) && !/target|another creature/.test(e)) {
+    const many = m[2] ? counted(`${m[2].replace(/^attacking /, '').replace(/ you control$/, '')} you control`) : undefined;
+    if (many) out.by ??= many.by;
+    if (!m[2] || many) out.hulk = m[1] === 'x' ? 4 : Math.min(8, Number(m[1]));
+  }
+  if ((m = /search your library for (an?|up to (?:two|three)) (?:basic |\w+ )?land cards?, reveal (?:it|them|those cards), (?:then )?put (?:it|them|those cards) into your hand/.exec(e))) out.plow = num(m[1].replace('up to ', ''));
+  if (/they lose half their life/.test(e)) { out.hit = 12; out.per = 12; out.drain = 1; }
+  if (/damage equal to that spell's mana value to (?:any target|target opponent)/.test(e)) { out.hit = 3; out.per = 3; }
   // Lohnt sich mit kleiner Hand: im Schnitt zwei Karten mehr.
   const refill = /you may discard your hand\. if you do, draw four cards/.test(e);
   if (refill) out.cards = 2;
@@ -357,6 +366,7 @@ export const scales = (c: Card): boolean => Boolean(c.blink || c.loot || c.rout?
 
 /** Gratis-Zauber aus den Bibliotheken aller Spieler, z. B. Etali. Oben liegt zu gut 60 % kein Land. */
 function loot(e: string): [number, 0 | 1] | undefined {
+  if (/exile a card at random from each opponent's graveyard[^]*without paying/.test(e)) return [0.62, 0];
   const m = /each (player|opponent)(?:'s library| exiles)/.exec(e);
   if (!m || !/you may cast (?:any number of|those|them|spells)[^.]*without paying/.test(e)) return undefined;
   return [/until they exile a nonland/.test(e) ? 1 : 0.62, m[1] === 'player' ? 1 : 0];
@@ -681,7 +691,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   }
   if (/enchanted player's first upkeep each turn, that player gets an additional upkeep step/.test(text)) trig.push({ on: 'turn', of: '', upkeep: 1 });
   // Nach ein paar Runden hat Bloodchief Ascension drei Marken.
-  if (/quest counter[^]*whenever a card is put into an opponent's graveyard from anywhere, [^\n]*that player loses 2 life/.test(text)) trig.push({ on: 'turn', of: '', rivals: 3, hit: 2, per: 2, min: [4, 'turn'] });
+  if (/quest counter[^]*whenever a card is put into an opponent's graveyard from anywhere, [^\n]*that player loses? 2 life/.test(text)) trig.push({ on: 'turn', of: '', rivals: 3, hit: 2, per: 2, min: [4, 'turn'] });
   if (/(?:^|\n|, )battle cry\b/.test(text)) trig.push({ on: 'turn', of: '', war: 1, fight: 1, flare: 1 });
   const mob = /(?:^|\n|, )mobilize (\d)/.exec(text);
   if (mob) trig.push({ on: 'turn', of: '', war: 1, fight: 1, per: Number(mob[1]), hit: Number(mob[1]), drain: 1 });
@@ -750,6 +760,27 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (/if you gained life this turn, untap/.test(text) && out.sinks?.[0]) out.sinks.push([out.sinks[0][0] + 2, 0, { ...out.sinks[0][2], eats: ['Food', 2] }]);
   }
   // Kess: einmal pro Zug ein Zauber aus dem Graveyard, mit seinen Kosten.
+  if (/(?:^|\n|, )prowess\b(?! until)/.test(text) && !/(?:creature|creatures|it|they|token)[\w ]* (?:has|have|gains?)[^.\n]*prowess/.test(text)) trig.push({ on: 'cast', of: 'noncreature', hulk: 1 });
+  if (!isSpell && /at the beginning of your upkeep, if an opponent controls more lands than you, you may search your library for up to three basic land cards/.test(text)) {
+    // Nicht jeden Turn hat ein Gegner mehr Länder: im Schnitt eins statt drei.
+    for (const t of trig) if (t.plow) t.plow = 1;
+  }
+  if (/whenever an opponent casts a spell, that player draws seven cards/.test(text)) trig.push({ on: 'turn', of: '', rout: [7, 1] });
+  if (/all sliver creatures get \+1\/\+1 for each other sliver/.test(text)) trig.push({ on: 'turn', of: '', war: 1, flare: 1, by: 'Sliver' });
+  if (/whenever you cast a noncreature spell, [\w, ]+ you control get \+1\/\+1 until end of turn/.test(text)) trig.push({ on: 'cast', of: 'noncreature', flare: 1 });
+  if (/whenever [^,]* attacks, choose target creature you control, then roll a d20[^]*create a tapped and attacking token that's a copy of that creature/.test(text)) trig.push({ on: 'turn', of: '', war: 1, fight: 1, dupe: ['Creature', 1, 1, 1] });
+  const raced = isSpell ? null : /whenever another creature you control enters, (?:it|that creature) gets \+(\d)\/\+0 and gains haste until end of turn/.exec(text);
+  if (raced) { out.haste = 1; for (let i = trig.length - 1; i >= 0; i--) if (trig[i].on === 'etb') trig.splice(i, 1); trig.push({ on: 'etb', of: '', other: 1, hulk: Number(raced[1]) }); }
+  if (!isSpell && /\{t\}: creatures you control gain haste until end of turn/.test(text)) out.haste = 1;
+  if (isSpell && /untap all nonland permanents you control/.test(text)) out.untaps = 1;
+  const mimic = /you may have this (?:artifact|enchantment) enter as a copy of an?y? (artifact or enchantment|artifact|enchantment)/.exec(text);
+  if (mimic) out.mimic = mimic[1].split(' or ').map(cap).join('|');
+  // Karten (Maps) kosten zum Opfern etwas mehr, das bleibt hier außen vor.
+  if (!isSpell && /sacrifice this artifact: search your library for a land card, reveal it, put it into your hand/.test(text)) out.now = { ...out.now, plow: 1 };
+  // Underworld Breach: einen Zug lang Zauber aus dem Graveyard, dafür müssen je drei Karten ins Exil.
+  if (/each nonland card in your graveyard has escape/.test(text)) out.now = { recite: [99, 3, 1, 0] };
+  if (/if you would proliferate, proliferate twice instead/.test(text)) out.prolific = 1;
+  if (/whenever a (?:creature|permanent) you control leaves the battlefield, if it had counters on it, put those counters on/.test(text)) out.keeps = 1;
   if (/once during each of your turns, you may cast an instant or sorcery spell from your graveyard/.test(text)) trig.push({ on: 'turn', of: '', recite: [99, 1, 1] });
   if (/(?:^|\n|, )extort *(?=\n|,|$)/.test(text)) trig.push({ on: 'cast', of: '', fee: 1, drain: 1, per: 1, hit: 3 });
   if (/one or more creature cards are put into your graveyard from anywhere, venture into the dungeon/.test(text)) trig.push({ on: 'dies', of: '', churn: 1, once: 1, venture: 1 });
@@ -822,7 +853,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     const add = /^add ((?:\{\w\})+)/.exec(sac[1]);
     out.outlet = add ? add[1].length / 3 : /player mills cards equal to/.test(sac[1]) ? 'mill' : /^draw cards equal to/.test(sac[1]) ? 'draw' : 'free';
   }
-  if (/whenever a (?:nontoken )?creature you control[^,.]* dies, return it to the battlefield/.test(text)) out.again = 1;
+  if (/whenever a (?:nontoken )?creature you control[^,.]* dies, return it to the battlefield|whenever [^,.]* or another nontoken creature you control dies, return that card to the battlefield/.test(text)) out.again = 1;
   const marks = /enters with (\w+) \+1\/\+1 counters? on it( for each creature card in your graveyard)?/.exec(text);
   if (marks && /^(a|two|three|four|five|six|seven|eight|ten)$/.test(marks[1]) && (marks[2] || !/for each|if /.test(text.slice(marks.index, marks.index + 120).split('.')[0]))) out.marks = marks[2] ? -1 : num(marks[1]);
   const legacy = /when this creature dies, search your library for any number of creature cards with total mana value (\d+) or less, put them onto the battlefield/.exec(text);
@@ -852,9 +883,12 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
   if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.all) out.now = { ...out.now, put: [], all: 1 }; if (e.regain && !isSpell) out.now = { ...out.now, regain: e.regain }; if (e.dbl === 5 && !isSpell) out.now = { ...out.now, dbl: 5 };
-    for (const k of ['tempt', 'venture', 'lead', 'rads', 'recite'] as const) if (e[k] !== undefined) out.now = { ...out.now, [k]: e[k] };
+    for (const k of ['tempt', 'venture', 'lead', 'rads', 'recite', 'plow'] as const) if (e[k] !== undefined) out.now = { ...out.now, [k]: e[k] };
     if (/\bearthbend \d/.test(once) && !out.now?.power) out.now = { ...out.now, power: e.power };
-    if (/target opponent loses life equal to the number of/.test(once) && e.by) out.now = { ...out.now, hit: 1, per: 1, by: e.by };
+    const toll = /target (?:opponent|player) loses life equal to the number of ([^.]*)/.exec(once), due = toll && counted(toll[1]);
+    if (due) out.now = { ...out.now, hit: 1, per: 1, drain: 1, ...due };
+    const peers = /create a number of (\d)\/\d [^.]* tokens equal to the number of other creatures you control named ([^.]*)/.exec(once);
+    if (peers) out.now = { bodies: 1, power: Number(peers[1]), by: `named:${peers[2].trim()}` };
   if (e.dupe && !/destroy|exile|create x/.test(once.split(/cop(?:y|ies) of/)[0])) out.now = { ...out.now, dupe: e.dupe }; }
   const toxic = isSpell ? null : /(?:^|\n|, )toxic (\d+)/.exec(text);
   if (toxic) out.toxic = Number(toxic[1]);

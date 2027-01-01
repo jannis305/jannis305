@@ -32,6 +32,10 @@ export interface Trigger {
   lay?: number;
   /** Erfahrungsmarken. */
   xp?: number;
+  /** Die Karte selbst bekommt nur in diesem Zug so viel Stärke (Prowess, Goblin Piledriver). */
+  hulk?: number;
+  /** Sucht so viele Länder auf die Hand (Land Tax, Expedition Map). */
+  plow?: number;
   /** Der Ring versucht dich so oft. Ab 2 zieht und wirft er beim Angriff, ab 4 verliert jeder Gegner 3 Leben. */
   tempt?: number;
   /** So viele Dungeon-Räume, `lead`: nimmt die Initiative. */
@@ -494,6 +498,12 @@ export interface Card {
   eases?: [string, number];
   /** Jeder kopierte Zauber wird einmal öfter kopiert (Twinning Staff). */
   staff?: 1;
+  /** Kommt als Kopie eines eigenen Artefakts oder einer Verzauberung ins Spiel (Mirrormade). */
+  mimic?: string;
+  /** Proliferate wirkt einmal öfter (Tekuthal). */
+  prolific?: 1;
+  /** Marken sterbender Kreaturen bleiben erhalten (The Ozolith). */
+  keeps?: 1;
   /** Gelesen, aber ohne Gegner wirkungslos: Ausweichen, Schutz, Flash, Graveyard-Hate. */
   idle?: 1;
   /** Undying oder Persist: stirbt zweimal. */

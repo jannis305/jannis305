@@ -70,11 +70,12 @@ function shield(text: string, isSpell: boolean, speed: number): number {
 }
 
 /** Übersetzt Regeltext und Scryfall-Tags (samt Obertags) in Bewertungsmerkmale. */
-const KEYWORDS = /^(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|flash|defender|indestructible|hexproof(?: from [\w ]+)?|shroud|fear|intimidate|skulk|shadow|horsemanship|haste|changeling|partner|[a-z]+walk|ward(?: |—).*|protection from .*|enchant .*|equip(?: |—).*)$/;
+const KEYWORDS = /^(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|flash|defender|indestructible|hexproof(?: from [\w ]+)?|shroud|fear|intimidate|skulk|shadow|horsemanship|haste|lifelink|wither|flanking|changeling|partner|[a-z]+walk|ward(?: |—).*|protection from .*|enchant .*|equip(?: |—).*)$/;
 /** Sätze, die ohne Gegner nichts bewirken: Ausweichen, Schutz, Flash für andere Karten, Graveyard-Hate, Scry. */
 const QUIET = [
   /can't (?:be blocked|block|be regenerated|be countered|gain life|be the target)/, /can block /, /blocks? (?:only|each|if able)/, /regenerate/, /prevent (?:all|the next)[^.]* damage/, /\bprevent that damage/,
-  /as though (?:they|it) had flash/, /^you have hexproof/, /(?:have|has|gains?) (?:(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|indestructible|hexproof|shroud|fear|ward \{\d\}|[a-z]+walk|protection from [\w ]+)(?:,? and |, |$| until end of turn))+$/,
+  /as though (?:they|it) had flash/, /^you have hexproof/, /(?:have|has|gains?) (?:(?:flying|first strike|deathtouch|vigilance|trample|menace|reach|indestructible|hexproof|shroud|fear|lifelink|horsemanship|ward \{\d\}|[a-z]+walk|protection from [\w ]+)(?:,? and |, |$| until end of turn))+$/,
+  /isn't a creature$/, /remove target attacking creature/, /^when(?:ever)? [^,]* blocks?\b/, /^creatures your opponents control/, /target opponent gains control/, /^players can't/, /^you can't/, /choose a color$/, /^all damage that would be dealt to you/,
   /exile (?:target player's|all|each opponent's|target card from an?|all cards from (?:all|target player's)) graveyards?/, /^(?:[^.]*, )?scry \d$/, /^look at the top card of your library/, /tapped$/, /^as [^,]* enters, choose/, /goad/, /damage isn't removed|legend rule/,
 ];
 /** Hat die Karte nur solche Sätze? Kosten und Auslöser davor spielen dann keine Rolle. */
