@@ -283,6 +283,8 @@ export interface Card {
   /** Dieses Mana kostet nichts, die Karte geht aus der Hand ins Exil (Simian Spirit Guide). */
   exile?: 1;
   draw?: number;
+  /** Karten pro Zug eines liegenden Permanents, siehe drip.ts. Ohne Angabe eine. */
+  drip?: number;
   /** 1 = findet alles, 0.5 = eingeschränkt. */
   tutor?: number;
   removal?: number;

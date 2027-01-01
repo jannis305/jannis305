@@ -287,7 +287,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
 
     const board = new Set<string>();
     const waiting = [...deck.commanders];
-    let sources = 0, engines = 0, power = 0, fresh = 0, grow = 0, damage = 0, stax = 0;
+    let sources = 0, engines = 0, dripped = 0, power = 0, fresh = 0, grow = 0, damage = 0, stax = 0;
     let cards = 0;
     let boost = false, won = 0, locked = 0, byCombo = false;
     let digger: Card | null = null, flickers = 0, doublers = 0, strongest = 0, events: string[] = [];
@@ -810,7 +810,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (c.piles) { pileTimes = Math.max(1, pileTimes / c.piles[0]); morePiles = Math.max(0, morePiles - c.piles[1]); }
       if (c.amp) { amp = Math.max(1, amp / c.amp[0]); if (c.amp[1]) ampFight = Math.max(1, ampFight / c.amp[0]); }
       if (c.plus) { plus -= c.plus[0]; if (c.plus[1]) plusFight -= c.plus[0]; }
-      if (drawsAlone(c)) engines--;
+      if (drawsAlone(c)) engines -= c.drip ?? 1;
       if (c.again) again--;
       if (c.outlet) outlets--;
       if (c.outlet === 'draw') sacDraw = false;
@@ -1416,7 +1416,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       now = turn;
       const dredge = buries && turn > 1 && grave.length < 9 ? grave.find((c) => c.dredge) : undefined;
       if (dredge) { grave.splice(grave.indexOf(dredge), 1); mill(dredge.dredge!); hand.push(dredge); say(`Dredge: ${front(dredge)}`); event('leave', [dredge]); } else drawCard();
-      for (let i = 0; i < Math.min(3, Math.floor(engines)); i++) extraCard();
+      // Bruchteile sammeln sich: Eine Rate von 0,5 bringt jeden zweiten Zug eine Karte.
+      const due = dripped + Math.max(0, engines);
+      dripped = due % 1;
+      for (let i = 0; i < Math.min(3, Math.floor(due)); i++) extraCard();
 
       for (const c of bodies) if (c.tithe === 2 && lands > 0) { lands--; sources--; scrap++; offered('Land Soil'); }
       cracked = saved = 0;
@@ -1691,7 +1694,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
         if (c.stax) stax += STAX_POINTS[c.stax] * (commander ? 1.5 : 1);
         if (c.draw && !drawsElsewhere(c)) {
-          if (drawsAlone(c)) engines += 1;
+          if (drawsAlone(c)) engines += c.drip ?? 1;
           else for (let i = 0; i < Math.round(c.draw * 2); i++) extraCard();
         }
         if (c.wheel) { toss(hand.length); for (let i = 0; i < c.wheel; i++) extraCard(); }
@@ -2677,7 +2680,7 @@ const fades = (c: Card) => Boolean(c.now?.recite) && /Enchantment/.test(c.type);
 const drawsElsewhere = (c: Card) => Boolean(c.clamp || c.earns || c.now?.cards || c.trig?.some((t) => t.cards || t.raise?.[2] === -1) || c.walk?.[1].some(([, e]) => e.cards) || c.cascade || c.grants || c.refund ||
   c.tops || c.topcast || c.bleed || c.wheel || c.stirs || c.blitz || c.sinks?.some(([, , e]) => e.eats && e.cards) || c.saga?.some((e) => e?.cards));
 /** Bleibt liegen und zieht jeden Zug eine Karte. */
-const drawsAlone = (c: Card) => (c.draw ?? 0) >= 1.5 && !/Instant|Sorcery/.test(c.type) && !drawsElsewhere(c);
+export const drawsAlone = (c: Card) => (c.draw ?? 0) >= 1.5 && !/Instant|Sorcery/.test(c.type) && !drawsElsewhere(c);
 const worths = new WeakMap<Card, number>();
 export const worth = (c: Card, turn: number) => {
   let x = worths.get(c);

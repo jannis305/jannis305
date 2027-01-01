@@ -1,5 +1,6 @@
 import { readAnswers } from './answers';
 import { readKill, readTheft } from './strikes';
+import { readDrip } from './drip';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
 import { readBackground, readEarned, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
@@ -377,6 +378,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
+  if (!isLand && !isSpell && (c.draw ?? 0) >= 1.5) { const drip = readDrip(text); if (drip !== 1) c.drip = drip; }
   if (c.tutor && !isLand && !isSpell && !c.sinks?.some(([, , e]) => e.seek)) { const probe = readProbe(text); if (probe) c.probe = probe; }
   // Bei Adventures wie Brazen Borrower steckt das Removal im zweiten Zauber und wirkt beim Ausspielen.
   const tale = faces.length === 2 && !half && /Instant|Sorcery/.test(faces[1].type_line ?? '') && !/Instant|Sorcery/.test(frontType);

@@ -96,7 +96,8 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult, pace?: P
 
   // Konstanz
   const tutorOf = (c: Card) => (c.tutor ? c.tutor * Math.max(0.5, 1.4 - c.mv * 0.13) * f.tutor : 0);
-  const drawOf = (c: Card, cmd: boolean) => (c.draw ? c.draw * Math.max(0.5, 1.3 - c.mv * 0.1) * (cmd ? 2.5 : 1) : 0);
+  const draws = (c: Card) => (c.draw ?? 0) * Math.min(1.5, c.drip ?? 1);
+  const drawOf = (c: Card, cmd: boolean) => draws(c) * Math.max(0.5, 1.3 - c.mv * 0.1) * (cmd ? 2.5 : 1);
   // Karten mit Land auf der Rückseite zählen als Dreiviertelland.
   const mana = manaBase(deck, all, lands + count((c) => c.orLand) * 0.75, avgMv, lands);
   const consistency = sat(sum(tutorOf), 4.5) * 0.57 + mana.score * 0.43;
@@ -163,7 +164,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult, pace?: P
     stax: { score: staxScore, plan: staxPlan, drivers: drivers(staxOf, 8) },
     counts: {
       lands, avgMv,
-      ramp: count((c) => !c.land && (c.ramp || c.burst || c.lends || saves(c) >= 0.25)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
+      ramp: count((c) => !c.land && (c.ramp || c.burst || c.lends || saves(c) >= 0.25)), draw: count((c) => draws(c) >= 0.8), tutors: count((c) => c.tutor),
       removal, counters, wipes,
       protection: count((c) => c.protect), gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
