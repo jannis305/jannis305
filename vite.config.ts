@@ -13,8 +13,9 @@ export default defineConfig({
       includeManifestIcons: false,
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'], maximumFileSizeToCacheInBytes: 20_000_000,
         // Bilder gibt es nur auf Wunsch. Einmal geladen, bleiben sie auf dem Handy.
-        globIgnores: ['**/prints.json', '**/*.png'],
+        globIgnores: ['**/prints.json', '**/tournaments.json', '**/*.png'],
         runtimeCaching: [
+          { urlPattern: /\/tournaments\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'tournaments' } },
           { urlPattern: /\/prints\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'art-index' } },
           { urlPattern: /^https:\/\/cards\.scryfall\.io\/art_crop\//, handler: 'CacheFirst', options: { cacheName: 'art', expiration: { maxEntries: 80 }, cacheableResponse: { statuses: [200] } } },
         ] },

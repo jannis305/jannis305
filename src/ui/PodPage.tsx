@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { CEDH_FROM, cedhCounts } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
@@ -108,6 +109,8 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
   }, [options, pod, settings, chosen.length]);
   // Die Tabelle zeigt die Decks in derselben Reihenfolge wie der Tisch.
   const seats = result ? result.ranking.map((r) => ready[r.index]) : [];
+  // Ab hier zählt, wer zuerst droht und wer ohne Mana antworten kann.
+  const cedh = seats.length > 0 && seats.every((v) => v.analysis && adjusted(v.analysis.raw, v.saved.adjust) >= CEDH_FROM);
   const pictures = useArt(art, seats.flatMap((v) => v.resolved.commanders));
   const owner = (v: DeckView) => players.find((p) => p.id === v.saved.playerId)?.name ?? '';
   const image = result && (
@@ -230,6 +233,8 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
                 <tr><th scope="row">Solo win</th>{seats.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
                 <tr><th scope="row">Earliest win</th>{seats.map((v) => <td key={v.saved.id}>T{turn(winTurns(v.analysis!.sim.wonBy)[0]?.turn ?? LAST_TURN)}</td>)}</tr>
                 <tr><th scope="row">Answers</th>{seats.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
+                {cedh && ['Fast mana', 'Free interaction'].map((name, i) => <tr key={name}><th scope="row">{name}</th>{seats.map((v) => <td key={v.saved.id}>{cedhCounts(v.resolved.cards)[i]}</td>)}</tr>)}
+                {cedh && <tr><th scope="row">Won by Turn 4</th>{seats.map((v) => <td key={v.saved.id}>{Math.round((v.analysis!.sim.wonBy[3] ?? 0) * 100)}%</td>)}</tr>}
                 <tr><th scope="row">Game Changers</th>{seats.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
               </tbody>
             </table></div>

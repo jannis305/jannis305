@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run --testTimeout=20000",
-    "data": "tsx scripts/build-card-data.ts"
+    "data": "tsx scripts/build-card-data.ts",
+    "tournaments": "tsx scripts/build-tournaments.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Player } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
-import { GUEST, LIMITS, nameOf, newLife, type LifeGame, type NewSeat } from '../life/lifeGame';
+import { GUEST, LIMITS, nameOf, newLife, ROUNDS, startClock, type LifeGame, type NewSeat } from '../life/lifeGame';
 import { identity } from './magic';
 import { Stepper } from './parts';
 
@@ -26,6 +26,7 @@ export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
   });
   const [life, setLife] = useState(40);
   const [first, setFirst] = useState('');
+  const [round, setRound] = useState(0);
   const free = views.filter((v) => !seats.some((s) => s.id === v.saved.id));
   const change = (id: string, patch: Partial<NewSeat>) => setSeats((all) => all.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const move = (i: number) => setSeats((all) => all.map((s, k) => (k === i - 1 ? all[i] : k === i ? all[i - 1] : s)));
@@ -39,7 +40,7 @@ export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
   const start = () => {
     const named = seats.map((s, i) => ({ ...s, deck: s.deck.trim() || `Guest ${i + 1}` }));
     const chosen = named.findIndex((s) => s.id === first);
-    onStart(newLife(named, life, chosen >= 0 ? chosen : Math.floor(Math.random() * named.length)));
+    onStart(startClock(newLife(named, life, chosen >= 0 ? chosen : Math.floor(Math.random() * named.length)), round, Date.now()));
   };
   return (
     <>
@@ -83,6 +84,13 @@ export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
             <option value="">Random player</option>
             {seats.map((s) => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}
           </select>
+        </label>
+        <label className="field"><span>Round timer</span>
+          <select value={round} onChange={(e) => setRound(Number(e.target.value))}>
+            <option value={0}>Off</option>
+            {ROUNDS.map((n) => <option key={n} value={n}>{n} minutes</option>)}
+          </select>
+          <small>For tournament-style games. You can pause it in the menu.</small>
         </label>
       </section>
       <button className="primary" onClick={start}>Start game</button>

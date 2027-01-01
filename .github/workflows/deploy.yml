@@ -22,6 +22,11 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run data
+      # Ohne das Secret bleibt public/tournaments.json, wie es ist.
+      - run: npm run tournaments
+        env:
+          TOPDECK_API_KEY: ${{ secrets.TOPDECK_API_KEY }}
+          PUBLISHED_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/tournaments.json
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

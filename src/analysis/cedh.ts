@@ -1,0 +1,50 @@
+import type { Card, DeckCard } from '../types';
+
+/** Eine Zeile im Vergleich mit cEDH-Listen. `from` bis `to` ist die mittlere Hälfte dieser Listen. */
+export interface CedhRow { key: string; label: string; value: number; from: number; to: number; fit: 'low' | 'fits' | 'high'; cards: string[] }
+export interface CedhCheck { rows: CedhRow[]; turns: { turn: number; share: number; typical: number }[] }
+
+/** Anteil der Testpartien, die eine mittlere cEDH-Liste bis Turn 3, 4, 5 und 6 gewinnt. */
+const TYPICAL_WINS: [number, number][] = [[3, 0.03], [4, 0.15], [5, 0.38], [6, 0.56]];
+
+/** Kostet kein Mana: Force of Will, Fierce Guardianship, Mental Misstep. `categorize` gibt solchen Karten die höchste Geschwindigkeit. */
+export const free = (c: Card) => {
+  const speed = Math.max(c.counter ?? 0, c.protect ?? 0, c.removal ?? 0);
+  return !c.land && (speed >= 1.45 || (speed > 0 && c.mv > 0 && (c.phy ?? 0) >= c.mv));
+};
+/** Mana, das in den ersten Turns mehr bringt, als es kostet, oder für höchstens ein Mana liegen bleibt. */
+export const fast = (c: Card) => !c.land && !c.suspend && c.mv <= 2 && (c.gc === 'fastmana' || Boolean(c.burst) || (c.mv <= 1 && Boolean(c.ramp)));
+
+/**
+ * Vergleicht ein Deck mit 37 Listen bekannter cEDH-Commander (Durchschnittslisten von EDHREC, Stand Dezember 2026).
+ * Das ist eine Einordnung und ändert keine Punkte.
+ */
+export function cedhCheck(commanders: Card[], list: DeckCard[], wonBy: number[], avgMv: number): CedhCheck {
+  const blue = commanders.some((c) => c.ci.includes('U'));
+  const row = (key: string, label: string, from: number, to: number, test: (c: Card) => unknown): CedhRow => {
+    const hits = list.filter((x) => test(x.card)), value = hits.reduce((s, x) => s + x.qty, 0);
+    return { key, label, value, from, to, fit: value < from ? 'low' : value > to ? 'high' : 'fits', cards: hits.map((x) => x.card.name) };
+  };
+  const mv = Math.round(avgMv * 10) / 10;
+  return {
+    rows: [
+      row('fast', 'Fast mana', 10, 15, fast),
+      row('tutors', 'Tutors', 8, 14, (c) => c.tutor && !c.land),
+      row('free', 'Free interaction', blue ? 6 : 1, blue ? 8 : 2, free),
+      ...(blue ? [row('counters', 'Counterspells', 9, 13, (c) => c.counter)] : []),
+      { ...row('lands', 'Lands', 26, 29, (c) => c.land), cards: [] },
+      { key: 'mv', label: 'Average mana value', value: mv, from: 1.9, to: 2.2, fit: mv < 1.9 ? 'low' : mv > 2.2 ? 'high' : 'fits', cards: [] },
+    ],
+    turns: TYPICAL_WINS.map(([turn, typical]) => ({ turn, typical, share: wonBy[turn - 1] ?? 0 })),
+  };
+}
+
+/** Seite des Commanders bei EDH Top 16. Partner stehen dort in alphabetischer Reihenfolge. */
+export const top16Url = (commanders: Pick<Card, 'name'>[]) =>
+  commanders.length ? `https://edhtop16.com/commander/${encodeURIComponent(commanders.map((c) => c.name).sort().join(' / '))}` : 'https://edhtop16.com/';
+
+/** Ab dieser Punktzahl lohnt sich der Vergleich mit cEDH-Listen. */
+export const CEDH_FROM = 65;
+
+/** Für den Pod-Vergleich: [schnelles Mana, kostenlose Antworten]. */
+export const cedhCounts = (list: DeckCard[]) => [fast, free].map((test) => list.reduce((s, x) => s + (test(x.card) ? x.qty : 0), 0));

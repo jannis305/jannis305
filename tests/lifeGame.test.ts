@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { again, changeCasts, changeCounter, changeLife, claim, changeOthers, changePoison, cleanLife, decide, hit, lost, newLife, pass, source, sourceName, spots, standing, toSeats, undo, type LifeGame, type NewSeat } from '../src/life/lifeGame';
+import { again, changeCasts, changeCounter, changeLife, claim, changeOthers, changePoison, cleanLife, clockText, decide, hit, lost, newLife, pass, source, sourceName, spots, standing, startClock, timeLeft, toggleClock, toSeats, undo, type LifeGame, type NewSeat } from '../src/life/lifeGame';
 
 const seat = (id: string, ...commanders: string[]): NewSeat => ({ id, deck: `Deck ${id}`, player: id.toUpperCase(), colors: 'UB', commanders: commanders.map((name) => ({ id: name, name })) });
 const game = (first = 0) => newLife([seat('a', "Kraum, Ludevic's Opus", 'Tymna the Weaver'), seat('b', 'Breya, Etherium Shaper'), seat('c', 'Lathril, Blade of the Elves'), seat('d', 'Krenko, Mob Boss')], 40, first);
@@ -121,5 +121,31 @@ describe('Lebenspunkte-Zähler', () => {
     // Ältere Spielstände kennen beides nicht, unbekannte Plätze fallen weg.
     const old = JSON.parse(JSON.stringify(g)); for (const s of old.seats) delete s.more; old.monarch = 'niemand';
     expect(cleanLife(old)).toMatchObject({ monarch: undefined, seats: [{ more: {} }, { more: {} }, { more: {} }, { more: {} }] });
+  });
+});
+
+describe('Rundentimer', () => {
+  const min = 60_000;
+  it('läuft weiter, hält an und überlebt das Speichern', () => {
+    const on = startClock(game(), 80, 1000);
+    expect(timeLeft(on.clock!, 1000 + 5 * min)).toBe(75 * min);
+    const held = toggleClock(on, 1000 + 5 * min);
+    expect(timeLeft(held.clock!, 1000 + 50 * min)).toBe(75 * min);
+    const saved = cleanLife(JSON.parse(JSON.stringify(held)))!;
+    expect(saved.clock).toEqual({ minutes: 80, left: 75 * min });
+    expect(timeLeft(toggleClock(saved, 100 * min).clock!, 110 * min)).toBe(65 * min);
+  });
+  it('beginnt bei einer neuen Partie von vorn und lässt sich ausschalten', () => {
+    const on = startClock(game(), 50, 0);
+    expect(timeLeft(again(on, 0, 20 * min).clock!, 20 * min)).toBe(50 * min);
+    expect(startClock(on, 0, 0).clock).toBeUndefined();
+    expect(again(game(), 0, 5).clock).toBeUndefined();
+  });
+  it('bleibt beim Zurücknehmen stehen, wo er war', () => {
+    expect(undo(changeLife(startClock(game(), 50, 0), 'a', -1, 5)).clock).toEqual({ minutes: 50, ends: 50 * min });
+  });
+  it('verwirft kaputte Angaben und zeigt Überzeit', () => {
+    expect(cleanLife({ ...game(), clock: { minutes: -4, ends: 9 } })!.clock).toBeUndefined();
+    expect([clockText(72 * min + 5000), clockText(0), clockText(-90_000)]).toEqual(['72:05', '0:00', '+1:30']);
   });
 });

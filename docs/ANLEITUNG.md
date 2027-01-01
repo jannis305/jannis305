@@ -15,6 +15,7 @@ npm run dev -- --host   # auch am Handy im selben WLAN
 | `npm test` | alle Prüfungen |
 | `npm run build` | fertige App nach `dist/` |
 | `npm run data` | Karten (Scryfall) und Combos (Commander Spellbook) neu laden. Die Kartendatei enthält keine IDs, der Name dient als Schlüssel: Das halbiert den Download (0,8 statt 1,7 MB) |
+| `npm run tournaments` | cEDH-Turniere von TopDeck.gg neu auswerten, braucht `TOPDECK_API_KEY` |
 | `npx tsx scripts/fetch-reference.ts` | Referenzdecks von EDHREC neu laden |
 | `npx tsx scripts/calibrate.ts` | Bewertung aller Referenzdecks anzeigen |
 
@@ -138,6 +139,14 @@ Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App
 - Ausgeschieden ist, wer 0 Leben, 21 Schaden von einem Commander oder 10 Gift hat. „Still in the game“ hebt das auf, z. B. bei Platinum Angel.
 - Die Felder drehen sich zu den Spielern, das Handy liegt in der Mitte. Der Bildschirm bleibt an, und eine laufende Partie übersteht das Neuladen.
 - Regeln: `src/life/lifeGame.ts`, Oberfläche: `LifeSetup.tsx` und `LifeTable.tsx`. Der Spielstand liegt getrennt von den Decks und kommt nicht in die Sicherung.
+
+## cEDH
+- **cEDH check** steht auf der Deckseite ab 65 Punkten oder Bracket 5. Er vergleicht schnelles Mana, Tutoren, kostenlose Antworten, Counterspells, Länder und Manakurve mit 37 Listen bekannter cEDH-Commander und zeigt, wie viele Testpartien bis Turn 3 bis 6 gewonnen sind. Die Punkte ändert er nicht. Werte: `src/analysis/cedh.ts`, von Hand nachmessen, wenn sich die Testpartien stark ändern.
+- **Pod-Vergleich:** Liegen alle Decks über dieser Grenze, kommen schnelles Mana, kostenlose Antworten und der Anteil früher Siege dazu.
+- **Rundentimer:** beim Start des Lebenspunkte-Zählers oder im Menü, 50 bis 90 Minuten. Er läuft weiter, wenn das Handy gesperrt ist, und zählt danach Überzeit.
+- **EDH Top 16** ist nur verlinkt. Die Seite erlaubt keine freien Abfragen, also nichts von dort auslesen.
+- **Turnierzahlen** kommen von der offiziellen Schnittstelle von TopDeck.gg, sobald es einen Schlüssel gibt (kostenlos auf topdeck.gg/developers). Er gehört als Secret `TOPDECK_API_KEY` in die Repo-Einstellungen unter „Secrets and variables“, „Actions“, niemals in den Code oder die App. Ohne Schlüssel fehlen nur die Zahlen.
+- `scripts/build-tournaments.ts` fragt keine Spielernamen ab und speichert nur Summen je Commander. Der Hinweis „Data provided by TopDeck.gg“ mit Link ist Pflicht und muss bleiben. Keine Werbung und kein Verkauf mit diesen Daten.
 
 ## Echte Partien
 Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Wer mit dem Lebenspunkte-Zähler spielt, speichert die Partie am Ende mit einem Tipp. Der Tab „Games“ zeigt die Bilanz je Spieler und je Deck. „Even odds“ ist die Zahl der Siege, die bei gleich starken Decks zu erwarten wäre. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.

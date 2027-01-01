@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { record, type Game } from '../analysis/gameLog';
+import { CEDH_FROM } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES } from '../rules/brackets';
@@ -13,6 +14,7 @@ import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symb
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { LastChange } from './LastChange';
+import { Cedh } from './Cedh';
 import { Standing } from './Standing';
 import { SwapTest, type Wish } from './SwapTest';
 import { CardImpact, CardsToTry } from './CardImpact';
@@ -145,6 +147,8 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
 
       <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
+
+      {(points >= CEDH_FROM || min === 5) && <Cedh analysis={a} resolved={resolved} />}
 
       {a.combos.length > 0 && (
         <section>

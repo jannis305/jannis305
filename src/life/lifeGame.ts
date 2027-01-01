@@ -29,6 +29,7 @@ export interface LifeSeat {
   fate?: 'out' | 'in';
 }
 type Board = { seats: LifeSeat[]; active: number; turn: number; /** Platz-ID, solange jemand den Titel hat. */ monarch?: string; initiative?: string };
+export interface Clock { minutes: number; ends?: number; left?: number }
 export interface LifeGame extends Board {
   start: number;
   /** Wer angefangen hat. Kommt dieser Platz wieder dran, beginnt der nächste Turn. */
@@ -38,6 +39,8 @@ export interface LifeGame extends Board {
   /** Der Zähler ist gerade im Vordergrund. */
   open: boolean;
   past: Board[];
+  /** Rundentimer wie auf Turnieren: läuft bis `ends` oder steht mit `left` Millisekunden. */
+  clock?: Clock;
   /** Schnelles Tippen auf dasselbe Feld lässt sich auf einmal zurücknehmen. */
   last: { key: string; at: number };
 }
@@ -121,7 +124,11 @@ export function pass(g: LifeGame, now: number): LifeGame {
 export const undo = (g: LifeGame): LifeGame => (g.past.length ? { ...g, ...g.past[g.past.length - 1], past: g.past.slice(0, -1), last: { key: '', at: 0 } } : g);
 
 /** Dieselben Plätze, neue Partie. */
-export const again = (g: LifeGame, first: number) => newLife(g.seats, g.start, first, g.flat);
+/** Neue Partie mit denselben Spielern. Der Rundentimer beginnt von vorn. */
+export const again = (g: LifeGame, first: number, now = 0) => {
+  const n = newLife(g.seats, g.start, first, g.flat);
+  return g.clock && now ? startClock(n, g.clock.minutes, now) : n;
+};
 
 export const toSeats = (g: LifeGame): Game['seats'] => g.seats.map((s) => ({ deckId: s.id, deck: s.deck, player: s.player }));
 
@@ -164,6 +171,28 @@ function cleanSeat(x: unknown): LifeSeat | null {
   };
 }
 /** Liest eine gespeicherte Partie. Was nicht stimmt, ergibt null. */
+/** Auswahl für den Rundentimer in Minuten. */
+export const ROUNDS = [50, 60, 75, 80, 90];
+export const startClock = (g: LifeGame, minutes: number, now: number): LifeGame => ({ ...g, clock: minutes > 0 ? { minutes, ends: now + minutes * 60_000 } : undefined });
+export const timeLeft = (c: Clock, now: number) => (c.ends === undefined ? c.left ?? 0 : c.ends - now);
+/** Hält den Timer an oder lässt ihn weiterlaufen. */
+export const toggleClock = (g: LifeGame, now: number): LifeGame => {
+  if (!g.clock) return g;
+  const { minutes, ends } = g.clock, left = timeLeft(g.clock, now);
+  return { ...g, clock: ends === undefined ? { minutes, ends: now + left } : { minutes, left } };
+};
+/** „72:05“, nach Ablauf „+1:30“. */
+export const clockText = (ms: number) => {
+  const s = ms >= 0 ? Math.ceil(ms / 1000) : Math.floor(-ms / 1000);
+  return `${ms < 0 ? '+' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+function cleanClock(x: unknown): { clock?: Clock } {
+  if (!isRaw(x)) return {};
+  const minutes = int(x.minutes, 0), ends = int(x.ends, 0), left = int(x.left, 0);
+  if (minutes < 1 || minutes > 600) return {};
+  return { clock: ends > 0 ? { minutes, ends } : { minutes, left } };
+}
+
 export function cleanLife(x: unknown): LifeGame | null {
   if (!isRaw(x) || !Array.isArray(x.seats)) return null;
   const seats = x.seats.map(cleanSeat);
@@ -172,7 +201,7 @@ export function cleanLife(x: unknown): LifeGame | null {
   const at = (n: unknown) => clamp(int(n, 0), 0, seats.length - 1);
   return {
     seats: seats as LifeSeat[], start: clamp(int(x.start, 40), 1, LIMITS.life), first: at(x.first), active: at(x.active), turn: Math.max(1, int(x.turn, 1)), monarch: holder(x.monarch), initiative: holder(x.initiative),
-    flat: x.flat === true, open: x.open === true, past: [], last: { key: '', at: 0 },
+    flat: x.flat === true, open: x.open === true, past: [], last: { key: '', at: 0 }, ...cleanClock(x.clock),
   };
 }
 

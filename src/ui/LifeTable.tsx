@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Game } from '../analysis/gameLog';
-import { again, changeCasts, changeCounter, changeLife, changeOthers, changePoison, claim, COUNTERS, decide, hit, LIMITS, lost, nameOf, pass, shortName, source, sourceName, spots, standing, TITLES, toSeats, undo, type Counter, type LifeGame, type LifeSeat, type Spot, type Title } from '../life/lifeGame';
+import { again, changeCasts, changeCounter, changeLife, changeOthers, changePoison, claim, clockText, COUNTERS, decide, hit, LIMITS, lost, nameOf, pass, ROUNDS, shortName, source, sourceName, spots, standing, startClock, timeLeft, TITLES, toggleClock, toSeats, undo, type Clock, type Counter, type LifeGame, type LifeSeat, type Spot, type Title } from '../life/lifeGame';
 import { credit, Picture, useArt } from './art';
 import { LogForm } from './LogGame';
 import { frame } from './magic';
@@ -163,6 +163,17 @@ function useWide() {
   return wide;
 }
 
+/** Restzeit der Runde, jede Sekunde neu. Am Ende vibriert das Handy einmal. */
+function RoundTime({ clock }: { clock: Clock }) {
+  const [now, setNow] = useState(() => Date.now());
+  const left = Math.min(clock.minutes * 60_000, timeLeft(clock, now));
+  const over = left <= 0;
+  const before = useRef(over);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (over && !before.current) navigator.vibrate?.([300, 150, 300]); before.current = over; }, [over]);
+  return <span className={over ? 'time over' : 'time'}>{clock.ends === undefined ? 'Paused ' : ''}{clockText(left)}</span>;
+}
+
 const roll = (n: number) => 1 + Math.floor(Math.random() * n);
 
 /** Der Tisch bildschirmfüllend: je Spieler ein Feld, unten Zug, Zurücknehmen und Menü. */
@@ -191,7 +202,7 @@ export function LifeTable({ game, art: showArt, onGame, onSave, onDiscard }: {
         <button onClick={() => onGame(undo(game))} disabled={!game.past.length}>Undo</button>
         {alive.length <= 1 ? <button className="primary" onClick={() => show('finish')}>{won ? `${nameOf(won)} wins` : 'Nobody is left'}<small>Save the game</small></button>
           : <button className="primary" onClick={() => onGame(pass(game, Date.now()))}>End turn<small>{game.monarch === game.seats[game.active].id ? `${nameOf(game.seats[game.active])}, monarch draws` : `Turn ${game.turn}, ${nameOf(game.seats[game.active])}`}</small></button>}
-        <button onClick={() => show('menu')}>Menu</button>
+        <button onClick={() => show('menu')}>Menu{game.clock && <small><RoundTime clock={game.clock} /></small>}</button>
       </div>
       {art.size > 0 && <p className="by">{credit([...art.values()])}</p>}
       {at >= 0 && <SeatSheet seat={game.seats[at]} game={game} angle={game.flat ? 0 : places[at].angle} onGame={onGame} onClose={() => setOpen(null)} />}
@@ -206,6 +217,15 @@ export function LifeTable({ game, art: showArt, onGame, onSave, onDiscard }: {
               <button onClick={() => setLuck(roll(2) === 1 ? 'Heads' : 'Tails')}>Flip a coin</button>
               <strong role="status">{luck}</strong>
             </div>
+            <div className="row">
+              <label className="field"><span>Round timer</span>
+                <select value={game.clock?.minutes ?? 0} onChange={(e) => onGame(startClock(game, Number(e.target.value), Date.now()))}>
+                  <option value={0}>Off</option>
+                  {ROUNDS.map((n) => <option key={n} value={n}>{n} minutes</option>)}
+                </select>
+              </label>
+              {game.clock && <><button onClick={() => onGame(toggleClock(game, Date.now()))}>{game.clock.ends === undefined ? 'Resume' : 'Pause'}</button><strong><RoundTime clock={game.clock} /></strong></>}
+            </div>
             <div className="choices">
               <button className="primary" onClick={() => setMenu('finish')}>Finish and save</button>
               <button onClick={() => onGame({ ...game, open: false })}>Pause, back to decks</button>
@@ -213,7 +233,7 @@ export function LifeTable({ game, art: showArt, onGame, onSave, onDiscard }: {
                 <div className="banner">
                   <p>{asking === 'restart' ? 'Start over with the same players? This game is not saved.' : 'Delete this game without saving it?'}</p>
                   <div className="row">
-                    <button className="danger" onClick={() => { if (asking === 'discard') onDiscard(); else { onGame(again(game, roll(game.seats.length) - 1)); close(); } }}>{asking === 'restart' ? 'Start over' : 'Delete game'}</button>
+                    <button className="danger" onClick={() => { if (asking === 'discard') onDiscard(); else { onGame(again(game, roll(game.seats.length) - 1, Date.now())); close(); } }}>{asking === 'restart' ? 'Start over' : 'Delete game'}</button>
                     <button onClick={() => setAsking(null)}>Keep playing</button>
                   </div>
                 </div>
