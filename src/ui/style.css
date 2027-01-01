@@ -413,6 +413,12 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .page > .row { margin: .75rem 0 0; }
 .page > .row [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: #1c1608; font-weight: 700; }
 .page > details { margin-top: .5rem; }
+.talk { list-style: none; padding: 0; margin: 0 0 1rem; }
+.talk li { padding: .8rem 0; border-top: 1px solid var(--line); }
+.talk h3, .talk p, .talk dl, .talk dd { margin: 0; }
+.talk dl { display: grid; gap: .5rem; margin-top: .5rem; }
+.talk dt { font-weight: 600; }
+.talk dd > span { display: block; }
 .ask { width: min(22rem, calc(100vw - 2rem)); padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--card); color: var(--ink); }
 .sharing { margin: 0 0 1rem; }
 .ask::backdrop { background: #000b; }

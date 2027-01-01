@@ -4,7 +4,7 @@ import { ComboIndex, type ComboFile } from '../data/combos';
 import { change, cleanPod, load, putDeck, save, sortShared, takeShared, type SavedDeck, type State } from '../data/store';
 import { impactOf, knownTests, sameList, suggestFor, testHand, tryList, useAnalyses } from '../data/useAnalyses';
 import { usePodSim } from '../data/usePodSim';
-import { readShared, type Shared } from '../settings/share';
+import { readShared, sharedPart, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
@@ -30,7 +30,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>('decks');
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string } | null>(null);
+  const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string; text?: string } | null>(null);
   const [incoming, setIncoming] = useState<(Shared & { hash: string }) | null>(null);
   const [storageFull, setStorageFull] = useState(false);
   // Eine laufende Partie geht nach dem Neuladen genau dort weiter.
@@ -75,8 +75,12 @@ export function App() {
   useEffect(() => {
     if (!index) return;
     const read = () => {
-      void receive(location.hash);
-      if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+      // Aus einer anderen App geteilter Text kommt als Abfrage an: entweder ein Link aus Pod Check oder eine Liste.
+      const query = new URLSearchParams(location.search), text = [query.get('text'), query.get('url')].filter(Boolean).join('\n') || query.get('title') || '';
+      const link = sharedPart(text);
+      if (text && !link) setEditing({ deck: null, text });
+      void receive(link ?? location.hash);
+      if (location.hash || text) history.replaceState(history.state, '', location.pathname);
     };
     read();
     window.addEventListener('hashchange', read);
@@ -121,7 +125,7 @@ export function App() {
   const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
   if (editing && index) {
-    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }} onLink={(hash) => void receive(hash).then((ok) => { if (ok) setEditing(null); })}
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} start={editing.text} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }} onLink={(hash) => void receive(hash).then((ok) => { if (ok) setEditing(null); })}
       onCancel={() => leave(() => setEditing(null))}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (seating) {

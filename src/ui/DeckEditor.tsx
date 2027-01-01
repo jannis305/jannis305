@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { deckLink } from '../import/parseDecklist';
 import { deckName, type CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
@@ -12,8 +13,8 @@ const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel, onDirty, onLink }: {
-  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
+export function DeckEditor({ index, deck, players, playerId, start = '', count, art: showArt, onSave, onCancel, onDirty, onLink }: {
+  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; /** Aus einer anderen App geteilter Text. */ start?: string; count: number; art: boolean;
   onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
   /** Jemand hat statt einer Liste einen geteilten Link eingefügt. */
   onLink: (hash: string) => void;
@@ -21,7 +22,7 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
   const [name, setName] = useState(deck?.name ?? '');
   const owner = players.find((p) => p.id === playerId)?.name ?? '';
   const [player, setPlayer] = useState(owner);
-  const [text, setText] = useState(deck?.text ?? '');
+  const [text, setText] = useState(deck?.text ?? start);
   const [chosen, setChosen] = useState<string[]>(deck?.commanders ?? []);
   const changed = text.trim() !== (deck?.text ?? '').trim() || (deck !== null && (name !== deck.name || player !== owner || chosen.join() !== deck.commanders.join()));
   useEffect(() => { onDirty(changed); return () => onDirty(false); });
@@ -32,7 +33,8 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
   const follow = useRef(onLink);
   useEffect(() => { follow.current = onLink; });
   useEffect(() => { if (link) follow.current(link); }, [link]);
-  const isLink = /^\s*https?:\/\/\S+\s*$/.test(text);
+  // Auch „Schau dir mein Deck an: https://…“, wie es andere Apps teilen.
+  const isLink = !link && total === 0 && /https?:\/\/\S+/.test(text), site = isLink ? deckLink(text) : null;
   const banned = r.cards.filter((c) => c.card.banned).map((c) => c.card.name);
   const [first, second] = r.commanders;
   const colors = identity(r.commanders);
@@ -57,7 +59,7 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
         <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too. So do links shared from this app.</small>
       </div>
 
-      {isLink && <p className="banner">This link can't be loaded. Please copy the list from the export and paste it here.</p>}
+      {isLink && <p className="banner">A link alone isn't enough, the app needs the card names. {site ? <><a href={site.url} target="_blank" rel="noreferrer">Open the deck on {site.site}</a>, copy the list from its export and paste it here.</> : 'Copy the list from the export and paste it here.'}</p>}
       {total > 0 && (
         <section>
           {first && (

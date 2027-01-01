@@ -43,6 +43,8 @@ export default defineConfig({
         lang: 'en',
         display: 'standalone',
         start_url: './',
+        // Android: „Teilen“ in einer anderen App schickt eine Liste oder einen geteilten Link hierher.
+        share_target: { action: './', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         background_color: '#1a1d20',
         theme_color: '#1a1d20',
         icons: [

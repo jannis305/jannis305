@@ -21,6 +21,12 @@ function headerOf(line: string): Section | null {
   return null;
 }
 
+/** Die Deckseite, deren Link in einem geteilten Text steckt. Laden kann die App sie nicht, aber öffnen. */
+export function deckLink(text: string): { url: string; site: string } | null {
+  const m = /https:\/\/(?:www\.)?(moxfield\.com|archidekt\.com|edhrec\.com|manabox\.app|tappedout\.net|deckstats\.net|mtggoldfish\.com|aetherhub\.com)\/[^\s"<>]*/i.exec(text);
+  return m && { url: m[0], site: m[1].toLowerCase() };
+}
+
 /**
  * Liest Moxfield-, Arena-, MTGO- und Archidekt-Exporte sowie reine Namenslisten.
  * Sideboard, Maybeboard und Tokens werden übersprungen.
@@ -37,7 +43,7 @@ export function parseDecklist(text: string): ParsedLine[] {
 
     const header = headerOf(line);
     if (header) { section = header; group++; blank = false; continue; }
-    if (/^(\/\/|#)/.test(line)) continue;
+    if (/^(\/\/|#|https?:\/\/)/i.test(line)) continue;
     if (blank) {
       group++;
       blank = false;

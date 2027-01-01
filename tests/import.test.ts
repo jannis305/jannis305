@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deckText } from '../src/import/deckText';
-import { parseDecklist } from '../src/import/parseDecklist';
+import { deckLink, parseDecklist } from '../src/import/parseDecklist';
 import { CardIndex, deckName, normalize, resolveDeck } from '../src/import/resolve';
 import type { Card } from '../src/types';
 
@@ -88,5 +88,16 @@ describe('resolveDeck', () => {
     expect(name('Norin the Wary')).toBe('Norin the Wary');
     expect(name("Kraum, Ludevic's Opus", 'Tymna the Weaver')).toBe('Kraum / Tymna');
     expect(name('Wilson, Refined Grizzly', 'Agent of the Iron Throne')).toBe('Wilson / Agent of the Iron Throne');
+  });
+});
+
+describe('Links zu Deckseiten', () => {
+  it('findet den Link in geteiltem Text, aber nur von bekannten Seiten', () => {
+    expect(deckLink('Check out my deck! https://www.moxfield.com/decks/AbC_1-2 via app')).toEqual({ url: 'https://www.moxfield.com/decks/AbC_1-2', site: 'moxfield.com' });
+    expect(deckLink('https://archidekt.com/decks/123/elves')?.site).toBe('archidekt.com');
+    for (const text of ['https://example.com/moxfield.com/decks/1', 'https://moxfield.com.example.com/decks/1', '1 Sol Ring']) expect(deckLink(text)).toBeNull();
+  });
+  it('hält einen Link über der Liste nicht für eine Karte', () => {
+    expect(parseDecklist('https://moxfield.com/decks/1\n1 Sol Ring').map((l) => l.name)).toEqual(['Sol Ring']);
   });
 });

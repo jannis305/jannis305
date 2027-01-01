@@ -9,6 +9,7 @@ import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/turns';
 import { LogGame } from './LogGame';
+import { BeforeYouPlay } from './BeforeYouPlay';
 import { PodTable, WinLanes } from './PodTable';
 import { useArt } from './art';
 import { drawPod } from './cardImage';
@@ -200,6 +201,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
       {result && (
         <>
           <section><h2>Who wins when</h2><WinLanes decks={ready} /></section>
+          <BeforeYouPlay seats={seats} />
 
           {(swaps.length > 0 || levels.weaker || levels.stronger) && (
             <section><h2>Try other decks</h2>

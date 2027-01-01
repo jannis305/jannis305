@@ -195,10 +195,14 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 - Ein Deck braucht rund 450 Zeichen: Der Link enthält je Karte eine Kennung aus drei Byte, die nur vom Kartennamen abhängt (`src/settings/share.ts`). Alte Links (`#deck=`) gehen weiter.
 - Alles steckt im Teil hinter dem `#`. Der geht nicht an den Server.
 - Passen die Decks nicht in einen QR-Code, zeigt die App mehrere nacheinander (`src/ui/QrCode.tsx`, Bibliothek `uqr`, MIT).
+- Auf Android steht Pod Check nach der Installation in der Teilen-Liste anderer Apps (`share_target` in `vite.config.ts`). Eine geteilte Kartenliste landet in „Add deck“, ein geteilter Link aus Pod Check wird gleich gelesen. Teilt eine andere App nur einen Link zur Deckseite, bittet die App um die Liste aus dem Export. Das iPhone bietet das Web-Apps nicht an.
 - Auf dem iPhone öffnet ein Link immer Safari, und die App auf dem Home-Bildschirm hat dort einen eigenen Speicher. Deshalb gibt es im Hinweis „Copy link“: Den Link fügt man in der App unter „Add deck“ ein. Das geht auf jedem Gerät.
 
 ## Ausgewogene Runde finden
 Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App nimmt je Spieler ein gespeichertes Deck und zeigt bis zu drei Runden auf verschiedenen Niveaus. Code: `fairPods` in `src/analysis/suggestSwaps.ts`.
+
+## Vor der Partie
+„Before you play“ auf der Pod-Seite fasst je Deck zusammen, was man sich vorher sagt: Bracket, üblicher und frühester Sieg-Turn, Combos, Landzerstörung, Stax, Extra-Turns und Game Changer. „Copy as text“ kopiert es für den Chat. Code: `src/analysis/tableTalk.ts`, `src/ui/BeforeYouPlay.tsx`.
 
 ## Lebenspunkte-Zähler
 Über „Life counter“ auf der Pod- oder Games-Seite. Die Decks aus dem Pod sitzen schon, Gäste brauchen kein gespeichertes Deck.
