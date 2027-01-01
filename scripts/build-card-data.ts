@@ -157,8 +157,9 @@ const creatureTypes = new Set(cards.filter((c) => /Creature/.test(c.type_line ??
   .flatMap((c) => (c.type_line ?? '').split(' // ')[0].split('—')[1]?.trim().split(/\s+/) ?? []));
 const tribes = tribeWords(creatureTypes);
 
-// Beliebte Karten zuerst: Die Kartensuche der App übernimmt diese Reihenfolge.
-const out = [...cards].sort((a, b) => (a.edhrec_rank ?? 1e9) - (b.edhrec_rank ?? 1e9))
+// Basic Lands und beliebte Karten zuerst: Die Kartensuche übernimmt diese Reihenfolge, und die App liest die Datei nur bis zur letzten Karte der Decks.
+const rank = (c: (typeof cards)[number]) => (/^Basic Land/.test(c.type_line ?? '') ? -1 : /^Basic Snow Land/.test(c.type_line ?? '') ? 0 : c.edhrec_rank ?? 1e9);
+const out = [...cards].sort((a, b) => rank(a) - rank(b))
   .filter((c) => !SKIP_LAYOUTS.has(c.layout ?? '') && ['legal', 'banned'].includes(c.legalities?.commander ?? ''))
   .map((c) => {
     const card = categorize(c, tags.get(c.oracle_id ?? ''));
@@ -172,6 +173,12 @@ const out = [...cards].sort((a, b) => (a.edhrec_rank ?? 1e9) - (b.edhrec_rank ??
     const more = flavor.get(card.id);
     return more ? { ...card, alt: [...(card.alt ?? []), ...more] } : card;
   });
+// Jeder Name gehört zu genau einer Karte. Heißt eine Karte selbst so, gewinnt sie, sonst die beliebteste.
+const taken = new Set(out.map((c) => c.name));
+for (const c of out) if (c.alt) {
+  c.alt = c.alt.filter((a) => !taken.has(a) && taken.add(a));
+  if (!c.alt.length) delete c.alt;
+}
 if (out.length < 20_000) throw new Error(`Nur ${out.length} Karten gelesen, erwartet sind über 20.000.`);
 
 const gcs = out.filter((c) => c.gc);
@@ -191,7 +198,10 @@ for (const pair of [["Demonic Consultation", "Thassa's Oracle"], ['Exquisite Blo
 if (packed.list.length < 10_000 || twoCard.size < 1_500) throw new Error(`Nur ${packed.list.length} Combos, davon ${twoCard.size} mit zwei Karten.`);
 // Die IDs von Scryfall sind Zufall und machten komprimiert die halbe Datei aus. Die App nimmt den Namen, der ist eindeutig.
 if (new Set(out.map((c) => c.name)).size < out.length) throw new Error('Zwei Karten haben denselben Namen.');
-await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }, (k, v: unknown) => (k === 'id' ? undefined : v)));
+// Eine Karte je Zeile, der Name zuerst: So liest die App beim Öffnen nur die Karten, die sie braucht (siehe CardIndex).
+// Seltene Zeichen stehen als \\u-Code da. So belegt der Text auf dem Handy nur den halben Speicher.
+const plain = (s: string) => s.replace(/[^\x00-\xff]/g, (x) => `\\u${x.charCodeAt(0).toString(16).padStart(4, '0')}`);
+await writeFile('public/cards.json', `{"date":"${new Date().toISOString().slice(0, 10)}","cards":[\n${plain(out.map((c) => JSON.stringify(c, (k, v: unknown) => (k === 'id' ? undefined : v))).join(',\n'))}\n]}`);
 // Artwork der Commander, erst geladen, wenn es jemand einschaltet.
 const cmds = new Set(out.filter((c) => c.cmd).map((c) => c.id));
 const art = Object.fromEntries(cards.filter((c) => cmds.has(c.oracle_id ?? '')).map((c) => [c.name, [c.id, c.card_faces?.[0]?.artist ?? c.artist ?? 'unknown']]));

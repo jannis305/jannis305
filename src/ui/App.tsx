@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Card } from '../types';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
 import { change, cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
@@ -27,7 +26,6 @@ export function App() {
   const [state, setState] = useState<State>(load);
   const [index, setIndex] = useState<CardIndex | null>(null);
   const [combos, setCombos] = useState<ComboIndex | null>(null);
-  const [dataDate, setDataDate] = useState('');
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('decks');
   const [filter, setFilter] = useState('');
@@ -43,9 +41,9 @@ export function App() {
   const sim = usePodSim();
 
   useEffect(() => {
-    const get = (file: string) => fetch(file).then((r) => { if (!r.ok) throw new Error(file); return r.json(); });
-    Promise.all([get('./cards.json') as Promise<{ date: string; cards: Card[] }>, get('./combos.json') as Promise<ComboFile>])
-      .then(([d, c]) => { setCombos(new ComboIndex(c)); setIndex(new CardIndex(d.cards)); setDataDate(d.date); })
+    const get = (file: string) => fetch(file).then((r) => { if (!r.ok) throw new Error(file); return r.text(); });
+    Promise.all([get('./cards.json'), get('./combos.json')])
+      .then(([d, c]) => { setCombos(new ComboIndex(JSON.parse(c) as ComboFile)); setIndex(new CardIndex(d)); })
       .catch(() => setError('Card data could not be loaded. Check your connection and reload the page.'));
   }, []);
 
@@ -80,7 +78,7 @@ export function App() {
 
   const patchDeck = useCallback((id: string, patch: Partial<SavedDeck>) =>
     setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? change(d, patch) : d)) })), []);
-  const views = useAnalyses(state.decks, index, combos, state.settings, state.podSize);
+  const { views, refreshing, refresh } = useAnalyses(state.decks, index, combos, state.settings, state.podSize);
 
   /** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
   const store = (d: SavedDeck, player: string) => setState((s) => {
@@ -133,7 +131,7 @@ export function App() {
     page = <DeckPage view={view} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onHand={(hand) => testHand(view, state.podSize, hand)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} from={tab === 'decks' ? 'All decks' : TABS.find(([key]) => key === tab)![1]} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else if (tab === 'settings') {
-    page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
+    page = <SettingsPage state={state} views={views} dataDate={index?.date ?? ''} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'games') {
     page = <GamesPage counter={counter} art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={setOpen}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
@@ -146,7 +144,7 @@ export function App() {
       onSimulate={() => { setTable(simTable(state.pod, state.podSize)); setTab('simulate'); }}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else {
-    page = <DeckList gap={state.settings.ok} filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} art={state.art} onOpen={setOpen}
+    page = <DeckList gap={state.settings.ok} filter={filter} onFilter={setFilter} views={views} refreshing={refreshing} onRefresh={refresh} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} art={state.art} onOpen={setOpen}
       onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer} />;
   }
 

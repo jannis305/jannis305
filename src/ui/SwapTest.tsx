@@ -26,7 +26,7 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
   const box = useRef<HTMLDetailsElement>(null), search = useRef<HTMLInputElement>(null), pick = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (!wish || !box.current) return;
-    setOut(wish.out ?? ''); setQuery(''); setInto(index.cards.find((c) => c.id === wish.in) ?? null);
+    setOut(wish.out ?? ''); setQuery(''); setInto((wish.in && index.find(wish.in)) || null);
     box.current.open = true;
     box.current.scrollIntoView({ block: 'start' });
     requestAnimationFrame(() => (wish.in ? pick : search).current?.focus({ preventScroll: true }));

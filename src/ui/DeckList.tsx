@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { adjusted, graded } from '../analysis/score';
 import type { Player } from '../data/store';
-import type { DeckView } from '../data/useAnalyses';
+import type { DeckView, Refresh } from '../data/useAnalyses';
 import { frame, identity, winRange } from './magic';
 import { credit, Picture, useArt, type Artwork } from './art';
 import { Pips, Playing } from './parts';
@@ -94,15 +94,37 @@ function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRem
   );
 }
 
-export function DeckList({ filter, onFilter, gap, views, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
+/** Spielt alle Testpartien noch einmal und sagt danach, was sich geändert hat. */
+function useRefresh(views: DeckView[], refreshing: Refresh | null, onRefresh: () => Promise<void>) {
+  const [before, setBefore] = useState<Map<string, number> | null>(null);
+  const [done, setDone] = useState(false);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const points = (v: DeckView) => (v.analysis ? adjusted(v.analysis.raw, v.saved.adjust) : undefined);
+  const old = views.filter((v) => v.old).length;
+  const go = async () => {
+    setBefore(new Map(views.flatMap((v) => { const p = points(v); return p === undefined ? [] : [[v.saved.id, p]]; })));
+    setDone(false);
+    await onRefresh();
+    if (live.current) setDone(true);
+  };
+  const moved = done && before ? views.flatMap((v) => { const p = points(v), was = before.get(v.saved.id); return p === undefined || was === undefined || p === was ? [] : [`${v.saved.name} ${was} → ${p}`]; }) : [];
+  const says = refreshing ? `Playtesting again: ${refreshing.done} of ${refreshing.total} ${refreshing.total === 1 ? 'deck' : 'decks'} done.`
+    : done ? (moved.length ? `Refreshed. Changed: ${moved.slice(0, 4).join(', ')}${moved.length > 4 ? ` and ${moved.length - 4} more` : ''}.` : 'Refreshed. All ratings stay the same.')
+    : old ? `The app rates more precisely since its last update. Refresh to playtest ${old === views.length ? (old === 1 ? 'your deck' : 'your decks') : `${old} ${old === 1 ? 'deck' : 'decks'}`} again.` : '';
+  return { says, button: <button disabled={Boolean(refreshing) || !views.some((v) => v.analysis)} onClick={() => void go()}>{refreshing ? 'Refreshing…' : 'Refresh'}</button> };
+}
+
+export function DeckList({ filter, onFilter, gap, views, refreshing, onRefresh, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
   /** Spieler-ID, 'none' für Decks ohne Spieler, 'rank' für die Rangliste oder '' für alle. */
   filter: string; onFilter: (f: string) => void;
   /** Ab diesem Abstand passen zwei Decks nicht mehr gut zusammen. */
   gap: number;
-  views: DeckView[]; players: Player[]; ready: boolean; hasDecks: boolean; art: boolean; onOpen: (id: string) => void;
+  views: DeckView[]; refreshing: Refresh | null; onRefresh: () => Promise<void>; players: Player[]; ready: boolean; hasDecks: boolean; art: boolean; onOpen: (id: string) => void;
   onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void;
 }) {
   const art = useArt(showArt, views.flatMap((v) => v.resolved.commanders));
+  const refresh = useRefresh(views, refreshing, onRefresh);
   const loose = views.filter((v) => !v.saved.playerId);
   const groups = [...players.map((p) => ({ id: p.id, name: p.name })), ...(loose.length ? [{ id: 'none', name: 'No player' }] : [])];
   // Ein Filter auf einen entfernten Spieler zeigt wieder alles.
@@ -112,8 +134,12 @@ export function DeckList({ filter, onFilter, gap, views, players, ready, hasDeck
     <>
       <header className="top">
         <h1>Decks</h1>
-        <button className="primary" disabled={!ready} onClick={() => onAdd(active && active !== 'none' && active !== 'rank' ? active : undefined)}>Add deck</button>
+        <span className="row">
+          {hasDecks && refresh.button}
+          <button className="primary" disabled={!ready} onClick={() => onAdd(active && active !== 'none' && active !== 'rank' ? active : undefined)}>Add deck</button>
+        </span>
       </header>
+      <p className="quiet refreshed" role="status">{refresh.says}</p>
       {ready && (groups.length > 1 || ranks) && (
         <div className="row filter" role="group" aria-label="Show decks">
           {[{ id: '', name: 'All' }, ...(ranks ? [{ id: 'rank', name: 'Ranking' }] : []), ...(groups.length > 1 ? groups : [])].map((g) => <button key={g.id} aria-pressed={active === g.id} onClick={() => onFilter(g.id)}>{g.name}</button>)}

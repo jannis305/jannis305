@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, Deck } from '../types';
 import type { SimResult } from '../analysis/simulate';
 import type { Impact, Impacts } from '../analysis/cardImpact';
@@ -11,24 +11,18 @@ import { minBracket, type Pace } from '../rules/brackets';
 import { knownPace, listKey, paceOf } from './background';
 import type { ComboIndex } from './combos';
 import type { SavedDeck } from './store';
-import { makeWorker } from './worker';
+import { paces as savedPaces, sims as saved, type Known } from './results';
+import { compute } from './worker';
 
 export interface DeckView { saved: SavedDeck; resolved: Resolved; deck: Deck; analysis: Analysis | null;
+  /** Die Testpartien stammen aus einer älteren Version der App. */
+  old: boolean;
   /** Bewertet mit anderen Einstellungen, für die Vorschau. */
   rate?: (s: Settings) => Analysis }
 
-const worker = makeWorker();
-let nextId = 0;
-const pending = new Map<number, (s: never) => void>();
-worker.onmessage = (e: MessageEvent<{ id: number; result: unknown }>) => {
-  pending.get(e.data.id)?.(e.data.result as never);
-  pending.delete(e.data.id);
-};
-const ask = <T>(message: { deck: Deck; players: number; impact?: true; pool?: Card[]; hand?: string[] }) => new Promise<T>((done) => {
-  pending.set(++nextId, done);
-  worker.postMessage({ id: nextId, ...message });
-});
-const runSim = (deck: Deck, players: number) => ask<SimResult>({ deck, players });
+/** Worauf jemand wartet, kommt vor den übrigen Decks. */
+const ask = <T>(message: { deck: Deck; players: number; impact?: true; pool?: Card[]; hand?: string[] }, urgent = true) => compute<T>(() => ({ id: 0, ...message }), urgent);
+const runSim = (deck: Deck, players: number, urgent = true) => ask<SimResult>({ deck, players }, urgent);
 
 export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: CardIndex): Resolved {
   const r = resolveDeck(parseDecklist(d.text), index);
@@ -59,44 +53,73 @@ export function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex,
   return ask<Impact[]>({ deck, players, pool: candidates(deck, index.cards) });
 }
 
-/** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste oder die Pod-Größe ändert. */
-export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {
-  const [sims, setSims] = useState<Record<string, SimResult>>({});
+/** Was gerade neu gerechnet wird, für die Anzeige. */
+export interface Refresh { done: number; total: number }
+
+/**
+ * Wertet alle Decks aus. Gerechnet wird nur, wenn sich eine Liste oder die Pod-Größe ändert, sonst kommen die gespeicherten Ergebnisse.
+ * `refresh` spielt alle Testpartien noch einmal.
+ */
+export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): { views: DeckView[]; refreshing: Refresh | null; refresh: () => Promise<void> } {
+  const [sims, setSims] = useState<Record<string, Known<SimResult>>>({});
   const started = useRef(new Set<string>());
-  const [paces, setPaces] = useState<Record<string, Pace>>({});
+  const [paces, setPaces] = useState<Record<string, Known<Pace>>>({});
+  const [refreshing, setRefreshing] = useState<Refresh | null>(null);
 
-  const prepared = useMemo(() => !index || !combos ? [] : decks.map((saved) => {
-    const resolved = resolveSaved(saved, index);
-    const key = `${players}|` + resolved.commanders.map((c) => c.id).join('+') + '|' +
-      resolved.cards.map((c) => `${c.card.id}:${c.qty}`).sort().join(',');
-    const deck = deckOf(saved.name, resolved, combos);
+  const prepared = useMemo(() => !index || !combos ? [] : decks.map((d) => {
+    const resolved = resolveSaved(d, index);
+    const deck = deckOf(d.name, resolved, combos);
     const from = minBracket([...resolved.commanders, ...resolved.cards.map((c) => c.card)], deck.combos).cards;
-    return { saved, resolved, key, deck, from, list: listKey(deck) };
+    const list = listKey(deck);
+    return { saved: d, resolved, key: `${players}|${list}`, deck, from, list, players, empty: !resolved.cards.length };
   }), [decks, index, combos, players]);
+  type Prepared = (typeof prepared)[number];
+
+  const simOf = (p: Prepared) => sims[p.key] ?? saved.get(p.key);
+  const playSim = useCallback(async (p: Prepared) => {
+    const value = await runSim(p.deck, p.players, false);
+    saved.set(p.key, value);
+    setSims((x) => ({ ...x, [p.key]: { value, old: false } }));
+  }, []);
+  const playPace = useCallback(async (p: Prepared, again = false) => {
+    const value = await paceOf(p.list, p.deck, p.from, index!, combos!, again);
+    setPaces((x) => (x[p.list] && !again ? x : { ...x, [p.list]: { value, old: false } }));
+  }, [index, combos]);
 
   useEffect(() => {
     for (const p of prepared) {
-      if (!p.resolved.cards.length || started.current.has(p.key)) continue;
+      if (p.empty || started.current.has(p.key) || saved.get(p.key)) continue;
       started.current.add(p.key);
-      void runSim(p.deck, players).then((s) => setSims((x) => ({ ...x, [p.key]: s })));
+      playSim(p).catch(() => started.current.delete(p.key));
     }
-  }, [prepared]);
+  }, [prepared, playSim]);
 
-  // Der Sieg-Turn fürs Bracket kommt danach, in einem eigenen Worker. So stehen zuerst alle Punkte da.
-  const waiting = prepared.some((p) => p.resolved.cards.length && !sims[p.key]);
+  // Der Sieg-Turn fürs Bracket kommt danach. So stehen zuerst alle Punkte da.
+  const waiting = prepared.some((p) => !p.empty && !simOf(p));
   useEffect(() => {
-    if (waiting || !index || !combos) return;
-    for (const p of prepared) {
-      if (!p.resolved.cards.length || p.from >= 5 || paces[p.list]) continue;
-      // Ohne Bots bleibt es beim Bracket nach Karten.
-      paceOf(p.list, p.deck, p.from, index, combos).then((x) => setPaces((all) => (all[p.list] ? all : { ...all, [p.list]: x })), () => {});
-    }
-  }, [prepared, waiting, paces, index, combos]);
+    if (waiting) return;
+    // Ohne Bots bleibt es beim Bracket nach Karten.
+    for (const p of prepared) if (!p.empty && p.from < 5 && !paces[p.list] && !knownPace(p.list, p.from)) playPace(p).catch(() => {});
+  }, [prepared, waiting, paces, playPace]);
 
-  return useMemo(() => prepared.map((p) => {
-    const sim = sims[p.key];
+  const refresh = useCallback(async () => {
+    const list = [...new Map(prepared.filter((p) => !p.empty).map((p) => [p.key, p])).values()];
+    let done = 0;
+    // Auch die Partien fürs Vergleichen mit echten Ergebnissen entstehen neu, sobald jemand sie ansieht.
+    savedPaces.forget((k) => k.startsWith('pod:'));
+    const show = () => setRefreshing({ done, total: list.length });
+    show();
+    const step = (job: Promise<void>, last: boolean) => job.catch(() => {}).then(() => { if (last) { done++; show(); } });
+    await Promise.all(list.map((p) => step(playSim(p), p.from >= 5)));
+    await Promise.all(list.filter((p) => p.from < 5).map((p) => step(playPace(p, true), true)));
+    setRefreshing(null);
+  }, [prepared, playSim, playPace]);
+
+  const views = useMemo(() => prepared.map((p): DeckView => {
+    const sim = sims[p.key] ?? saved.get(p.key);
     const pace = p.from >= 5 ? undefined : paces[p.list] ?? knownPace(p.list, p.from);
-    return { saved: p.saved, resolved: p.resolved, deck: p.deck, analysis: sim ? analyze(p.deck, settings, sim, pace) : null,
-      rate: sim && ((s: Settings) => analyze(p.deck, s, sim, pace)) };
+    return { saved: p.saved, resolved: p.resolved, deck: p.deck, old: Boolean(sim?.old || pace?.old), analysis: sim ? analyze(p.deck, settings, sim.value, pace?.value) : null,
+      rate: sim && ((s: Settings) => analyze(p.deck, s, sim.value, pace?.value)) };
   }), [prepared, sims, settings, paces]);
+  return { views, refreshing, refresh };
 }

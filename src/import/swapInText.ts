@@ -19,8 +19,8 @@ export function swapInText(text: string, swap: CardSwap, index: CardIndex): stri
 export function findCards(query: string, colors: string, index: CardIndex, skip: Set<string>, max = 6): Card[] {
   const q = normalize(query);
   if (q.length < 2) return [];
-  const rank = (c: Card) => { const n = normalize(c.name); return n === q ? 0 : ` ${n}`.includes(` ${q}`) ? 1 : n.includes(q) ? 2 : 9; };
-  return index.cards.filter((c) => !c.banned && !skip.has(c.id) && [...c.ci].every((x) => colors.includes(x)))
-    .map((c) => [rank(c), c] as const).filter(([r]) => r < 9)
+  const rank = (n: string) => (n === q ? 0 : ` ${n}`.includes(` ${q}`) ? 1 : n.includes(q) ? 2 : 9);
+  // Erst die Namen, dann nur die passenden Karten.
+  return index.search(rank).filter(([, c]) => !c.banned && !skip.has(c.id) && [...c.ci].every((x) => colors.includes(x)))
     .sort((a, b) => a[0] - b[0]).slice(0, max).map(([, c]) => c);
 }

@@ -34,6 +34,8 @@ a { color: var(--accent); }
 .hint { color: var(--near); }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin: .5rem 0 1.25rem; }
 .top p { margin: .25rem 0 0; }
+.refreshed { margin: -.5rem 0 1rem; }
+.refreshed:empty { margin: 0; }
 
 button, input, select, textarea { font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; font-variant-numeric: inherit; color: inherit; }
 button { min-height: 2.75rem; padding: .4rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); cursor: pointer; }

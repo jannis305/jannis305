@@ -1,5 +1,6 @@
 import { cleanGames, type Game } from '../analysis/gameLog';
 import { MAX_ADJUST, POD, type Settings } from '../analysis/weights';
+import { dropResults } from './results';
 import { cleanSettings, type Profile } from '../settings/profiles';
 
 export interface Player { id: string; name: string }
@@ -74,7 +75,10 @@ export function withPlayer(players: Player[], name: string): { players: Player[]
 
 /** false, wenn der Browser das Speichern verweigert. */
 export function save(state: State): boolean {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; }
+  const text = JSON.stringify(state);
+  try { localStorage.setItem(KEY, text); return true; } catch { dropResults(); }
+  // Ohne die gespeicherten Testpartien reicht der Platz vielleicht.
+  try { localStorage.setItem(KEY, text); return true; } catch { return false; }
 }
 
 /** Ändert ein Deck und merkt sich die alte Liste, wenn sich die Liste ändert. */

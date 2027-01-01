@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deckText } from '../src/import/deckText';
 import { parseDecklist } from '../src/import/parseDecklist';
-import { CardIndex, deckName, resolveDeck } from '../src/import/resolve';
+import { CardIndex, deckName, normalize, resolveDeck } from '../src/import/resolve';
 import type { Card } from '../src/types';
 
 const names = (t: string) => parseDecklist(t).map((l) => `${l.qty} ${l.name}${l.commander ? ' *' : ''}`);
@@ -41,6 +42,20 @@ describe('resolveDeck', () => {
 
   it('findet Karten trotz Akzenten, Vorderseiten und Großschreibung', () => {
     expect(run("lim-dul's vault\nDelver of Secrets\nSOL RING").unknown).toEqual([]);
+  });
+  it('liest die Kartendatei Zeile für Zeile und findet dasselbe wie in der ganzen Liste', () => {
+    const text = readFileSync('public/cards.json', 'utf8'), all = (JSON.parse(text) as { cards: Card[] }).cards;
+    const lazy = new CardIndex(text), names = all.flatMap((c) => [c.name, ...(c.alt ?? [])]);
+    // Die App liest Namen am Zeilenanfang, und jeder gehört nur einer Karte.
+    expect(text.split('\n').slice(1, -1).every((l) => l.startsWith('{"name":"'))).toBe(true);
+    expect(new Set(names).size).toBe(names.length);
+    // Erst eine seltene Karte, dann beliebte, Zweitnamen und falsch geschriebene.
+    for (const n of [all[all.length - 1].name, 'Forest', 'Sol Ring', 'Boggart Trawler', 'Boggart Trawler / Boggart Bog', "lim-dul's vault", '"Ach! Hans, Run!"', 'Jötun Grunt'])
+      expect(lazy.find(n)?.name, n).toBe((all.find((c) => c.name === n) ?? all.find((c) => c.name.startsWith(n.split(' / ')[0])) ?? all.find((c) => normalize(c.name) === normalize(n)))?.name);
+    expect(lazy.find('Gibt Es Nicht')).toBeUndefined();
+    expect(lazy.find('魔')).toBeUndefined();
+    expect(lazy.cards).toEqual(all.map((c) => ({ ...c, id: c.name })));
+    expect(lazy.date).toMatch(/^\d{4}-/);
   });
   it('schlägt bei Tippfehlern vor', () => {
     expect(run('Sol Rnig').unknown[0].suggestions[0].name).toBe('Sol Ring');

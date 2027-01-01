@@ -83,11 +83,22 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
 
 /** Findet Combos, deren Karten alle im Deck sind und deren Zusatzbedingungen das Deck erfüllt. */
 export class ComboIndex {
+  /** Je erster Karte die Einträge der Datei. Ausgepackt wird nur, was ein Deck braucht. */
+  private packed = new Map<string, ComboFile['list']>();
   private byFirst = new Map<string, Combo[]>();
   private needs = new Map<Combo, Set<string>[]>();
-  constructor(file: ComboFile) {
-    const sets = file.needs.map((ids) => new Set(ids.map((i) => file.names[i])));
-    for (const [cards, extra, mana, bits, results, cmd, needs] of file.list) {
+  private sets: Set<string>[] = [];
+  constructor(private file: ComboFile) {
+    for (const entry of file.list) {
+      const first = file.names[entry[0][0]], have = this.packed.get(first);
+      if (have) have.push(entry); else this.packed.set(first, [entry]);
+    }
+  }
+  private startingWith(first: string): Combo[] {
+    const known = this.byFirst.get(first);
+    if (known) return known;
+    const { file } = this;
+    const all = (this.packed.get(first) ?? []).map(([cards, extra, mana, bits, results, cmd, needs]) => {
       const names = cards.map((i) => file.names[i]);
       const combo: Combo = {
         cards: names, extra, mana, twoCard: Boolean(bits & 1), wins: Boolean(bits & 2),
@@ -99,10 +110,11 @@ export class ComboIndex {
       const hand = names.filter((_, i) => bits & (HAND << i));
       if (hand.length) combo.hand = hand;
       if (cmd >= 0) combo.commander = names[cmd];
-      if (needs) this.needs.set(combo, needs.map((i) => sets[i]));
-      const have = this.byFirst.get(names[0]);
-      if (have) have.push(combo); else this.byFirst.set(names[0], [combo]);
-    }
+      if (needs) this.needs.set(combo, needs.map((i) => (this.sets[i] ??= new Set(file.needs[i].map((n) => file.names[n])))));
+      return combo;
+    });
+    this.byFirst.set(first, all);
+    return all;
   }
   find(cards: Card[], commanders: Card[]): Combo[] {
     const has = new Set(cards.map((c) => c.name));
@@ -126,7 +138,7 @@ export class ComboIndex {
       return { ...x, wins: true, extra: x.extra + 1, closers: fits.map((c) => c.name).slice(0, 4),
         ...(found ? { mana: x.mana + Math.min(...fits.map((c) => (c.reshuffles ? 0 : c.mv))) } : { needs: [...(x.needs ?? []), fits.map((c) => c.name)] }) };
     };
-    return cards.flatMap((c) => this.byFirst.get(c.name) ?? [])
+    return cards.flatMap((c) => this.startingWith(c.name))
       .filter((x) => x.cards.every((n) => has.has(n)) && (!x.commander || cmd.has(x.commander)))
       .map((x) => {
         const needs = this.needs.get(x);
