@@ -84,3 +84,51 @@ describe('Opfern für Schaden und gratis Karten', () => {
     expect(text(['Urza, Lord High Artificer'], [['Island', 45], ['Ornithopter', 30], ['Stone Golem', 24]])).toContain('Free: Stone Golem');
   });
 });
+
+describe('Zweite Hauptphase mit enttappten Ländern', () => {
+  const list = (x: string, n = 8): Entry[] => [['Forest', 20], ['Plains', 19], [x, n], ['Grizzly Bears', 30], ['Serra Angel', 30 - n]];
+  it('liest, wer angreifen muss', () => {
+    expect(card('Sword of Feast and Famine').relight).toBe('gear');
+    expect(card('Bear Umbra').relight).toBe('gear');
+    expect(card("Nature's Will").relight).toBe('team');
+    expect(card('Bumi, Unleashed').relight).toBe('self');
+    expect(card('Seedborn Muse').relight).toBeUndefined();
+  });
+  it('zahlt damit weitere Zauber nach dem Angriff', () => {
+    for (const name of ['Sword of Feast and Famine', "Nature's Will"]) {
+      const late = games(['Jasmine Boreal'], list(name)).flat().filter((e) => { const i = e.findIndex((x) => /^Untaps \d/.test(x)); return i >= 0 && e.slice(i).some((x) => x.startsWith('Cast ')); });
+      expect(late.length, name).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe('Karten, die erst mit der Zeit oder einem Angriff zählen', () => {
+  const damage = (list: Entry[], n = 40) => games(['Jasmine Boreal'], list, n).map((g) => g.length).reduce((a, b) => a + b, 0) / n;
+  const filler = { ...card('Divination'), draw: undefined, now: undefined, name: 'Blank' };
+  it("Akroma's Will kommt nur für einen großen Angriff", () => {
+    expect(card("Akroma's Will")).toMatchObject({ onslaught: 1, finisher: 0.7 });
+    const all = games(['Jasmine Boreal'], [['Forest', 20], ['Plains', 19], ["Akroma's Will", 8], ['Serra Angel', 52]]).map((g) => g.findIndex((e) => e.includes("Cast Akroma's Will"))).filter((i) => i >= 0);
+    expect(all.length).toBeGreaterThan(10);
+    expect(Math.min(...all)).toBeGreaterThanOrEqual(5);
+  });
+  it('Luminarch Ascension macht erst Angels, wenn vier Marken liegen', () => {
+    expect(card('Luminarch Ascension')).toMatchObject({ ascends: 4, sinks: [[2, 0, { bodies: 1, power: 4, kin: 'Angel' }]] });
+    for (const g of games(['Jasmine Boreal'], [['Forest', 20], ['Plains', 19], ['Luminarch Ascension', 1], ['Grizzly Bears', 59]], 80)) {
+      const at = g.findIndex((e) => e.includes('Cast Luminarch Ascension')), use = g.findIndex((e) => e.some((x) => x.startsWith('Uses Luminarch')));
+      if (use >= 0) expect(use - at).toBeGreaterThanOrEqual(2);
+    }
+  });
+  it('Divine Visitation macht aus kleinen Token 4/4-Angels', () => {
+    const deck = (x: Entry[0]): Entry[] => [['Forest', 20], ['Plains', 19], [x, 10], ['Awakening Zone', 30], ['Raise the Alarm', 20]];
+    expect(card('Divine Visitation').divine).toBe(4);
+    expect(damage(deck('Divine Visitation'))).toBeLessThan(damage(deck(filler)) - 1);
+  });
+  it('Paradigm wiederholt den Zauber jeden Zug', () => {
+    expect(card('Germination Practicum')).toMatchObject({ now: { each: 2 }, trig: [{ on: 'turn', of: '', each: 2 }] });
+    expect(card('Decorum Dissertation').trig).toEqual([{ on: 'turn', of: '', early: 1, cards: 2 }]);
+  });
+  it('Mimic Vat und Weathered Wayfarer haben eine Fähigkeit je Zug', () => {
+    expect(card('Mimic Vat').trig).toEqual([{ on: 'turn', of: '', tap: 1, fee: 3, raise: [1, 99, 99], brief: 1 }]);
+    expect(card('Weathered Wayfarer').trig).toEqual([{ on: 'turn', of: '', tap: 1, fee: 1, plow: 1 }]);
+  });
+});

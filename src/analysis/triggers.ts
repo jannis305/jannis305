@@ -1217,6 +1217,19 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   return out;
 }
 
+/** Zauber, die nur ein bestimmter Wortlaut verrät. */
+export function readOneShot(text: string): Partial<Card> {
+  const out: Partial<Card> = {};
+  if (/(?<!target )creatures you control gain (?:[\w, ]+(?:,| and) )?double strike until end of turn/.test(text)) out.onslaught = 1;
+  // Paradigm wiederholt den Zauber in jedem eigenen Zug.
+  if (/\nparadigm/.test(text)) {
+    const grow = /put (\w+) \+1\/\+1 counters? on each creature you control/.exec(text), draw = /target player draws (\w+) cards/.exec(text);
+    const e = grow ? { each: num(grow[1]) } : draw ? { cards: num(draw[1]) } : undefined;
+    if (e) { out.now = e; out.trig = [{ on: 'turn', of: '', ...(draw && { early: 1 as const }), ...e }]; }
+  }
+  return out;
+}
+
 /** Seltenere Regeln, die vor allem auf Commandern stehen. Ergänzt nur, was die Karte noch nicht kann. */
 export function readRare(text: string, name: string, known: Partial<Card>): Partial<Card> {
   const out: Partial<Card> = {}, trig: Trigger[] = [], sinks: NonNullable<Card['sinks']> = [];
@@ -1281,6 +1294,21 @@ export function readRare(text: string, name: string, known: Partial<Card>): Part
   if (has(/flip a coin until you lose a flip[^]*whenever a player wins a coin flip, double [^.]*power/)) turn({ ...attack, dbl: 1 });
   if (has(/whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent/)) out.gear = { up: 0, myriad: 1, auto: 1 };
 
+  // Mana aus dem Angriff für die zweite Hauptphase.
+  if (has(/equipped creature (?:deals combat damage to a player|attacks), [^.\n]*untap all lands you control|enchanted creature [^.\n]*whenever this creature attacks, untap all lands you control/)) out.relight = 'gear';
+  else if (has(/whenever one or more creatures you control deal combat damage to a player, [^.\n]*untap all lands you control/)) out.relight = 'team';
+  else if (has(/whenever [^,.\n]* (?:deals combat damage to a player|attacks), untap all lands you control/)) out.relight = 'self';
+  if (has(/whenever [^,.\n]* attacks, add x mana in any combination of colors, where x is the total power of attacking creatures/)) turn({ ...attack, coins: 1, by: 'force' });
+  if (has(/whenever one or more creatures you control attack, add that much mana/)) turn({ war: 1, coins: 1, by: 'Creature' });
+
+  // Karten, die erst mit der Zeit oder mit vielen Kreaturen stark werden.
+  if (find(/if one or more creature tokens would be created under your control, that many (\d+)\/\d+ [^.]*creature tokens[^.]* are created instead/)) out.divine = Number(m![1]);
+  if (find(/at the beginning of each opponent's end step, if you didn't lose life this turn, you may put a quest counter[^]*\n((?:\{[^}]+\})+): create an? (\d)\/\d \w+ (\w+) creature token[^.]*\. activate only if [^.]* has (\w+) or more quest counters/)) {
+    sinks.push([price(m![1]), 0, { bodies: 1, power: Number(m![2]), kin: cap(m![3]) }]);
+    out.ascends = num(m![4]);
+  }
+  if (find(/((?:\{[^}]+\})+), \{t\}: create a token that's a copy of a card exiled with this artifact\. it gains haste\. exile it/)) turn({ tap: 1, fee: price(m![1]), raise: [1, 99, 99], brief: 1 });
+  if (find(/((?:\{[^}]+\})+), \{t\}: search your library for a land card, reveal it, put it into your hand, then shuffle\. activate only if an opponent controls more lands than you/)) turn({ tap: 1, fee: price(m![1]), plow: 1 });
   // Token und Karten.
   if (has(/create a number of food tokens equal to the number of nontoken creatures you had enter/)) trig.push({ on: 'etb', of: '', food: 1 });
   if (find(/(?:^|\n)\{(\d)\}, return a land you control to its owner's hand: create an? (\d)\/\d/)) sinks.push([Number(m![1]) + 1, 0, { bodies: 1, power: Number(m![2]) }]);

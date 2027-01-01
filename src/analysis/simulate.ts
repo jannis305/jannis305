@@ -327,6 +327,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     let encores = 0, streak = 0, replay = false, stealth = 99, rocks = 0, flashy = false;
     const wakers: Card[] = [];
     /** Karten im Spiel, die jeden Zug suchen, und wie oft sie es in diesem Zug schon getan haben. */
+    const relighters: Card[] = [], ascenders: Card[] = [], marks1 = new Map<Card, number>();
+    let divine = 0, lastLife = 40;
     const flingers: Card[] = [], probers: Card[] = [], probed = new Map<Card, number>();
     const wakeful = (type: string) => wakers.some((c) => c.wakes === 'all' || (c.wakes !== 'Land' && type.includes(c.wakes!)));
     /** Karten in allen gegnerischen Bibliotheken nach der Starthand. */
@@ -1004,7 +1006,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       }
       if (t.ghost) { while (n > 0 && haunt(t.ghost, t.on === 'toss')) n--; if (n < 1) return; }
       const many = (t.bodies ?? 0) * n * tokenTimes * (t.tall ? 1 : k);
-      const force = (t.late && lands >= t.late[0] ? t.late[1] * (t.bodies ?? 1) : t.power ?? 0) * k;
+      const might1 = (t.late && lands >= t.late[0] ? t.late[1] * (t.bodies ?? 1) : t.power ?? 0) * k, force = t.bodies && divine ? Math.max(might1, divine * t.bodies * (t.tall ? 1 : k)) : might1;
       // Scute Swarm: Ab sechs Ländern verdoppelt sich der Schwarm.
       if (t.splits && lands >= 6) {
         const born2 = Math.min(200, (split.get(t) ?? 1) * n * tokenTimes);
@@ -1215,7 +1217,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       // Vom Zufall abhängige Fähigkeiten erst, wenn die Hand das Mana nicht braucht.
       const held = [...hand, ...waiting].reduce((x, c) => x + (!c.land && !c.counter && cost(c) <= mana ? cost(c) : 0), 0);
       for (let i = 0; i < 6 && sinks.length; i++) {
-        const able = sinks.filter((s) => s.price <= mana && !(s.tap && sunk.has(s)) && (!first || s.e.seek || (s.e.peek && held < s.price)) && (!/Creature/.test(s.card.type) || (bodies.includes(s.card) || (freshBodies.includes(s.card) && (!s.tap || haste || quick || booted(s.card))))) && gain(s.e) > 0)
+        const able = sinks.filter((s) => s.price <= mana && (!s.card.ascends || (marks1.get(s.card) ?? 0) >= s.card.ascends) && !(s.tap && sunk.has(s)) && (!first || s.e.seek || (s.e.peek && held < s.price)) && (!/Creature/.test(s.card.type) || (bodies.includes(s.card) || (freshBodies.includes(s.card) && (!s.tap || haste || quick || booted(s.card))))) && gain(s.e) > 0)
           .sort((a, b) => gain(b.e) / Math.max(1, b.price) - gain(a.e) / Math.max(1, a.price))[0];
         if (!able) return;
         sunk.add(able); mana -= able.price;
@@ -1370,6 +1372,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       storming = drawn = burnNow = busy = overrun = back = flares = drew = 0; plague = false;
       power = Math.max(0, power - surplus); surplus = 0; swole.clear(); struck.clear(); times = strikes;
       dash = twin = stormed = false; chants = echoing = 0;
+      // Luminarch Ascension: Wer angegriffen wurde, bekommt von diesem Gegner keine Marke.
+      for (const c of ascenders) marks1.set(c, (marks1.get(c) ?? 0) + Math.max(0, life < lastLife ? rivals - 1 : rivals));
       counted.clear();
       tapped = undefined;
       // Seit einem früheren Zug im Spiel: Irgendwer zaubert oder greift an.
@@ -1508,6 +1512,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.encore) encores += c.encore;
         if (c.ninjas) stealth = Math.min(stealth, c.ninjas);
         if (c.wakes) wakers.push(c);
+        if (c.relight) relighters.push(c);
+        if (c.ascends) { ascenders.push(c); marks1.set(c, 0); }
+        if (c.divine) divine = Math.max(divine, c.divine);
+        if (c.onslaught) twin = true;
         if (c.flash === 2) flashy = true;
         if (/Artifact/.test(c.type)) rocks += dork(c);
         if (c.strip) strip(taken(c.strip));
@@ -1633,7 +1641,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
         if (c.bloom && c.ramp) { bloomers.push(c); if (!c.ripens) if (haste || quick || !/Creature/.test(c.type)) mana += blooms(c); }
         if (c.overrun) overrun = c.overrun < 0 ? -1 : Math.max(overrun, c.overrun);
-        if (c.bodies && !c.flock) { born(c.kin, c.bodies * tokenTimes); freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; entered(c.kin ?? '', c.bodies * tokenTimes, 1, true); }
+        if (c.bodies && !c.flock) { born(c.kin, c.bodies * tokenTimes); freshTokens += c.bodies * tokenTimes; fresh += tokenTimes > 1 ? (c.power ?? 0) * (tokenTimes - 1) : 0; if (divine) fresh += Math.max(0, divine * c.bodies - (/Creature/.test(c.type) ? c.bodies : c.power ?? 0)) * tokenTimes; entered(c.kin ?? '', c.bodies * tokenTimes, divine || 1, true); }
         for (let i = 0; i < (c.lays ?? 0); i++) landed();
         if (/Creature/.test(c.type)) entered(c.type, 1, c.power, false, c);
         else if (!/Instant|Sorcery/.test(c.type)) arrive(c.type, 1, false, c);
@@ -1667,7 +1675,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.walk) { const w = { card: c, loyal: c.walk[0] }; walkers.push(w); activate(w); }
         relend();
         if (c.swell !== undefined) swell = c.swell;
-        else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.twice && !c.trig?.some((t) => t.phase || t.hulk) && !c.anthem && !c.pump && !c.quest) boost = true;
+        else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.onslaught && !c.twice && !c.trig?.some((t) => t.phase || t.hulk) && !c.anthem && !c.pump && !c.quest) boost = true;
         if (c.freebie !== undefined) freebie = c.freebie;
         if (c.flicker === 2) flickers++;
         if (c.dig) digger = c;
@@ -2044,6 +2052,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (c.x?.find || (c.gear && c.gear.equip === undefined && !ready)) return false;
           if (c.storm && storming < 3 && turn < 12) return false;
           if (post && (c.overrun || c.aims)) return false;
+          // Akroma's Will: nur für einen großen Angriff, sonst bleibt es als Schutz auf der Hand.
+          if (c.onslaught) { if (post || twin) return false; const x = assault(mana - cost(c)); return x >= 14 || damage + 2 * x >= goal; }
           if (c.wheel) return hand.length <= 4 || trigs.some((t) => t.on === 'toss' || t.on === 'strip' || (t.on === 'draw' && !t.nth));
           if (c.toss && hand.length < 2) return false;
           if (c.burst && !c.trig && (c.draw ?? 0) < 1 && thrifty(c)) return false;
@@ -2296,6 +2306,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (returning.length) { hand.push(...returning); say(`Back to hand: ${returning.map(front).join(', ')}`); returning = []; }
       // Zweite Hauptphase, wenn der Angriff Mana, Karten oder Länder gebracht hat, z. B. Ancient Copper Dragon.
       if (pumps) mana -= pumping;
+      if (!won && relighters.some((c) => board.has(c.id) && (c.relight === 'team' ? team() > 0 : c.relight === 'gear' ? front1 && gears.includes(c) : bodies.includes(c) || (freshBodies.includes(c) && (haste || c.swift))))) {
+        const x = Math.min(lands, Math.floor(Math.max(0, sources - mana)));
+        if (x > 0) { mana += x; say(`Untaps ${x} land${x === 1 ? '' : 's'}`); }
+      }
       if (!won && damage < goal && (life > 0 || !table) && (mana > (pumps ? 0 : unspent) + 0.5 || hand.length > held1 || drops > drops1)
         && ((drops > 0 && hand.some((c) => c.land)) || [...hand, ...waiting].some((c) => !c.land && !c.counter && cost(c) <= mana && payable(c)))) { main(true); if (table) sync(); }
       // Unbenutzte Schätze bleiben liegen.
@@ -2352,6 +2366,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       for (const c of fading) if (board.delete(c.id)) { leave(c); relics.push(c); }
       if (sated && hand.length > 7) { hand.sort((a, b) => staying(b) - staying(a)); for (const c of hand.splice(7)) if (/Creature/.test(c.type)) grave.push(c); else if (!c.land && !/Instant|Sorcery/.test(c.type)) relics.push(c); }
       sated = false;
+      lastLife = life;
       replay = encores > 0 && !won;
       if (replay) {
         encores--; turn--;
@@ -2502,7 +2517,7 @@ const MINE: Omit<Trigger, 'on' | 'of'>[] = [{}, { coins: 1, gold: 1 }, { per: 1,
 const UNDERCITY: Omit<Trigger, 'on' | 'of'>[] = [{ cards: 1 }, { power: 2 }, { per: 5, hit: 5 }, { cards: 1 }, { bodies: 1, power: 6 }];
 
 const front = (c: Card) => c.name.split(' // ')[0];
-const STEADY = ['venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
+const STEADY = ['relight', 'divine', 'ascends', 'venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
   'doubleTokens', 'cheaper', 'lends', 'twin', 'flock', 'burn', 'loot', 'draw', 'power', 'grow', 'ramp', 'arms', 'stash', 'encore', 'ninja', 'ninjas', 'star', 'prism', 'flat', 'walk', 'cascade', 'grants', 'myriad', 'doubleX', 'maker', 'hoard', 'baker', 'pantry', 'quest', 'awaken', 'gratis', 'even', 'banner', 'sinks', 'spend', 'sale', 'raze', 'tithe', 'wins', 'revive', 'piles', 'toss', 'wheel', 'saga', 'chatter', 'stirs', 'forges', 'broods', 'unbury', 'recast', 'blitz', 'affin', 'storms', 'casualty', 'feast', 'evokes', 'rises', 'undying', 'eases', 'staff', 'mimic', 'prolific', 'keeps', 'smelt', 'topcast'] as const satisfies readonly (keyof Card)[];
 /** Mana, das eine Karte jeden Zug selbst macht. */
 const dork = (c: Card) => (c.flow || c.lays ? 0 : c.ramp ?? 0);

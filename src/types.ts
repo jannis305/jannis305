@@ -514,6 +514,14 @@ export interface Card {
   /** Mutate-Kosten und was beim Mutieren zurückkommt. */
   mutate?: number;
   mutRaise?: Raise;
+  /** Enttappt beim Angriff alle eigenen Länder, das Mana geht in die zweite Hauptphase: je nach eigener Kreatur, Träger oder Team. */
+  relight?: 'self' | 'gear' | 'team';
+  /** Zauber, der allen eigenen Kreaturen für einen Zug Double Strike gibt (Akroma's Will). */
+  onslaught?: 1;
+  /** Eigene Kreaturen-Token haben diese Stärke (Divine Visitation). */
+  divine?: number;
+  /** Die Fähigkeit in `sinks` geht erst mit so vielen Marken. Je Gegner und Runde kommt eine dazu, wenn er keinen Schaden macht (Luminarch Ascension). */
+  ascends?: number;
   /** Opfert eine Kreatur für Schaden in Höhe ihrer Stärke (Jarad, Brion Stoutarm): [Mana, 1 = tappt, 1 = trifft jeden Gegner, Kreaturentyp]. */
   fling?: [number, 0 | 1, 0 | 1, string];
   /** Opfert beliebig viele Kreaturen ohne Kosten. Zahl = Mana je Opfer, 'mill' = Karten nach Stärke. */

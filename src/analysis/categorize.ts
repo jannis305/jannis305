@@ -1,7 +1,7 @@
 import { readAnswers } from './answers';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readBackground, readHunt, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
+import { readBackground, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { readLock, staxLevel, tapsOwn } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -304,7 +304,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/is put into a graveyard from anywhere, (?:its owner shuffles|shuffle) (?:their|your) graveyard into (?:their|your) library/.test(text)) c.reshuffles = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell), isLand ? {} : readSpells(text, isSpell));
-  if (!isSpell) Object.assign(c, readRare(text, raw.name, c));
+  Object.assign(c, isSpell ? readOneShot(text) : readRare(text, raw.name, c));
+  if (c.onslaught) c.finisher = Math.max(c.finisher ?? 0, 0.7);
   if (lent?.gear) c.gear = lent.gear;
   if (c.bolster && c.bolster[2] < 0) c.bolster[2] = c.mv;
   if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
@@ -315,7 +316,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
   if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
   // Mana über Schätze oder zusätzliche Länder statt jeden Zug von selbst.
-  if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.trig?.some((t) => t.coins || t.lay))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
+  if (!isLand && (!taps || isSpell || /create/.test(taps[0])) && (c.acres || c.stash || c.relight || c.trig?.some((t) => t.coins || t.lay))) { c.ramp ??= 1; c.flow = 1; delete c.lays; }
   // Die grobe Token-Schätzung weicht der genauen Zahl.
   if (c.sprout) { if (isCreature) c.power = Number.isFinite(power) ? power : 2; else delete c.power; delete c.bodies; delete c.flock; }
   if (raw.layout === 'adventure' || /exile [^.]*\.[^\n]*(?:you may (?:play|cast)|may be cast)|\b(?:foretell|plot|suspend|airbend|cascade|discover|warp)\b|hideaway/.test(text)) c.impulse = 1;
