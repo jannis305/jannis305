@@ -97,3 +97,26 @@ describe('Tappen ohne Angriff', () => {
     expect(first(car)).toBeLessThan(first({ ...car, seats: undefined }) - 0.2);
   });
 });
+
+describe('Kaalia of the Vast', () => {
+  const turns = (x: Entry[], seed: number) => play(['Kaalia of the Vast'], [['Plains', 13], ['Swamp', 13], ['Mountain', 13], ...x], 1, seed).example.map((t) => t.events);
+  it('hebt den teuersten Dragon für den Gratis-Angriff auf', () => {
+    let free = 0, paid = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const games = turns([['Shivan Dragon', 20], ['Gray Ogre', 40]], seed), from = games.findIndex((e) => e.some((x) => x.startsWith('Commander'))) + 1;
+      if (!from) continue;
+      for (const e of games.slice(from)) {
+        if (e.some((x) => x.startsWith('Free: Shivan Dragon'))) free++;
+        else if (e.includes('Cast Shivan Dragon')) paid++;
+      }
+    }
+    expect(free).toBeGreaterThan(30);
+    // Für volles Mana kommt ein Dragon nur zusätzlich zu dem, der gratis angreift.
+    expect(paid).toBe(0);
+  });
+  it('greift mit Lightning Greaves sofort an', () => {
+    const atOnce = (x: string) => Array.from({ length: 30 }, (_, seed) => turns([['Shivan Dragon', 30], [x, 30]], seed)).filter((g) => g.some((e) => e.some((y) => y.startsWith('Commander')) && e.some((y) => y.startsWith('Free: ')))).length;
+    expect(atOnce('Lightning Greaves')).toBeGreaterThan(20);
+    expect(atOnce('Gray Ogre')).toBe(0);
+  });
+});

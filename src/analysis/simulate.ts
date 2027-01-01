@@ -182,6 +182,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
   /** Anteil der Zauber, die vermutlich aus dem Exil kommen. */
   const exiled = Math.min(0.7, lib.filter((c) => c.impulse).length / Math.max(1, spells.length));
   const healing = [...lib, ...deck.commanders].some((c) => c.nuke || c.wins?.[0] === 'life' || c.trig?.some((t) => t.on === 'gain' || t.by === 'life' || t.min?.[1] === 'life'));
+  const givers = [...lib, ...deck.commanders].some((c) => c.trig?.some((t) => t.put && t.on === 'turn'));
   const growing = [...lib, ...deck.commanders].some((c) => c.star);
   // Zauber auf eigene Kreaturen warten auf den Commander, der sie belohnt.
   const saves = deck.commanders.some((c) => c.fan || c.refund || c.trig?.some((t) => t.on === 'aim'));
@@ -530,7 +531,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       return goal && l.hit * 3 >= goal ? goal : 0;
     };
     const wear = (c: Card) => { gears.push(c); say(`${/Aura/.test(c.type) ? 'Enchant' : 'Equip'} ${front(carrier()!)} with ${front(c)}`); };
-    const awake = (c: Card) => !/Creature/.test(c.type) || haste || quick || !freshBodies.includes(c);
+    /** Trägt Lightning Greaves oder Ähnliches: darf sofort angreifen und tappen. */
+    const booted = (c: Card) => gears.some((g) => g.gear!.haste) && c === carrier();
+    const awake = (c: Card) => !/Creature/.test(c.type) || haste || quick || !freshBodies.includes(c) || booted(c);
     /** So viel Mana macht die beste Manakreatur. */
     const bestDork = () => [...bodies, ...freshBodies].reduce((x, c) => (dork(c) && awake(c) ? Math.max(x, dork(c) + (c.bloom ? blooms(c) : 0)) : x), 0);
     const dorkMana = (t = 'Creature') => [...bodies, ...freshBodies].reduce((x, c) => (dork(c) && awake(c) && c.type.includes(t) ? x + dork(c) + (c.bloom ? blooms(c) : 0) : x), 0);
@@ -857,7 +860,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (t.explore) for (let i = t.explore < 0 ? Math.min(8, Math.round(team() + freshBodies.length)) : n; i > 0; i--) { if (rand() < 0.4) extraCard(); else power++; }
       if (t.perRival) n *= rivals;
       if (t.put) {
-        const big = hand.filter((x) => (/Creature/.test(x.type) || (t.put!.includes('Artifact') && !x.land)) && (!t.put!.length || t.put!.some((k) => x.type.includes(k)))).sort((a, b) => b.mv - a.mv)[0];
+        const big = gift(t);
         if (big) {
           take(big); say(`Free: ${front(big)}`); via('put', () => place(big));
           if (t.brief && !/Instant|Sorcery/.test(big.type)) lunge(big);
@@ -1076,7 +1079,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       // Vom Zufall abhängige Fähigkeiten erst, wenn die Hand das Mana nicht braucht.
       const held = [...hand, ...waiting].reduce((x, c) => x + (!c.land && !c.counter && cost(c) <= mana ? cost(c) : 0), 0);
       for (let i = 0; i < 6 && sinks.length; i++) {
-        const able = sinks.filter((s) => s.price <= mana && !(s.tap && sunk.has(s)) && (!first || s.e.seek || (s.e.peek && held < s.price)) && (!/Creature/.test(s.card.type) || (bodies.includes(s.card) || (freshBodies.includes(s.card) && (!s.tap || haste || quick)))) && gain(s.e) > 0)
+        const able = sinks.filter((s) => s.price <= mana && !(s.tap && sunk.has(s)) && (!first || s.e.seek || (s.e.peek && held < s.price)) && (!/Creature/.test(s.card.type) || (bodies.includes(s.card) || (freshBodies.includes(s.card) && (!s.tap || haste || quick || booted(s.card))))) && gain(s.e) > 0)
           .sort((a, b) => gain(b.e) / Math.max(1, b.price) - gain(a.e) / Math.max(1, a.price))[0];
         if (!able) return;
         sunk.add(able); mana -= able.price;
@@ -1122,6 +1125,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const fits = (t: Trigger, c: Card) => (!t.heavy || c.mv + (c.cost?.includes('{X}') ? lastX : 0) >= t.heavy) && fitsType(t, c);
     const fitsType = (t: Trigger, c: Card) => !t.of || (t.of === '{X}' ? Boolean(c.cost?.includes(t.of)) : (t.of === 'spell' ? /Instant|Sorcery/.test(c.type) : t.of === 'noncreature' ? !/Creature/.test(c.type) : t.of.split('|').some((k) => isOf(c, k))));
     /** Heroic: Ein Zauber zielt auf eine Kreatur, am liebsten auf den Commander. */
+    /** Was eine Karte wie Kaalia gratis aus der Hand ins Spiel bringt: das Teuerste, was passt. */
+    const gift = (t: Trigger): Card | undefined => hand.filter((x) => (/Creature/.test(x.type) || (t.put!.includes('Artifact') && !x.land)) && (!t.put!.length || t.put!.some((k) => x.type.includes(k)))).sort((a, b) => b.mv - a.mv)[0];
     const aimed = () => {
       const own = trigs.filter((t) => t.on === 'aim' && t.of);
       const target = own.map((t) => source.get(t)!).sort((a, b) => Number(cmdIds.has(b.id)) - Number(cmdIds.has(a.id)))[0];
@@ -1598,6 +1603,11 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         later = new Set(near.filter((x) => x.missing === bestMissing + 1).flatMap((x) => x.lack));
         // Combo-Teile, die nur einmal wirken, warten auf die anderen: Demonic Consultation, Thassa's Oracle.
         const held = new Set(turn < 12 ? near.flatMap((x) => x.ids).filter((id) => oneShot.has(id)) : []);
+        // Was gleich gratis angreift, wird nicht für volles Mana gespielt.
+        if (givers) for (const t of trigs) if (t.put && t.on === 'turn') {
+          const from = source.get(t), big = from && (haste || !freshBodies.includes(from) || booted(from)) ? gift(t) : undefined;
+          if (big) held.add(big.id);
+        }
         /** Sucht das fehlende Combo-Teil, sonst die beste Karte, die der Text erlaubt. */
         const search = (tutor: Card) => {
           const [kinds, max, min, sure, field] = tutor.hunt ?? ['', 99, 0, 0];
@@ -1845,7 +1855,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           offered('Land Soil', n); resolve({ on: 'now', of: '', ...e }, n);
         }
       }
-      const sick = (c: Card) => !haste && !quick && freshBodies.includes(c);
+      const sick = (c: Card) => !haste && !quick && freshBodies.includes(c) && !booted(c);
       for (let i = freshBodies.filter((c) => c.swaps && sick(c)).length; i < swappers; i++) {
         const out = hand.filter((c) => /Creature/.test(c.type)).sort((a, b) => b.mv - a.mv)[0];
         if (!out) break;
@@ -1936,7 +1946,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       };
       // Food essen, wenn eine Karte auf gewonnenes Leben wartet.
       while (foods >= 1 && mana >= 2 && trigs.some((t) => t.on === 'gain' || (t.min?.[1] === 'life' && healed < t.min[0]))) { foods--; mana -= 2; heal(3); offered('Food Artifact Token'); }
-      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) + (t.taps ? Math.min(seated(), freshBodies.filter((c) => isOf(c, t.of)).length) : 0) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
+      for (const t of [...trigs]) if (t.on === 'turn') { if (busyBoss?.trig?.includes(t) && t.fight) continue; if (t.fight && !haste && freshBodies.some((c) => c.trig?.includes(t) && !booted(c))) continue; if (t.tap && freshBodies.some((c) => sick(c) && c.trig?.includes(t))) continue; if (t.many) { const n = reaped(t); if (n > 0) resolve(t, Math.min(20, n)); } else if (!t.rivals) { resolve(t); if (t.tap && wakers.length && wakeful(source.get(t)?.type ?? '')) for (let i = 0; i < rivals; i++) resolve(t); } else if (turn > 1 && !replay) { const often = (t.rivals * rivals) / DATA_RIVALS; for (let n = Math.floor(often + rand() * (often % 1 ? 1 : 0)); n > 0; n--) resolve(t); } } else if (t.on === 'attacker') { const n = t.of[0] === '!' ? team() - count(t.of.slice(1), false) : t.of ? among(t.of) + (t.taps ? Math.min(seated(), freshBodies.filter((c) => isOf(c, t.of)).length) : 0) : t.strong || t.weak ? bodies.filter((c) => size(c) + anthem >= (t.strong ?? 0) && size(c) + anthem <= (t.weak ?? 99)).length + (t.weak && 1 + anthem <= t.weak ? tokens : 0) : team(); if (n) resolve(t, Math.min(t.weak ? 20 : 6, n)); }
       // Bello: große Artefakte und Verzauberungen greifen an und ziehen Karten.
       for (const { stirs } of stirrers) {
         const n = [...board].filter((id) => { const c = cardById.get(id); return c && stirred(c, stirs![0]); }).length, x = n * (stirs![1] + anthem + flares);
