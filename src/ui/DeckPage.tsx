@@ -22,6 +22,7 @@ import type { Impact, Impacts } from '../analysis/cardImpact';
 import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
 import { CardList } from './CardList';
+import { OpeningHand } from './OpeningHand';
 import { TestGame } from './TestGame';
 
 /** Was der Sieg-Turn für das Bracket bedeutet. */
@@ -46,8 +47,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onHand, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onHand: (hand?: string[]) => Promise<number>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view, { before } = saved;
@@ -158,6 +159,8 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} stuck={a.sim.stuck} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
       <CardList resolved={resolved} />
+
+      <OpeningHand key={`hand ${saved.id} ${a.sim.players} ${saved.text}`} deck={view.deck} onTest={onHand} />
 
       <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
 

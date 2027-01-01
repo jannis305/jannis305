@@ -199,6 +199,14 @@ button + textarea[readonly] { margin-top: .75rem; }
 .decklist li { display: grid; grid-template-columns: 1.4rem 1fr auto; align-items: center; gap: .3rem; min-height: 2.1rem; border-top: 1px solid var(--line); line-height: 1.25; }
 .decklist .cardname { padding: .45rem 0; }
 .decklist .cardname span { text-decoration: none; }
+.hand { list-style: none; margin: .25rem 0 .75rem; padding: 0; }
+.hand li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem; min-height: 2.5rem; border-top: 1px solid var(--line); line-height: 1.25; }
+.hand .cardname { padding: .6rem 0; }
+.hand .cardname span { text-decoration: none; }
+.hand small { color: var(--quiet); }
+.hand ~ .row + .quiet { margin-top: .75rem; }
+.says { font-size: 1.15rem; }
+.says.keep { color: var(--ok); }
 .qty { color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }
 .turns { list-style: none; margin: 0; padding: 0; }
 .turns > li { position: relative; display: grid; grid-template-columns: 2rem 1fr; gap: .75rem; padding-bottom: 1rem; }

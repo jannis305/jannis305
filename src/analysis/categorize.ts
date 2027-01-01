@@ -345,6 +345,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     if (/if x is \d+ or more[^.]*[^]*untap up to five lands/.test(text)) delete c.rewind;
     if (x.ramp && !isCreature) { delete c.lays; delete c.rewind; }
   }
+  // Skullclamp zieht nur, wenn jemand dafür bezahlt und stirbt.
+  const clamp = /equipped creature gets \+\d+\/-1\b[^]*whenever equipped creature dies, draw (\w+) cards?[^]*(?:^|\n)equip \{(\d)\}/m.exec(text);
+  if (clamp) { c.clamp = [Number(clamp[2]), clamp[1] === 'two' ? 2 : 1]; c.draw = 1.5; c.trig = c.trig?.filter((t) => !t.cards); if (!c.trig?.length) delete c.trig; }
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout || t.xp || t.lay)) delete c.grow;

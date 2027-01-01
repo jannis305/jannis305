@@ -1,4 +1,5 @@
 import { cardImpact } from '../analysis/cardImpact';
+import { openingTurn } from '../analysis/opening';
 import { GAMES, simulate } from '../analysis/simulate';
 import { addGame, emptyStats, podTable, type PodEntry, type ReadyDecks } from '../analysis/podGame';
 import { measurePace, podShares } from '../analysis/pace';
@@ -23,10 +24,12 @@ function work(job: Job) {
   return measurePace(job.pace, job.from, (b) => pools.get(b)!, ready);
 }
 
-interface DeckJob { id: number; deck: Deck; players: number; impact?: boolean; pool?: Card[] }
+interface DeckJob { id: number; deck: Deck; players: number; impact?: boolean; pool?: Card[];
+  /** Eine Starthand. Leer: eine neue nach dem Gratis-Mulligan. */
+  hand?: string[] }
 self.onmessage = (e: MessageEvent<DeckJob | { id: number; job: Job } | { seats: PodEntry[]; games: number }>) => {
   if ('seats' in e.data) { playTable(e.data.seats, e.data.games); return; }
   if ('job' in e.data) { self.postMessage({ id: e.data.id, result: work(e.data.job) }); return; }
-  const { id, deck, players, impact, pool } = e.data;
-  self.postMessage({ id, result: pool ? suggestCards(deck, pool, players) : impact ? cardImpact(deck, players) : simulate(deck, GAMES, 7, players) });
+  const { id, deck, players, impact, pool, hand } = e.data;
+  self.postMessage({ id, result: hand ? openingTurn(deck, players, hand.length ? hand : undefined) : pool ? suggestCards(deck, pool, players) : impact ? cardImpact(deck, players) : simulate(deck, GAMES, 7, players) });
 };

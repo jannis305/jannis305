@@ -24,7 +24,7 @@ worker.onmessage = (e: MessageEvent<{ id: number; result: unknown }>) => {
   pending.get(e.data.id)?.(e.data.result as never);
   pending.delete(e.data.id);
 };
-const ask = <T>(message: { deck: Deck; players: number; impact?: true; pool?: Card[] }) => new Promise<T>((done) => {
+const ask = <T>(message: { deck: Deck; players: number; impact?: true; pool?: Card[]; hand?: string[] }) => new Promise<T>((done) => {
   pending.set(++nextId, done);
   worker.postMessage({ id: nextId, ...message });
 });
@@ -49,6 +49,9 @@ export async function tryList(saved: SavedDeck, text: string, index: CardIndex, 
 /** Misst, welche Karten das Deck schneller machen. */
 export const impactOf = (view: DeckView, combos: ComboIndex, players: number) =>
   ask<Impacts>({ deck: deckOf(view.saved.name, view.resolved, combos), players, impact: true });
+
+/** Üblicher Siegturn mit dieser Starthand, ohne Angabe mit einer neuen. */
+export const testHand = (view: DeckView, players: number, hand: string[] = []) => ask<number>({ deck: view.deck, players, hand });
 
 /** Sucht Karten, die das Deck schneller machen. */
 export function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex, players: number): Promise<Impact[]> {

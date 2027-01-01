@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tidy } from '../src/analysis/simulate';
+import { prepare, tidy } from '../src/analysis/simulate';
 import { card, events, faster, index, run, type Entry } from './play';
 
 describe('Geteilte Karten und Kopien', () => {
@@ -221,5 +221,29 @@ describe('Sagas und Commander-Mechaniken', () => {
   it('legendäre Token entstehen nur einmal', () => {
     expect(card('Kiora, the Rising Tide').trig?.[0]).toMatchObject({ none: 'Legendary Octopus', min: [7, 'mine'] });
     expect(card('Marit Lage\'s Slumber').trig).toBeUndefined();
+  });
+});
+
+describe('Skullclamp und Ausrüstung', () => {
+  it('liest Preis und Karten, ohne jeden Zug gratis zu ziehen', () => {
+    expect(card('Skullclamp').clamp).toEqual([1, 2]);
+    expect(card('Skullclamp').trig).toBeUndefined();
+    expect(card('Mask of Memory').clamp).toBeUndefined();
+  });
+  /** Zusätzliche Karten nach sechs Zügen, im Schnitt über 40 Partien. Progenitus kommt so früh nie ins Spiel. */
+  const early = (list: Entry[]) => {
+    const { start } = prepare({ name: 'x', combos: [], commanders: [card('Progenitus')], main: list.map(([c, qty]) => ({ card: card(c as string), qty })) }, 4, 7);
+    let sum = 0;
+    for (let g = 0; g < 40; g++) { const game = start(g); for (let t = 0; t < 6; t++) game.step(); sum += game.end().cards; }
+    return sum / 40;
+  };
+  it('zieht nur, wenn eine kleine Kreatur stirbt', () => {
+    expect(early([['Swamp', 40], ['Skullclamp', 20], ['Colossal Dreadmaw', 39]])).toBe(0);
+    expect(early([['Swamp', 40], ['Skullclamp', 20], ['Ornithopter', 39]])).toBe(0);
+    expect(early([['Swamp', 40], ['Skullclamp', 20], ['Memnite', 39]])).toBeGreaterThan(2);
+  });
+  it('Ausrüstung zieht ohne Kreaturen keine Karten', () => {
+    expect(early([['Swamp', 40], ['Mask of Memory', 59]])).toBe(0);
+    expect(early([['Swamp', 40], ['Mask of Memory', 20], ['Memnite', 39]])).toBeGreaterThan(2);
   });
 });
