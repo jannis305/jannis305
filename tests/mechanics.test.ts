@@ -463,3 +463,31 @@ describe('Karten, die Partien entscheiden', () => {
     expect(cards({ ...card('Memnite'), power: 4 })).toBeGreaterThan(cards(card('Memnite')));
   });
 });
+
+describe('Geteilte Karten und Kopien', () => {
+  it('rechnet mit der günstigeren Hälfte', () => {
+    expect(card('Dusk // Dawn').mv).toBe(4);
+    expect(card('Walk-In Closet // Forgotten Cellar')).toMatchObject({ mv: 3, pips: 'G' });
+    expect(card('Wear // Tear')).toMatchObject({ mv: 1, pips: 'W' });
+    // Die teure Hälfte darf nicht zum Preis der billigen gelten.
+    expect(card('Funeral Room // Awakening Hall').raise).toBeUndefined();
+    // Doppelseitige Karten bleiben, wie sie sind.
+    expect(card('Malakir Rebirth // Malakir Mire').mv).toBe(1);
+  });
+  it('liest Token-Kopien', () => {
+    expect(card('Heat Shimmer').now).toEqual({ dupe: ['Creature', 1, 1, 0] });
+    expect(card('Extravagant Replication').trig![0]).toMatchObject({ on: 'turn', dupe: ['Creature', 0, 1, 0] });
+    expect(card('Kiki-Jiki, Mirror Breaker').trig![0]).toMatchObject({ tap: 1, dupe: ['Creature', 1, 1, 0] });
+    expect(card('Helm of the Host').trig![0]).toMatchObject({ dupe: ['Creature', 2, 1, 1] });
+    expect(card('Growing Ranks').trig![0]).toMatchObject({ dupe: ['Token', 0, 1, 1] });
+    expect(card('Scute Swarm').trig!.some((t) => t.dupe)).toBe(false);
+    expect(card('Ratadrabik of Urborg').trig?.some((t) => t.dupe) ?? false).toBe(false);
+    expect(card('Renewed Solidarity').doubleTokens).toBe(1);
+    expect(card('Fervent Charge').trig![0]).toMatchObject({ war: 1, flare: 2 });
+  });
+  it('gewinnt mit Kopien früher', () => {
+    const list = (key: Entry): Entry[] => [['Forest', 45], ['Ancient Bronze Dragon', 25], key];
+    const turns = (dupe: boolean) => run('Marwyn, the Nurturer', list([{ ...card('Extravagant Replication'), pips: '', mv: 3, ...(!dupe && { trig: undefined }) }, 29])).typical;
+    expect(turns(true)).toBeLessThan(turns(false));
+  });
+});

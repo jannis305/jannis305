@@ -77,6 +77,8 @@ export interface Trigger {
   src?: 'exile' | 'grave' | 'away' | 'put';
   /** Nur bei Zaubern ab diesem Manawert. */
   heavy?: number;
+  /** Token-Kopien: wovon (beste Kreatur, bester Token, sie selbst), 0 = bleibt, 1 = nur diesen Zug mit Haste, 2 = bleibt und hat Haste, wie viele, 1 = auch von Legenden. */
+  dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
   /** Nur Kreaturen mit mindestens (`strong`) oder höchstens (`weak`) so viel Stärke. */
   strong?: number;
   weak?: number;

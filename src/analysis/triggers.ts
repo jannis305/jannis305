@@ -191,6 +191,12 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (!/food token or a treasure/.test(e) && (m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?food tokens?/.exec(e))) out.food = Math.min(5, num(m[1]));
   if ((m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?clue tokens?|\binvestigate(?:( twice)|(?= for each| x times)|)/.exec(e))) out.clue = m[1] ? Math.min(5, num(m[1])) : m[2] ? 2 : 1;
   if (/put that card into your hand/.test(e)) out.cards = 1;
+  if (/\bpopulate\b/.test(e)) out.dupe = ['Token', 0, 1, 1];
+  else if ((m = /create (an?|x|two|three) (?:tapped )?(?:and attacking )?tokens?(?: tapped and attacking)? (?:that's|that are) (?:a )?cop(?:y|ies) of (?:up to one )?([^,."]*)([^]*)/.exec(e)) && !/opponent|\binstead\b|artifact token|creature card/.test(m[2]) && !/for each creature token you control/.test(e)) {
+    const what = /token you control/.test(m[2]) ? 'Token' : /^(?:an)?(?:other )?target [\w ]*(?:creature|permanent|elemental|elf|villain)|^(?:that|equipped|enchanted) creature/.test(m[2]) ? 'Creature' : /^this creature/.test(m[2]) ? 'self' : null;
+    const brief = /(?:sacrifice|exile) (?:it|that token|this token|them|those tokens|the tokens?)\b/.test(m[3]);
+    if (what) out.dupe = [what, brief ? 1 : /\bhaste\b/.test(m[3]) || /attacking/.test(m[0].slice(0, 60)) ? 2 : 0, Math.min(3, num(m[1])), /(?:isn't|not) legendary/.test(m[3]) ? 1 : 0];
+  }
   if ((m = /\bdiscover (\d+)/.exec(e))) out.find = Number(m[1]);
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
@@ -272,7 +278,7 @@ function loot(e: string): [number, 0 | 1] | undefined {
 }
 
 /** Kosten wie „{2}{W}“ als Zahl. */
-const price = (x: string) => [...x.matchAll(/\{([^}]+)\}/g)].reduce((s, m) => s + (Number(m[1]) || (m[1] === '0' ? 0 : 1)), 0);
+export const price = (x: string) => [...x.matchAll(/\{([^}]+)\}/g)].reduce((s, m) => s + (Number(m[1]) || (/^[0X]$/i.test(m[1]) ? 0 : 1)), 0);
 
 /** Ausrüstung, Auren, Pump-Zauber und Kreaturen, die davon leben. */
 function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
@@ -495,6 +501,10 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
       if (/create a 0\/0 [^.]*token, then put x \+1\/\+1 counters on it/.test(m[2])) Object.assign(what, { bodies: 1, power: 1, tall: 1, by: 'x' });
       else if (/put x \+1\/\+1 counters on/.test(m[2])) Object.assign(what, { power: 1, by: 'x' });
     }
+    // Kopien der eintretenden Kreatur macht schon `mirror`, von sterbenden bleibt nur ein kleiner Rest.
+    if (what.dupe && (/dies/.test(m[1]) || (when?.on === 'etb' && /copy of that creature/.test(m[2])) || when?.rivals)) { delete what.dupe; if (Object.keys(what).join() === 'fee') delete what.fee; }
+    const charge = when && /creatures? you control attacks?$/.test(m[1]) && /^(?:it|they) gets? \+(\d)\/\+\d until end of turn(?! for each)/.exec(m[2]);
+    if (charge) { trig.push({ on: 'turn', of: '', war: 1, flare: Number(charge[1]) }); continue; }
     if (/for each opponent(?! who)/.test(m[2]) && (what.bodies || what.power || what.cards)) what.perRival = 1;
     if (when?.on === 'gain' && /loses? that much life|deals? that much damage/.test(m[2])) { delete what.hit; delete what.per; what.might = 1; what.drain = 1; }
     if (/if you control six or more lands, create a token that's a copy of this creature instead/.test(m[2])) what.splits = 1;
@@ -540,8 +550,12 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
   const tap = isSpell ? null : /(?:^|\n)(?:\{[\dwubrg]\}, )?\{t\}: ([^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
+  delete tapped.dupe;
   if (tapped.coins && /^(?:choose|add)/.test(tap![1])) delete tapped.coins;
   if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped });
+  const copies = isSpell ? null : /(?:^|\n)(?:((?:\{[^}t]+\})+), )?\{t\}(?:, discard a card)?: ([^\n]*copy of[^\n]*)/.exec(text);
+  const copied = copies && effect(copies[2]).dupe;
+  if (copied) trig.push({ on: 'turn', of: '', tap: 1, dupe: copied, ...(copies[1] ? { fee: price(copies[1]) } : {}) });
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
@@ -602,7 +616,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   }
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
-  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; }
+  if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.dupe && !/destroy|exile|create x/.test(once.split(/cop(?:y|ies) of/)[0])) out.now = { ...out.now, dupe: e.dupe }; }
   const toxic = isSpell ? null : /(?:^|\n|, )toxic (\d+)/.exec(text);
   if (toxic) out.toxic = Number(toxic[1]);
   // Fähigkeiten von Ländern und Artefakten mit Proliferate zählen einmal pro Zug.
@@ -652,7 +666,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     else if (/noncombat damage less than/.test(boost[1])) out.least = 4;
   }
   if (/additional combat phase/.test(text) && !isSpell && /whenever|at the beginning/.test(text)) out.twice = 1;
-  if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)/.test(text) && !isSpell) out.doubleTokens = 1;
+  if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)|for each token you control (?:of the chosen type )?that entered this turn, create a token that's a copy/.test(text) && !isSpell) out.doubleTokens = 1;
   const less = isSpell ? null : /(?:^|\n)(?:([\w ,]+?) )?spells (?:you cast )?(of the chosen type )?cost ((?:\{[\dwubrgx]\})+)[^.\n]*?less to cast([^.\n]*)/.exec(text);
   if (less && !/that target|if /.test(less[4]) && !/other than yours|as long as/.test(less[1] ?? '')) {
     const what = less[2] ? [/choose a creature type/.test(text) ? 'tribe' : 'kind']

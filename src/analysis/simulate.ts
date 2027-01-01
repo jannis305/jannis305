@@ -545,6 +545,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (t.strip) strip(taken(t.strip) * n);
       if (t.venom) poison(doses(t.venom) * n);
       if (t.proliferate) spread(t.proliferate * n);
+      if (t.dupe) dupe(t, Math.min(4, n * k));
       if (t.rout) rout(t.rout, n * k);
       if (t.dbl) for (let i = Math.min(8, n); i > 0; i--) swell2(t);
       if (t.loot) for (let i = 0; i < n; i++) raid(t.loot);
@@ -587,6 +588,34 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       power += (t.each ?? 0) * team() * more;
       if (t.heal && t.on !== 'gain') for (let i = 0; i < Math.min(n, 10); i++) heal(t.heal * k);
       for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < 5; i++) { drawn++; extraCard(); }
+    };
+    /** Token-Kopien einer Kreatur: 1 = nur für diesen Zug, 2 = bleiben und greifen sofort an. */
+    const duplicate = (c: Card, n: number, mode: 0 | 1 | 2) => {
+      n *= tokenTimes;
+      const force = size(c) * (c.double ? 2 : 1) * n;
+      say(`Copies ${front(c)}`);
+      if (mode) { power += force; if (mode === 1) surplus += force; else { tokens += n; kinOld[c.type] = (kinOld[c.type] ?? 0) + n; } }
+      else { freshTokens += n; fresh += force; born(c.type, n); }
+      if (mode !== 1) {
+        sources += dork(c) * n; anthem += (c.anthem ?? 0) * n;
+        for (const t of c.trig ?? []) if (!idles(t)) { const x = { ...t }; trigs.push(x); source.set(x, c); }
+      }
+      entered(c.type, n, c.power, true);
+      if (c.draw && c.draw < 1.5) for (let i = Math.round(c.draw * 2) * n; i > 0; i--) extraCard();
+      if (c.burn) burn(c.burn[0], c.burn[1], n);
+    };
+    const dupe = (t: Trigger, n: number) => {
+      const [what, mode, times, legend] = t.dupe!, own = source.get(t);
+      if (what === 'Token') {
+        const all = tokens + freshTokens;
+        if (all < 1) return;
+        const each = Math.max(1, (power + fresh - [...bodies, ...freshBodies].reduce((x, c) => x + size(c), 0)) / all), x = times * n * tokenTimes;
+        const kin = Object.entries({ ...kinFresh, ...kinOld }).sort((a, b) => b[1] - a[1])[0]?.[0];
+        freshTokens += x; fresh += Math.min(12, each) * x; born(kin, x); entered(kin ?? '', x, each, true);
+        return;
+      }
+      const best = what === 'self' ? own : [...bodies, ...freshBodies].filter((c) => c !== own && !c.blink && (legend || !c.type.includes('Legendary'))).sort((a, b) => worth(b, now) + size(b) * 2 - worth(a, now) - size(a) * 2)[0];
+      if (best) duplicate(best, times * n, mode);
     };
     /** Planeswalker: eine Fähigkeit pro Zug, die beste gemessen an Wirkung und Loyalität. */
     const activate = (w: (typeof walkers)[number]) => {
@@ -857,16 +886,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           const [type, price, brief] = by.mirror!;
           if (by === c || mana < price || !c.type.includes(type === 'tribe' ? taste.tribe : type)) continue;
           mana -= price;
-          const n = tokenTimes, force = size(c) * (c.double ? 2 : 1) * n;
-          say(`Copies ${front(c)}`);
-          if (brief) { power += force; surplus += force; }
-          else {
-            freshTokens += n; fresh += force; born(c.type, n); sources += dork(c) * n; anthem += (c.anthem ?? 0) * n;
-            for (const t of c.trig ?? []) if (!idles(t)) { const x = { ...t }; trigs.push(x); source.set(x, c); }
-          }
-          entered(c.type, n, c.power, true);
-          if (c.draw && c.draw < 1.5) for (let i = Math.round(c.draw * 2) * n; i > 0; i--) extraCard();
-          if (c.burn) burn(c.burn[0], c.burn[1], n);
+          duplicate(c, 1, brief);
         }
         if (c.mirror) mirrors.push(c);
         if (c.walk) { const w = { card: c, loyal: c.walk[0] }; walkers.push(w); activate(w); }
@@ -1093,7 +1113,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             (c.untaps && dorkMana() + lent >= cost(c) + 2) || (c.overrun && !c.plague && team() >= 4) || (c.plague && damage + 4 * (assault(mana - cost(c)) + team() * times) >= goal) || c.x !== undefined ||
             (c.cheat && ((turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)))) ||
             (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || ((c.aims || (c.gear && /Aura/.test(c.type))) && (fans || refunds || heroic)) ||
-            (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || (c.doubles && (digs || pays())) || (freebie !== undefined && c.type.includes(freebie)) ||
+            (c.now?.dupe && (c.now.dupe[0] === 'Token' ? tokens + freshTokens >= 2 : strongest >= 4)) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || (c.doubles && (digs || pays())) || (freebie !== undefined && c.type.includes(freebie)) ||
             c.gear || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
         if (!other) break;
@@ -1308,7 +1328,7 @@ const STEADY = ['venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'ma
 const dork = (c: Card) => (c.flow || c.lays ? 0 : c.ramp ?? 0);
 /** Ungefährer Wert einer einzelnen Wirkung. */
 const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) * 2.5 + (e.bodies ?? 0) * 0.5 + (e.cards ?? 0) * 5 + (e.coins ?? 0) * 3 + (e.food ?? 0) + (e.clue ?? 0) * 3 + (e.seek ? 12 : 0) + (e.put ? 10 : 0) + (e.find ? 6 : 0) +
-  (e.strip ?? 0) * 1.5 + (e.venom ?? 0) * 4 + (e.mill ?? 0) * 0.3 + (e.heal ? 0.5 : 0) + (e.dbl ? 4 : 0) + (e.rout ? (e.rout[0] < 0 ? 8 : e.rout[0]) * (e.rout[1] ? 1 : 0.4) : 0);
+  (e.strip ?? 0) * 1.5 + (e.venom ?? 0) * 4 + (e.mill ?? 0) * 0.3 + (e.heal ? 0.5 : 0) + (e.dbl ? 4 : 0) + (e.dupe ? 4 * e.dupe[2] : 0) + (e.rout ? (e.rout[0] < 0 ? 8 : e.rout[0]) * (e.rout[1] ? 1 : 0.4) : 0);
 /** Karten, die schon aus dem Graveyard gespielt werden. */
 const second = new WeakSet<Card>();
 /** Kopien durch Storm und das zweite Mal durch Flashback, je Karte nur einmal angelegt. */

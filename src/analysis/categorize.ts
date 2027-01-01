@@ -1,6 +1,6 @@
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readSpells, readX, readStar, readTeam, readWalk } from './triggers';
+import { readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -75,7 +75,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const front = faces[0];
   // Rückseite als Land: Dann beschreibt nur die Vorderseite den Zauber.
   const orLand = faces.length === 2 && /\bLand\b/.test(faces[1].type_line ?? '') && !/\bLand\b/.test(front?.type_line ?? '') && !/transform/i.test(raw.layout ?? '');
-  let text = (raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
+  // Geteilte Karten und Räume: Gespielt wird die günstigere Hälfte.
+  const halves = raw.layout === 'split' && faces.length === 2 ? faces.map((f) => price(f.mana_cost ?? '')) : null;
+  const half = halves ? faces[halves[1] < halves[0] ? 1 : 0] : undefined;
+  let text = (half?.oracle_text ?? raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
     .replace(/\([^)]*\)/g, '')
     // Alte Formulierung für „dies“.
     .replace(/(?:is|are) put into (?:a|your) graveyard from the battlefield/g, 'dies')
@@ -83,8 +86,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     .replace(/roll a d20\. (you create|draw)( a number of)? ((?:(?!equal)[^.])*?) equal to the result/g, (_, verb: string, _n, what: string) => `${verb} ten ${what}`);
   const type = raw.type_line ?? front?.type_line ?? '';
   const frontType = type.split(' // ')[0];
-  const cost = raw.mana_cost || front?.mana_cost || '';
-  const mv = raw.cmc ?? 0;
+  const cost = half?.mana_cost || raw.mana_cost || front?.mana_cost || '';
+  const mv = halves ? Math.min(...halves) : raw.cmc ?? 0;
   const isLand = /\bLand\b/.test(frontType);
   const isCreature = /Creature/.test(frontType);
   const isInstant = /Instant/.test(frontType) || (raw.keywords ?? []).includes('Flash');

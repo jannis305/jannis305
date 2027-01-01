@@ -13,7 +13,8 @@ export interface PodResult {
   /** Die Ampel wäre ohne Handkorrekturen anders. */
   flippedByAdjust: boolean;
   notes: PodNote[];
-  suggestions: string[];
+  /** Satz vor den Karten, die Karten selbst und der Satz danach. */
+  suggestions: { lead: string; names: string[]; tail: string }[];
 }
 
 const verdictOf = (spread: number, s: Settings): Verdict => (spread <= s.ok ? 'ok' : spread <= s.far ? 'near' : 'far');
@@ -33,7 +34,7 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     .sort((a, b) => b.points - a.points);
 
   const notes: PodNote[] = [];
-  const suggestions: string[] = [];
+  const suggestions: PodResult['suggestions'] = [];
 
   // Tempo
   const byTurn = decks.map((d, i) => ({ i, turn: d.analysis.sim.win[1] })).sort((a, b) => a.turn - b.turn);
@@ -78,12 +79,13 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     const a = d.analysis;
     if (strong) {
       const cards = [...a.axes.power.drivers.slice(0, 3), ...(a.stax.plan ? a.stax.drivers.slice(0, 2) : []), ...a.axes.wins.drivers.slice(0, 1)];
-      const names = [...new Set(cards.map((c) => c.name))].slice(0, 5);
-      if (names.length) suggestions.push(`Weaken ${d.name}: ${list(names)} push it up the most.`);
+      // Combos stehen als „A + B“ in der Liste.
+      const names = [...new Set(cards.flatMap((c) => c.name.split(' + ')))].slice(0, 6);
+      if (names.length) suggestions.push({ lead: `These cards make ${d.name} strongest:`, names, tail: 'Without them it moves closer to the others.' });
     } else {
       const weakest = (['interaction', 'consistency', 'cards', 'tempo'] as const).reduce((x, y) => (a.axes[y].score < a.axes[x].score ? y : x));
       const tip = { interaction: 'more cheap removal', consistency: 'more tutors and a better mana base', cards: 'more card advantage', tempo: 'more cheap ramp and a lower mana curve' }[weakest];
-      suggestions.push(`Strengthen ${d.name}: it needs ${tip} most.`);
+      suggestions.push({ lead: `${d.name} needs ${tip} most.`, names: [], tail: '' });
     }
   }
   return { verdict, spread, ranking, flippedByAdjust, notes, suggestions };

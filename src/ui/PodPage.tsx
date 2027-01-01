@@ -9,7 +9,7 @@ import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
 import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
-import { Stepper, Symbol } from './parts';
+import { CardNames, Stepper, Symbol } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -186,7 +186,7 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
           )}
 
           {result.suggestions.length > 0 && (
-            <section><h2>Or change the list</h2>{result.suggestions.map((s) => <p key={s}>{s}</p>)}</section>
+            <section><h2>Or change the list</h2>{result.suggestions.map((s) => <div key={s.lead}><p>{s.lead}</p>{s.names.length > 0 && <><p><CardNames names={s.names} /></p><p className="quiet">{s.tail}</p></>}</div>)}</section>
           )}
 
           <section>

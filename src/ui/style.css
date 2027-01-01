@@ -127,8 +127,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .marks .sym:nth-last-child(n+4), .marks .sym:nth-last-child(n+4) ~ .sym { font-size: 4.1rem; }
 .picture { position: absolute; inset: 0; display: flex; }
 .picture img { flex: 1; min-width: 0; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.small .art { display: block; height: 6.6rem; }
-.small .picture img { object-position: 50% 20%; }
+.small .art { display: block; height: 7.2rem; }
+.small .picture img { object-position: 50% 6%; }
 .showart { position: absolute; top: .5rem; right: .5rem; z-index: 1; min-height: 2.75rem; padding: 0 .8rem; border-color: #ffffff40; background: #000a; color: #fff; font-size: .95rem; }
 .foot small { display: block; }
 .plate h2 { margin: 0; }
