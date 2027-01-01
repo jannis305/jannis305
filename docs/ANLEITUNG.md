@@ -115,8 +115,16 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 ## Ausgewogene Runde finden
 Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App nimmt je Spieler ein gespeichertes Deck und zeigt bis zu drei Runden auf verschiedenen Niveaus. Code: `fairPods` in `src/analysis/suggestSwaps.ts`.
 
+## Lebenspunkte-Zähler
+Über „Life counter“ auf der Pod- oder Games-Seite. Die Decks aus dem Pod sitzen schon, Gäste brauchen kein gespeichertes Deck.
+- Tippen zählt eins, gedrückt halten zählt Zehner. Schnelles Tippen auf dasselbe Feld nimmt „Undo“ auf einmal zurück.
+- Commander-Schaden zählt je Commander, Partner also getrennt, und zieht gleich Leben ab. Dazu Gift, Commander Tax und Leben aller Gegner (Drain).
+- Ausgeschieden ist, wer 0 Leben, 21 Schaden von einem Commander oder 10 Gift hat. „Still in the game“ hebt das auf, z. B. bei Platinum Angel.
+- Die Felder drehen sich zu den Spielern, das Handy liegt in der Mitte. Der Bildschirm bleibt an, und eine laufende Partie übersteht das Neuladen.
+- Regeln: `src/life/lifeGame.ts`, Oberfläche: `LifeSetup.tsx` und `LifeTable.tsx`. Der Spielstand liegt getrennt von den Decks und kommt nicht in die Sicherung.
+
 ## Echte Partien
-Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Der Tab „Games“ zeigt die Bilanz je Deck. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
+Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Wer mit dem Lebenspunkte-Zähler spielt, speichert die Partie am Ende mit einem Tipp. Der Tab „Games“ zeigt die Bilanz je Deck. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
 
 ## Sicherung
 Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Gerät wieder. Beim Laden kommt nur dazu, was fehlt, Vorhandenes bleibt unverändert (`src/data/backup.ts`).

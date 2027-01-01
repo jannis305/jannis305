@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
@@ -80,8 +80,8 @@ function FairPods({ players, options, settings, start, onUse }: {
   );
 }
 
-export function PodPage({ art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
-  art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
+export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
+  counter: ReactNode; art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
   onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void;
@@ -155,7 +155,7 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
 
   return (
     <>
-      <header className="top"><h1>Pod</h1></header>
+      <header className="top"><h1>Pod</h1>{counter}</header>
       {views.length === 0 ? (
         <div className="empty"><h2>No decks yet</h2><p>You need at least two to compare.</p>
           <button className="primary" onClick={onAdd}>Add deck</button></div>

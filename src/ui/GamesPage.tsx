@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { misrated, record, type Game } from '../analysis/gameLog';
 import { adjusted } from '../analysis/score';
 import type { DeckView } from '../data/useAnalyses';
@@ -8,8 +8,8 @@ import { frame, identity, winRange } from './magic';
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 /** Echte Partien: Bilanz je Deck und alle Einträge. */
-export function GamesPage({ games, views, art: showArt, gap, onRemove, onOpen, onPod }: {
-  games: Game[]; views: DeckView[]; art: boolean;
+export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod }: {
+  counter: ReactNode; games: Game[]; views: DeckView[]; art: boolean;
   /** Bis zu diesem Punkteabstand gelten Decks als gleich stark. */
   gap: number;
   onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void;
@@ -22,11 +22,11 @@ export function GamesPage({ games, views, art: showArt, gap, onRemove, onOpen, o
   const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
   return (
     <>
-      <header className="top"><h1>Games</h1></header>
+      <header className="top"><h1>Games</h1>{counter}</header>
       {!games.length ? (
         <div className="empty">
           <h2>No games yet</h2>
-          <p>After you play, open Pod and tap “Log a real game”. You'll see how often each deck really wins, and which ratings are off.</p>
+          <p>Play with the life counter and save the game at the end, or open Pod after you play and tap “Log a real game”. You'll see how often each deck really wins, and which ratings are off.</p>
           <button className="primary" onClick={onPod}>Go to Pod</button>
         </div>
       ) : (

@@ -344,3 +344,66 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .outcome .down { color: var(--far); font-weight: 700; }
 .outcome table + p { margin-top: .75rem; }
 .outcome .row { margin-top: .75rem; }
+
+/* Lebenspunkte-Zähler */
+.sitting { display: grid; gap: .5rem; margin: 0 0 1rem; }
+.sitting li { display: flex; gap: .5rem; align-items: center; padding: .6rem .7rem .6rem .9rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); }
+.sitting .who { flex: 1; min-width: 0; display: grid; gap: .25rem; overflow-wrap: anywhere; }
+.sitting .who input:not([type]) { background: var(--bg); }
+.sitting li > button { flex: none; width: 2.75rem; padding: 0; background: var(--bg); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.counter { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 4px; padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); background: #0b0a0a; color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.tiles { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.tile { position: relative; container-type: size; overflow: hidden; border-radius: 12px; background: var(--frame); }
+.turned { position: absolute; top: 50%; left: 50%; width: 100cqw; height: 100cqh; transform: translate(-50%, -50%) rotate(var(--angle)); }
+.turned.side { width: 100cqh; height: 100cqw; }
+.face { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; padding: .45rem .6rem .5rem; text-shadow: 0 1px 3px #000, 0 0 10px #000a; }
+.face::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#000a, #0004 32%, #0004 62%, #000a); z-index: 1; }
+.face > :not(.picture) { position: relative; z-index: 2; margin: 0; }
+.face > .plus, .face > .minus { position: absolute; z-index: 2; inset: 0 50% 0 0; display: flex; align-items: center; min-height: 0; padding: 0 1rem; border: 0; border-radius: 0; background: none; color: #fff; font-size: 2rem; line-height: 1; text-shadow: inherit; touch-action: manipulation; }
+.face > .plus { inset: 0 0 0 50%; justify-content: flex-end; }
+.face > .plus:active, .face > .minus:active { background: #fff3; }
+.face > .plus:focus-visible, .face > .minus:focus-visible { outline: 3px solid var(--gold); outline-offset: -6px; }
+.whose { display: flex; gap: .5rem; align-items: center; max-width: 100%; pointer-events: none; }
+.whose strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--title); font-weight: 600; font-size: 1.25rem; line-height: 1.2; }
+.whose span { flex: none; padding: 0 .5rem; border-radius: 1rem; background: var(--gold); color: #1c1608; font-weight: 700; font-size: .9rem; text-shadow: none; }
+.life { align-self: center; pointer-events: none; }
+.total { display: block; font-family: var(--title); font-weight: 600; font-size: clamp(3rem, 44cqmin, 9rem); line-height: .9; }
+.recent { position: absolute; left: calc(100% + .4rem); top: 0; font-size: 1.35rem; font-weight: 700; }
+.face > .marks { z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem .6rem; max-width: 100%; max-height: 4.6rem; overflow: hidden; min-height: 2.75rem; align-items: center; padding: .2rem .8rem; border: 1px solid #fff6; border-radius: .8rem; background: #000a; color: #fff; font-size: .95rem; line-height: 1.25; text-shadow: none; }
+.counter .by { flex: none; margin: 0 .5rem; font-size: .65rem; line-height: 1.2; color: #b9b6ac; text-align: center; }
+@container (max-width: 11.5rem) and (max-height: 11.5rem) {
+  .face > .marks { min-height: 2.25rem; padding: .1rem .6rem; font-size: .85rem; line-height: 1.15; }
+  .whose strong { font-size: 1.1rem; }
+}
+.tile.active { box-shadow: 0 0 0 3px var(--gold); }
+.tile.out { background: #15191b; }
+.tile.out .picture { opacity: .3; }
+.tile.out .total { opacity: .6; }
+.face > .why { position: absolute; inset: 2.1rem .6rem auto; pointer-events: none; font-weight: 700; line-height: 1.15; text-align: center; }
+.bar { flex: none; display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 4px; }
+.bar button { min-height: 3.25rem; min-width: 0; padding: .2rem .4rem; border-color: #3b4247; background: #24292c; color: #ede8dc; line-height: 1.15; }
+.bar button.primary { background: var(--gold); border-color: var(--gold); color: #1c1608; }
+.bar small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; font-weight: 500; }
+.sheet, .menu { border: 0; background: var(--card); color: var(--ink); }
+.sheet { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; overflow: hidden; container-type: size; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.page { overflow-y: auto; padding: 0 max(1rem, env(safe-area-inset-top)) 1rem; }
+.page header { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: .75rem; padding: .75rem 0 .5rem; background: var(--card); }
+.page header h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.page .left { font-weight: 700; }
+.page h3 { margin: .5rem 0 .25rem; font-size: 1rem; }
+.page ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); gap: .25rem 1.25rem; }
+.page li { display: flex; align-items: center; gap: .35rem; min-height: 3.1rem; }
+.page li .what { flex: 1; min-width: 0; line-height: 1.15; font-weight: 500; overflow-wrap: anywhere; }
+.page li small { display: block; font-weight: 400; font-size: .85rem; }
+.page li button { flex: none; width: 2.9rem; padding: 0; font-size: 1.4rem; line-height: 1; background: var(--bg); }
+.page li output { flex: none; min-width: 2.1rem; text-align: center; font-weight: 700; font-size: 1.25rem; }
+.page .hot output { color: var(--far); }
+.page > .row { margin: .75rem 0 0; }
+.menu { width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border-radius: .9rem; }
+.menu::backdrop { background: #000b; }
+.menu > button, .choices > button { width: 100%; }
+.menu .log { padding: 0; margin: 0; border: 0; }
+.menu .row { margin: .75rem 0; }
+.choices { display: grid; gap: .5rem; margin: 1rem 0; }
+.choices .banner { margin: 0; }

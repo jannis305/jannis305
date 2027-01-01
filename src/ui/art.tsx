@@ -11,7 +11,7 @@ const loadPrints = () => (prints ??= fetch('./art.json').then((r) => { if (!r.ok
 export const artUrl = (print: string) => `https://cards.scryfall.io/art_crop/front/${print[0]}/${print[1]}/${print}.jpg`;
 
 /** Bilder je Karte, leer solange sie ausgeschaltet oder nicht geladen sind. */
-export function useArt(on: boolean, cards: Card[]): Map<string, Artwork> {
+export function useArt(on: boolean, cards: Pick<Card, 'id' | 'name'>[]): Map<string, Artwork> {
   const [all, setAll] = useState<Record<string, [string, string]>>({});
   useEffect(() => {
     if (!on) return;

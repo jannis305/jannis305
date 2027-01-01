@@ -10,6 +10,9 @@ import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
 import { GamesPage } from './GamesPage';
+import { LifeSetup } from './LifeSetup';
+import { LifeTable } from './LifeTable';
+import { loadLife, saveLife, type LifeGame } from '../life/lifeGame';
 import { PodPage } from './PodPage';
 import { SettingsPage } from './SettingsPage';
 import { Symbol } from './parts';
@@ -29,6 +32,9 @@ export function App() {
   const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string } | null>(null);
   const [incoming, setIncoming] = useState<Shared | null>(null);
   const [storageFull, setStorageFull] = useState(false);
+  // Eine laufende Partie geht nach dem Neuladen genau dort weiter.
+  const [life, setLife] = useState<LifeGame | null>(loadLife);
+  const [seating, setSeating] = useState(false);
 
   useEffect(() => {
     const get = (file: string) => fetch(file).then((r) => { if (!r.ok) throw new Error(file); return r.json(); });
@@ -41,7 +47,8 @@ export function App() {
   // Bittet den Browser, die Decks nicht bei Platzmangel zu löschen.
   const some = state.decks.length > 0;
   useEffect(() => { if (some) void navigator.storage?.persist?.().catch(() => {}); }, [some]);
-  useEffect(() => { window.scrollTo(0, 0); }, [tab, open, editing]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab, open, editing, seating]);
+  useEffect(() => { saveLife(life); }, [life]);
 
   useEffect(() => {
     const read = () => {
@@ -94,18 +101,25 @@ export function App() {
   };
 
   const view = views.find((v) => v.saved.id === open);
+  if (life?.open) return (
+    <LifeTable game={life} art={state.art} onGame={setLife} onDiscard={() => setLife(null)}
+      onSave={(g) => { setState((s) => ({ ...s, games: [...s.games, g] })); setLife(null); setTab('games'); setOpen(null); }} />
+  );
+  const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
   if (editing && index) {
     page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art}
       onCancel={() => setEditing(null)}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
+  } else if (seating) {
+    page = <LifeSetup views={views} pod={state.pod} players={state.players} size={state.podSize} onCancel={() => setSeating(false)} onStart={(g) => { setLife(g); setSeating(false); }} />;
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'games') {
-    page = <GamesPage art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
+    page = <GamesPage counter={counter} art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
   } else if (tab === 'pod') {
-    page = <PodPage art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
+    page = <PodPage counter={counter} art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view && index && combos) {
@@ -137,7 +151,7 @@ export function App() {
       <nav aria-label="Sections">
         {TABS.map(([key, label]) => (
           <button key={key} aria-current={tab === key && !editing ? 'page' : undefined}
-            onClick={() => { setTab(key); setOpen(null); setEditing(null); }}><Symbol name={key} />{label}</button>
+            onClick={() => { setTab(key); setOpen(null); setEditing(null); setSeating(false); }}><Symbol name={key} />{label}</button>
         ))}
       </nav>
     </div>
