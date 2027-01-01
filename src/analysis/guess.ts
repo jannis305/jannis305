@@ -15,6 +15,8 @@ export interface Guess {
   base: number;
   /** So viele Decks stecken in dieser Liste. */
   decks: number;
+  /** Für das Paar gab es keine Liste, sie ist aus denen beider Commander gemischt. */
+  mixed?: 1;
   /** Die Korrektur aus `shiftOf`. Steht im Deck eine andere, hat sie jemand von Hand gesetzt. */
   auto: number;
   /** So viele Partien des Decks waren bei der letzten Schätzung eingetragen. Nach weiteren fragt die App nach neuen Karten. */
@@ -78,6 +80,34 @@ export function fitSeen(list: DeckCard[], seen: Card[], size: number): DeckCard[
   return out;
 }
 
+/**
+ * Mischt die typischen Listen zweier Partner, wenn es für das Paar keine gibt: erst was in beiden steht, dann abwechselnd aus jeder.
+ * Beide enthalten nur Karten in den Farben des Paars. Auf die genaue Zahl bringt sie danach `fitSeen`.
+ */
+export function blend(a: DeckCard[], b: DeckCard[], size: number): DeckCard[] {
+  const basic = (x: DeckCard) => /^Basic /.test(x.card.type), land = (x: DeckCard) => Boolean(x.card.land), sum = (l: DeckCard[]) => l.reduce((n, x) => n + x.qty, 0);
+  const out: DeckCard[] = [], has = (c: Card) => out.some((x) => x.card === c);
+  const merge = (part: (x: DeckCard) => boolean, want: number) => {
+    const [p, q] = [a.filter(part), b.filter(part)], both = p.filter((x) => q.some((y) => y.card === x.card));
+    const rest = [p, q].map((l) => l.filter((x) => !both.some((y) => y.card === x.card)));
+    let left = want;
+    const take = (x: DeckCard) => { if (left > 0 && !has(x.card)) { out.push({ card: x.card, qty: 1 }); left--; } };
+    both.forEach(take);
+    // Aus jeder Liste gleichmäßig verteilt, damit keine Kartenart fehlt.
+    const each = rest.map((l, i) => { const n = Math.min(l.length, i ? Math.floor(left / 2) : Math.ceil(left / 2)); return Array.from({ length: n }, (_, k) => l[Math.floor((k * l.length) / n)]); });
+    each.flat().forEach(take);
+    rest.flat().forEach(take);
+  };
+  const lands = Math.round((sum(a.filter(land)) + sum(b.filter(land))) / 2), special = Math.round((a.filter((x) => land(x) && !basic(x)).length + b.filter((x) => land(x) && !basic(x)).length) / 2);
+  merge((x) => !land(x), size - lands);
+  merge((x) => land(x) && !basic(x), special);
+  const basics = new Map<Card, number>();
+  for (const x of [...a, ...b].filter(basic)) basics.set(x.card, (basics.get(x.card) ?? 0) + x.qty);
+  const all = [...basics.values()].reduce((x, y) => x + y, 0), room = size - sum(out);
+  for (const [card, n] of basics) { const qty = Math.round((n / all) * room); if (qty) out.push({ card, qty }); }
+  return out;
+}
+
 /** Die Schätzung als Liste, wie man sie auch einfügen könnte. */
 export const guessText = (commanders: Card[], list: DeckCard[]) =>
   `Commander\n${commanders.map((c) => `1 ${c.name}`).join('\n')}\n\nDeck\n${list.map((x) => `${x.qty} ${x.card.name}`).join('\n')}`;
@@ -108,7 +138,7 @@ export function cleanGuess(x: unknown): Guess | undefined {
   const g = x as Record<string, unknown>, int = (v: unknown, min: number, max: number) => (Number.isInteger(v) && Number(v) >= min && Number(v) <= max ? Number(v) : undefined);
   const t = g.theme as { slug?: unknown; name?: unknown } | undefined, turn = int(g.turn, 1, 20), games = int(g.games, 1, 1e5);
   return {
-    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}), ...(games ? { games } : {}),
+    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, ...(g.mixed === 1 ? { mixed: 1 as const } : {}), auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}), ...(games ? { games } : {}),
     ...(t && typeof t.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(t.slug) && typeof t.name === 'string' ? { theme: { slug: t.slug, name: t.name.slice(0, 60) } } : {}),
     seen: Array.isArray(g.seen) ? g.seen.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 150)).slice(0, MAX_SEEN) : [],
   };

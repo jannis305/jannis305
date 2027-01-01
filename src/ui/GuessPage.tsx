@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fitSeen, guessText, MAX_SEEN, shiftOf, type Guess, type Typical } from '../analysis/guess';
+import { blend, fitSeen, guessText, MAX_SEEN, shiftOf, type Guess, type Typical } from '../analysis/guess';
 import { adjusted, graded, type Analysis } from '../analysis/score';
 import { typicalList } from '../data/edhrec';
 import type { Player, SavedDeck } from '../data/store';
@@ -71,13 +71,23 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
         const page = await typicalList(names, b, t?.slug);
         if (page) { found = { page, base: b, theme: t }; break; }
       }
-      if (!found) return done({ problem: 'missing' });
-      const list = found.page.cards.flatMap(([n, qty]) => { const card = index.find(n); return card && !leaders.includes(card) ? [{ card, qty }] : []; });
+      const known = (page: Typical) => page.cards.flatMap(([n, qty]) => { const card = index.find(n); return card && !leaders.includes(card) && [...card.ci].every((x) => colors.includes(x)) ? [{ card, qty }] : []; });
+      let list = found && known(found.page), mixed = false;
+      // Seltenes Paar: Jeder Commander für sich hat meistens eine typische Liste.
+      if (!found && names.length === 2) for (const b of bracket ? [bracket, 0] : [0]) {
+        const both = (await Promise.all(names.map((n) => typicalList([n], b)))).filter((x) => x !== null);
+        if (!both.length || (both.length < 2 && b)) continue;
+        found = { page: both[0], base: b, theme: undefined };
+        list = both[1] ? blend(known(both[0]), known(both[1]), 98) : known(both[0]);
+        mixed = true;
+        break;
+      }
+      if (!found || !list) return done({ problem: 'missing' });
       const text = guessText(leaders, fitSeen(list, seen, 100 - leaders.length));
       const analysis = await onTest(text, names, { bracket, seen: seen.map((c) => c.name) });
       done({ text, analysis, guess: {
         bracket, base: found.base, ...(found.theme && { theme: found.theme }), ...(turn !== undefined && { turn }), seen: seen.map((c) => c.name),
-        decks: found.page.decks[found.base] ?? 0, ...(games?.games ? { games: games.games } : {}), auto: shiftOf(analysis.raw, analysis.sim.win[1], { bracket, turn }),
+        decks: mixed ? 0 : found.page.decks[found.base] ?? 0, ...(mixed && { mixed: 1 as const }), ...(games?.games ? { games: games.games } : {}), auto: shiftOf(analysis.raw, analysis.sim.win[1], { bracket, turn }),
       } });
     })().catch(() => done({ problem: 'offline' })), 250);
     return () => { live = false; clearTimeout(timer); };
@@ -181,7 +191,7 @@ const number = (n: number) => n.toLocaleString('en-US');
 export function Basis({ guess: g, wanted }: { guess: Guess; /** Gewünschte Spielweise, falls es dafür keine Liste gab. */ wanted?: string }) {
   return (
     <p className="quiet">
-      Built from {g.decks ? `${number(g.decks)} ` : ''}{g.base ? `Bracket ${g.base} ` : ''}{g.theme ? `${g.theme.name} ` : ''}decks with this commander on EDHREC{g.seen.length > 0 && `, with the ${g.seen.length === 1 ? 'card' : `${g.seen.length} cards`} you have seen`}.
+      {g.mixed ? `EDHREC has no typical deck for this pair yet, so this mixes typical ${g.base ? `Bracket ${g.base} ` : ''}decks of each commander${g.seen.length ? ', with the cards you have seen' : ''}.` : <>Built from {g.decks ? `${number(g.decks)} ` : ''}{g.base ? `Bracket ${g.base} ` : ''}{g.theme ? `${g.theme.name} ` : ''}decks with this commander on EDHREC{g.seen.length > 0 && `, with the ${g.seen.length === 1 ? 'card' : `${g.seen.length} cards`} you have seen`}.</>}
       {g.bracket > 0 && g.base !== g.bracket && ` There is no typical Bracket ${g.bracket} deck yet.`}
       {wanted && !g.theme && ` There are too few ${wanted} decks, so this is the typical deck overall.`}
     </p>

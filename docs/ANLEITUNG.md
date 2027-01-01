@@ -203,6 +203,7 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 Kennst du von einem Mitspieler nur den Commander und ungefähr das Bracket, schätzt die App sein Deck: unter „Add deck“ mit „Estimate without a list“ oder mit „Estimate their deck“ auf den Seiten Pod und Simulate und bei Gästen im Lebenspunkte-Zähler. Danach sitzt das Deck gleich am richtigen Platz. Das Deck spielt danach überall mit (Pod, Simulate, Lebenspunkte-Zähler, Games) und trägt ein „≈“ vor der Punktzahl.
 
 - **Grundlage:** die Durchschnittsliste von EDHREC für diesen Commander, möglichst aus Decks des angegebenen Brackets. Die App lädt sie direkt von dort, dabei geht nur der Name des Commanders raus. Fehlt die passende Liste, nimmt sie die nächstbeste und sagt das.
+- **Zwei Commander:** Zur Wahl stehen nur erlaubte Paare. Gibt es für ein seltenes Paar keine typische Liste, mischt die App die Listen beider Commander und sagt das (`blend`).
 - **Genauer machen** (alles freiwillig, später über „Add what you know“): Spielweise, üblicher Sieg-Turn, gesehene Karten. Jede gesehene Karte ersetzt die ähnlichste Karte der typischen Liste, Länder ersetzen Basics.
 - **Bracket:** Es gilt deine Angabe. Nur der Commander und gesehene Karten können es erhöhen, z. B. Blood Moon.
 - **Punkte:** Starke typische Listen sind besser gebaut als echte Decks, deshalb zieht die App dort etwas ab. Je Turn, den das Deck früher oder später gewinnt als die Liste, kommen zwei Punkte dazu oder weg (`shiftOf`).

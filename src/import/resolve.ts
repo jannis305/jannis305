@@ -6,6 +6,16 @@ export const normalize = (s: string) =>
     .replace(/æ/g, 'ae').replace(/\s*\/+\s*/g, ' / ')
     .replace(/[^a-z0-9/ ]/g, '').replace(/\s+/g, ' ').trim();
 
+/** Dürfen diese beiden zusammen Commander sein? */
+export function paired(a: Card, b: Card): boolean {
+  const x = a.partner, y = b.partner, name = (c: Card) => c.name.split(' // ')[0];
+  if (!x || !y || a === b) return false;
+  if (x.startsWith('with:') || y.startsWith('with:')) return x === `with:${name(b)}` || y === `with:${name(a)}`;
+  const halves = [['choose', 'background'], ['companion', 'doctor']];
+  for (const h of halves) if (h.includes(x) || h.includes(y)) return h.includes(x) && h.includes(y) && x !== y;
+  return x === y;
+}
+
 /** Name und Zweitnamen einer Zeile der Kartendatei, ohne die ganze Karte zu lesen. */
 function namesIn(line: string): [name: string, alt: string[]] {
   const end = line.indexOf('"', 9), slash = line.indexOf('\\');
@@ -159,13 +169,16 @@ export function resolveDeck(lines: ParsedLine[], index: CardIndex): Resolved {
   if (!commanders.length && candidates.length) {
     guessed = true;
     const legalPair = (g: Card[]) =>
-      g.length > 0 && g.length <= 2 && g.every((c) => c.cmd) && (g.length === 1 || g.every((c) => c.partner));
+      g.length > 0 && g.length <= 2 && g.every((c) => c.cmd) && (g.length === 1 || paired(g[0], g[1]));
     const list = [...groups.values()];
     // Übliche Exporte: Commander allein im ersten oder letzten Block.
     const block = [list[0], list[list.length - 1]].find((g) => g && legalPair(g));
     const identity = new Set(cards.flatMap((c) => [...c.card.ci]));
-    const covers = candidates.filter((c) => [...identity].every((x) => c.ci.includes(x)));
-    commanders = block ?? [covers[0] ?? candidates[0]];
+    const covers = (g: Card[]) => [...identity].every((x) => g.some((c) => c.ci.includes(x)));
+    const single = candidates.find((c) => covers([c]) && c.partner !== 'background');
+    // Passt keiner allein zu den Farben der Liste, sind es oft zwei Partner.
+    const two = block || single ? undefined : candidates.flatMap((a, i) => candidates.slice(i + 1).filter((b) => paired(a, b)).map((b) => [a, b])).find(covers);
+    commanders = block ?? (single ? [single] : two ?? [candidates[0]]);
   }
   return { cards, commanders, guessed, candidates, unknown };
 }

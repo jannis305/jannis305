@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deckLink } from '../import/parseDecklist';
-import { deckName, type CardIndex } from '../import/resolve';
+import { deckName, paired, type CardIndex } from '../import/resolve';
 import { toEnglish } from '../data/printed';
 import { renameInText } from '../import/swapInText';
 import { resolveSaved } from '../data/useAnalyses';
@@ -44,7 +44,7 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
   const works = [...useArt(showArt, r.commanders).values()];
   const [noPaste, setNoPaste] = useState(false);
   const paste = () => navigator.clipboard.readText().then((t) => { if (t.trim()) setText(t); setNoPaste(!t.trim()); }, () => setNoPaste(true));
-  const partners = r.candidates.filter((c) => c.partner && c !== first);
+  const partners = first ? r.candidates.filter((c) => paired(c, first)) : [];
 
   const [looking, setLooking] = useState<true | 'none' | 'offline' | null>(null);
   useEffect(() => setLooking(null), [text]);

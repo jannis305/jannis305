@@ -144,7 +144,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const legendary = /Legendary/.test(frontType);
   if ((legendary && (isCreature || /Vehicle|Spacecraft/.test(frontType))) || /can be your commander/.test(text)) c.cmd = 1;
   if (/Background/.test(frontType)) c.cmd = 1;
-  if (/\bpartner\b|friends forever|choose a background|doctor's companion/.test(text) || /Background|Time Lord/.test(frontType)) c.partner = 1;
+  const partner = /(?:^|\n)partner with ([^(\n]+)|(?:^|\n)partner(?:—([^(\n]+))?|(?:^|\n)(friends forever|choose a background|doctor's companion)/i.exec(raw.oracle_text ?? front?.oracle_text ?? '');
+  if (/Background/.test(frontType)) c.partner = 'background';
+  else if (/Time Lord Doctor/.test(frontType)) c.partner = 'doctor';
+  else if (partner) c.partner = partner[1] ? `with:${partner[1].trim()}` : partner[3] ? (/background/i.test(partner[3]) ? 'choose' : /doctor/i.test(partner[3]) ? 'companion' : 'friends forever') : partner[2]?.trim().toLowerCase() ?? 'any';
 
   if (orLand) c.orLand = 1;
 

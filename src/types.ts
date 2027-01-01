@@ -244,8 +244,8 @@ export interface Card {
   power?: number;
   /** Darf Commander sein. */
   cmd?: 1;
-  /** Partner, Background usw.: erlaubt einen zweiten Commander. */
-  partner?: 1;
+  /** Erlaubt einen zweiten Commander: die Art des Partners, `with:Name` oder eine der Hälften `choose`/`background` und `companion`/`doctor`. */
+  partner?: string;
   /** Stärke als Commander von 0 bis 1. */
   strength?: number;
   /** Stärke zusammen mit einem bestimmten Partner. */

@@ -1,5 +1,5 @@
 import type { Card } from '../types';
-import { normalize, type CardIndex } from './resolve';
+import { normalize, paired, type CardIndex } from './resolve';
 
 /** So viele Buchstaben dürfen höchstens falsch sein. Kurze Eingaben müssen stimmen. */
 const slips = (q: string) => (q.length < 4 ? 0 : q.length < 8 ? 1 : 2);
@@ -40,4 +40,4 @@ export function findNames(query: string, index: CardIndex, allow: (c: Card) => b
 /** Karten, die in ein Deck dieser Farben dürfen. */
 export const fits = (colors: string, skip: Set<string>) => (c: Card) => !c.banned && !skip.has(c.id) && [...c.ci].every((x) => colors.includes(x));
 /** Commander, auf Wunsch nur mögliche Partner. */
-export const leads = (partnerOf?: Card) => (c: Card) => Boolean(c.cmd) && !c.banned && (!partnerOf || (Boolean(c.partner) && c !== partnerOf));
+export const leads = (partnerOf?: Card) => (c: Card) => Boolean(c.cmd) && !c.banned && (partnerOf ? paired(c, partnerOf) : c.partner !== 'background');

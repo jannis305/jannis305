@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cleanGuess, fitSeen, guessBracket, guessText, pathOf, readTypical, shiftOf, slugOf } from '../src/analysis/guess';
+import { blend, cleanGuess, fitSeen, guessBracket, guessText, pathOf, readTypical, shiftOf, slugOf } from '../src/analysis/guess';
+import { parseDecklist } from '../src/import/parseDecklist';
+import { paired, resolveDeck } from '../src/import/resolve';
 import { cleanState, putDeck, takeShared } from '../src/data/store';
 import { resolveSaved } from '../src/data/useAnalyses';
 import { readShared, shareDecks } from '../src/settings/share';
@@ -100,5 +102,31 @@ describe('Geschätztes Deck speichern und teilen', () => {
     const s = putDeck(cleanState({}), { ...deck }, 'Ben');
     const real = { name: 'Krenko', text: '1 Krenko, Mob Boss\n99 Mountain', commanders: [], adjust: 0, note: '', player: 'Ben' };
     expect(takeShared(s, [{ deck: real, have: s.decks[0], kind: 'changed', id: 'a' }]).decks[0].guess).toBeUndefined();
+  });
+});
+
+describe('Zwei Commander', () => {
+  it('erlaubt nur Paare, die zusammenpassen', () => {
+    const ok = (a: string, b: string) => paired(card(a), card(b)) && paired(card(b), card(a));
+    expect(ok('Tymna the Weaver', 'Thrasios, Triton Hero')).toBe(true);
+    expect(ok('Wilson, Refined Grizzly', 'Raised by Giants')).toBe(true);
+    expect(ok('The Tenth Doctor', 'Rose Tyler')).toBe(true);
+    expect(ok('Pir, Imaginative Rascal', 'Toothy, Imaginary Friend')).toBe(true);
+    expect(ok('Pir, Imaginative Rascal', 'Tymna the Weaver')).toBe(false);
+    expect(ok('Wilson, Refined Grizzly', 'Halsin, Emerald Archdruid')).toBe(false);
+    expect(ok('Rose Tyler', 'Tymna the Weaver')).toBe(false);
+    expect(ok('Krenko, Mob Boss', 'Tymna the Weaver')).toBe(false);
+  });
+  it('erkennt Partner in einer Liste ohne Commander-Angabe an den Farben', () => {
+    const r = resolveDeck(parseDecklist('1 Llanowar Elves\n1 Tymna the Weaver\n1 Sol Ring\n1 Thrasios, Triton Hero\n1 Swords to Plowshares\n1 Counterspell\n1 Vampiric Tutor'), data.index);
+    expect(r.commanders.map((c) => c.name).sort()).toEqual(['Thrasios, Triton Hero', 'Tymna the Weaver']);
+  });
+  it('mischt für seltene Paare beide typischen Listen', () => {
+    const a = list(['Sol Ring', 1], ['Llanowar Elves', 1], ['Elvish Mystic', 1], ['Cultivate', 1], ['Command Tower', 1], ['Forest', 5]);
+    const b = list(['Sol Ring', 1], ['Counterspell', 1], ['Ponder', 1], ['Opt', 1], ['Command Tower', 1], ['Island', 5]);
+    const out = blend(a, b, 10), names = out.map((x) => x.card.name);
+    expect(size(fitSeen(out, [], 10))).toBe(10);
+    expect(names).toEqual(expect.arrayContaining(['Sol Ring', 'Command Tower', 'Forest', 'Island', 'Llanowar Elves', 'Counterspell']));
+    expect(cleanGuess({ bracket: 3, seen: [], base: 3, decks: 0, auto: 0, mixed: 1 })?.mixed).toBe(1);
   });
 });
