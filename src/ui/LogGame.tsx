@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Game } from '../analysis/gameLog';
 import { Stepper } from './parts';
 
@@ -7,7 +7,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** Trägt eine echte Partie mit den gewählten Decks ein. */
-export function LogGame({ seats, onSave }: { seats: Game['seats']; onSave: (g: Game) => void }) {
+export function LogGame({ seats, extra, onSave }: { seats: Game['seats']; extra?: ReactNode; onSave: (g: Game) => void }) {
   const [open, setOpen] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
   const [turn, setTurn] = useState(8);
@@ -17,6 +17,7 @@ export function LogGame({ seats, onSave }: { seats: Game['seats']; onSave: (g: G
   if (!open) return (
     <p className="row">
       <button onClick={() => { setOpen(true); setSaved(false); setWinner(null); }}>Log a real game</button>
+      {extra}
       {saved && <small role="status">Saved under Games</small>}
     </p>
   );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { adjusted } from '../analysis/score';
+import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
 import type { Game } from '../analysis/gameLog';
@@ -9,8 +9,10 @@ import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
 import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
-import { TONES } from './magic';
-import { CardNames, Playing, Stepper, Symbol } from './parts';
+import { useArt } from './art';
+import { drawPod } from './cardImage';
+import { identity, toneColors, TONES, winRange } from './magic';
+import { CardNames, ImageButton, Playing, Stepper, Symbol } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -98,6 +100,19 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
   }, [options, pod, settings, chosen.length]);
   // Die Tabelle zeigt die Decks in derselben Reihenfolge wie der Tisch.
   const seats = result ? result.ranking.map((r) => ready[r.index]) : [];
+  const pictures = useArt(art, seats.flatMap((v) => v.resolved.commanders));
+  const owner = (v: DeckView) => players.find((p) => p.id === v.saved.playerId)?.name ?? '';
+  const image = result && (
+    <ImageButton label="Share as image" name="pod" draw={() => drawPod({
+      title: VERDICT[result.verdict][0], gap: `${result.spread} apart`, tone: toneColors(result.verdict),
+      lines: [VERDICT[result.verdict][1]], foot: `Tested for ${size} players · Pod Check`,
+      seats: seats.map((v) => ({
+        name: v.saved.name, colors: identity(v.resolved.commanders), points: adjusted(v.analysis!.raw, v.saved.adjust),
+        note: [owner(v), `Bracket ${graded(v.analysis!, v.saved.adjust).fine}`, `wins ${winRange(v.analysis!)}`].filter(Boolean).join(' · '),
+        art: v.resolved.commanders.flatMap((c) => pictures.get(c.id) ?? []),
+      })),
+    })} />
+  );
   const loose = views.filter((v) => !v.saved.playerId);
   const withDecks = players.map((p) => ({ p, decks: views.filter((v) => v.saved.playerId === p.id) })).filter((x) => x.decks.length);
   const tested = players.filter((p) => options.some((o) => o.playerId === p.id));
@@ -155,7 +170,7 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
       {chosen.length >= 2 && !result && <p className="quiet"><Playing>Playtesting decks…</Playing></p>}
       {result && (
         <>
-          <PodTable result={result} decks={ready} art={art} onOpen={onOpen} owner={(v) => players.find((p) => p.id === v.saved.playerId)?.name ?? ''} />
+          <PodTable result={result} decks={ready} art={art} onOpen={onOpen} owner={owner} />
           <section className="mtg verdict" style={TONES[result.verdict]} aria-live="polite">
             <div className="frame">
               <div className="plate"><h2>{VERDICT[result.verdict][0]}</h2></div>
@@ -169,7 +184,7 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
         </>
       )}
       {chosen.length >= 2 && (
-        <LogGame key={pod.join()} onSave={onLog} seats={chosen.map((v) => ({ deckId: v.saved.id, deck: v.saved.name, player: players.find((p) => p.id === v.saved.playerId)?.name ?? '' }))} />
+        <LogGame key={pod.join()} extra={image} onSave={onLog} seats={chosen.map((v) => ({ deckId: v.saved.id, deck: v.saved.name, player: owner(v) }))} />
       )}
       {result && (
         <>

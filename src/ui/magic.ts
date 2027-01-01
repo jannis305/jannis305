@@ -47,6 +47,9 @@ export const frame = (colors: string, angle = 100): FrameStyle => ({
   '--frame': blend(colors, 0, angle), '--plate': plateColor(colors), '--box': blend(colors, 2, angle),
 });
 
+/** Dieselben Farben für das Bild: Rahmen, Leiste, Textfeld. */
+export const toneColors = (v: keyof typeof TONES): [string, string, string] => [TONES[v]['--frame'], TONES[v]['--plate'], TONES[v]['--box']];
+
 const turn = (t: number) => (t >= 16 ? '15+' : String(t));
 /** Übliche Siegturns, z. B. „T6–8“. */
 export const winRange = ({ sim }: Analysis) => {
