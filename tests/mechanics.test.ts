@@ -429,3 +429,37 @@ describe('Auslöser mit Wenn-Bedingung', () => {
     expect(turns({})).toBeGreaterThan(turns({ trig: free }));
   });
 });
+
+describe('Karten, die Partien entscheiden', () => {
+  it('liest Gratis-Zauber, Massen-Infect und Massen-Reanimation', () => {
+    expect(card('Omniscience').gratis).toEqual(['', 99]);
+    expect(card('Dracogenesis').gratis).toEqual(['Dragon', 99]);
+    expect(card('Rooftop Storm').gratis).toEqual(['Zombie', 99]);
+    expect(card('Fierce Guardianship').gratis).toBeUndefined();
+    expect(card('Triumph of the Hordes')).toMatchObject({ plague: 1, overrun: 1 });
+    expect(card('Mirror Entity').even).toBe(1);
+    expect(card('Banner of Kinship').banner).toBe(1);
+    expect(card('Rise of the Dark Realms').raise).toEqual([99, 99, 99]);
+    expect(card("Patriarch's Bidding").raise).toEqual([99, 99, 99]);
+    expect(card('Enslaved Horror').raise).toBeUndefined();
+  });
+  it('liest Stärke-Grenzen, typisierte Tode und Abwerfen in jedem Upkeep', () => {
+    expect(card("Garruk's Uprising").trig).toEqual([{ on: 'etb', of: '', strong: 4, cards: 1 }]);
+    expect(card('Welcoming Vampire').trig![0]).toMatchObject({ on: 'etb', weak: 2, once: 1 });
+    expect(card('Boggart Shenanigans').trig![0]).toMatchObject({ on: 'dies', hit: 1 });
+    expect(card('Marionette Apprentice').trig![0]).toMatchObject({ on: 'dies', hit: 3 });
+    expect(card('Necrogen Mists').trig![0]).toMatchObject({ on: 'turn', rivals: 3, strip: 1 / 3 });
+    expect(card('Smallpox').strip).toBe(2.5);
+  });
+  it('gewinnt mit Triumph of the Hordes, Omniscience und Mirror Entity früher', () => {
+    const turns = (key: Card) => run('Marwyn, the Nurturer', [['Forest', 40], ['Llanowar Elves', 30], [{ ...key, pips: '' }, 20], ['Hill Giant', 9]]).typical;
+    const blank = (name: string) => ({ ...card('Divination'), mv: card(name).mv, draw: undefined });
+    for (const name of ['Triumph of the Hordes', 'Mirror Entity']) expect(turns(card(name))).toBeLessThan(turns(blank(name)));
+    const big = (key: Card) => run('Marwyn, the Nurturer', [['Forest', 40], ['Llanowar Elves', 10], [{ ...key, pips: '' }, 10], ['Ancient Bronze Dragon', 39]]).typical;
+    expect(big(card('Omniscience'))).toBeLessThan(big(blank('Omniscience')));
+  });
+  it('zieht mit Garruk\'s Uprising nur für starke Kreaturen', () => {
+    const cards = (c: Card) => run({ ...card("Garruk's Uprising"), cmd: 1, mv: 1, pips: '' }, [['Forest', 50], [c, 49]]).cards;
+    expect(cards({ ...card('Memnite'), power: 4 })).toBeGreaterThan(cards(card('Memnite')));
+  });
+});

@@ -12,7 +12,7 @@ const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creat
 
 
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other'> | null {
   const draw = /^you draw (?:a card|your (?:first or )?(second|third|fourth|fifth) card)/.exec(c);
   if (draw) return { on: 'draw', of: '', ...(draw[1] ? { nth: 2 + ['second', 'third', 'fourth', 'fifth'].indexOf(draw[1]) } : {}) };
   // Heroic: 'self' nur für Zauber auf diese Kreatur, sonst für jede eigene.
@@ -54,6 +54,7 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   if (m) return { on: 'attacker', of: m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '', ...war };
   if (/attacks|deals combat damage|deals damage to a/.test(c)) return { on: 'turn', of: '', ...war, ...(/enters|equipped|enchanted/.test(c) ? {} : { fight: 1 as const }) };
   if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '', ...other };
+  if (/^another (?:nontoken )?(?!artifact|enchantment|land|permanent|token)[a-z]+ you control dies/.test(c)) return { on: 'dies', of: '', other: 1 };
   if (/\bdies\b|sacrifice/.test(c)) return { on: 'turn', of: '' };
   if (/your (upkeep|end step|draw step|precombat|first main)|combat on your turn|each (upkeep|end step|combat)|the end step/.test(c)) return { on: 'turn', of: '' };
   return null;
@@ -72,9 +73,9 @@ function milled(e: string): number {
 
 /** Bringt Kreaturen aus dem eigenen Graveyard ins Spiel. */
 function raised(e: string): Raise | undefined {
-  const m = /(?:return|put) (any number of|all|each|up to \w+|target|an?|one|two|three)\b[^.]*?(?:creature|permanent) cards?[^.]*?(?:in|from) (?:your|a) graveyard[^.]*?(?:to|onto) the battlefield/.exec(e);
+  const m = /(?:returns?|put) (any number of|all|each|up to \w+|target|an?|one|two|three)\b[^.]*?(?:creature|permanent) cards?[^.]*?(?:in|from) (?:your|a|all|their) graveyards?[^.]*?(?:to|onto) the battlefield/.exec(e);
   if (m) {
-    if (/land permanent|enchanted/.test(m[0])) return undefined;
+    if (/land permanent|enchanted/.test(m[0]) || (/their graveyard/.test(m[0]) && !/each player/.test(e))) return undefined;
     const many = /any number|all|each/.test(m[1]) ? 99 : num(m[1].replace('up to ', ''));
     return [many, Number(/total power (\d+)/.exec(e)?.[1] ?? 99), Number(/mana value (\d+) or less/.exec(m[0])?.[1] ?? 99)];
   }
@@ -162,7 +163,8 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
     if (/until end of turn/.test(m[2]) || /until end of turn, creatures/.test(e)) out.flare = n; else out.each = (out.each ?? 0) + n;
   }
   if (/(?:tapped and attacking|onto the battlefield attacking)|create [^."]*creature tokens?[^."]* with [^."]*\bhaste\b/.test(e)) out.rush = 1;
-  if ((m = /each (?:opponent|other player|player) (?:discards|sacrifices) (\w+)/.exec(e))) out.strip = m[1] === 'their' ? 4 : Math.min(4, num(m[1]));
+  if (/each player (?:discards|loses|sacrifices)[^]*discards?[^]*sacrifices [^]*creatures?[^]*sacrifices [^]*lands?/.test(e)) out.strip = 2.5;
+  else if ((m = /each (?:opponent|other player|player) (?:discards|sacrifices) (\w+)/.exec(e))) out.strip = m[1] === 'their' ? 4 : Math.min(4, num(m[1]));
   else if (/(?:target (?:opponent|player)|that player|defending player|they) (?:discards|sacrifices) (?:a|two)/.test(e)) out.strip = 1 / 3;
   if ((m = /(each opponent|that player|they|target (?:opponent|player)) gets? (\w+) poison counters?/.exec(e))) out.venom = num(m[2]) * (/each/.test(m[1]) ? 3 : 1);
   if (/\bproliferate\b/.test(e)) out.proliferate = /proliferate twice/.test(e) ? 2 : 1;
@@ -334,6 +336,15 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   if (free) out.prism = [free[1].toUpperCase(), 0];
   else if (line(/spells of the chosen type you cast cost \{w\}\{u\}\{b\}\{r\}\{g\} less to cast/)) out.prism = ['WUBRG', 1];
   if (line(/you may pay \{w\}\{u\}\{b\}\{r\}\{g\} rather than pay the mana cost for spells you cast/)) out.flat = 5;
+  if (!isSpell) {
+    const free = line(/(?<!")\b(?:you|any player) may cast (\w+ )?spells (from your hand )?(?:with mana value (\d+) or less )?without paying (?:their|its) mana costs?/) ?? line(/you may pay \{0\} rather than pay the mana cost for (\w+ )?(?:creature )?spells you cast/);
+    if (free && (free[1] || free[2])) out.gratis = [cap((free[1] ?? '').trim()), Number(free[3] ?? 99)];
+    if (line(/\{x\}(?:, \{t\})?: [^.\n]*creatures you control have base power and toughness x\/x/)) out.even = 1;
+    if (line(/enters with a [\w ]*counter on it for each creature you control of the chosen type[^]*get \+1\/\+1 for each/)) out.banner = 1;
+  }
+  const plague = isSpell && line(/creatures you control (?:get \+(\d)\/\+\d and )?gain [^.]*\binfect\b/);
+  if (plague) { out.plague = 1; out.overrun = Number(plague[1] ?? 0); }
+  if (isSpell && line(/put all creature cards from all graveyards onto the battlefield under your control/)) out.now = { bodies: 4, power: 12 };
   if (line(/(?:^|\n|, )changeling\b|(?:^|\n)this creature is every creature type/)) out.shifter = 1;
   if (line(/if you would gain life, you gain twice that much life instead/)) out.lush = 2;
   else if (line(/if you would gain life, you gain that much life plus 1 instead/)) out.lush = 1;
@@ -449,7 +460,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (!isSpell) for (const line of text.split('\n')) {
     const m = /(?:^|— |\. )(?:whenever|at the beginning of) ([^,]+(?:, (?!you |search |create |draw |put |each |target |it |its |that |this |return |exile |choose |gain |if |look |reveal |destroy |tap |untap |up to |goad |scry |discard )(?:[^,]+, or [^,]+|[^,]*? or [^,]+))?), (.*)$/.exec(line);
     if (!m) continue;
-    const when = condition(m[1], own);
+    const size = /\bwith power (\d+) or (less|greater)/.exec(m[1]);
+    const when = condition(size ? m[1].replace(/ (?:you control )?with power \d+ or (?:less|greater)( you control)?/, ' you control') : m[1], own);
+    if (size && when && (when.on === 'etb' || when.on === 'attacker')) when[size[2] === 'less' ? 'weak' : 'strong'] = Number(size[1]);
     const toll = /^(?:draw a card, then )?you may pay ((?:\{\d\}|\{[wubrg]\})+)\. (?:if|when) you do, /.exec(m[2]);
     if (toll) m[2] = m[2].slice(toll[0].length);
     const what = effect(m[2].replace(/^(?:if this artifact is untapped, )?that creature's controller creates/, 'create'));
@@ -496,9 +509,11 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     // Meist zahlt ein Teil der Gegner die Steuer.
     if (when?.rivals && /that player may pay \{\d\}\. if (?:the player|that player|they) do(?:es)?n't, you create a treasure/.test(m[2])) { trig.push({ on: 'turn', of: '', rivals: 1.5, coins: 1 }); continue; }
     if (when?.rivals) {
+      if (/that player loses 5 life unless they discard/.test(m[2])) { trig.push({ ...when, hit: 2, per: 2, strip: 1 / 6 }); continue; }
       if (/\bif\b/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(m[2])) continue;
       if (what.hit) trig.push({ ...when, hit: what.per, per: what.per });
       else if (/damage equal to that spell's mana value/.test(m[2])) trig.push({ ...when, hit: 3, per: 3 });
+      else if (/^that player (?:discards|sacrifices)/.test(m[2]) && what.strip) trig.push({ ...when, strip: what.strip });
       else if (Object.keys(what).length && !/that player|they |its controller|you may pay/.test(m[2])) {
         // Hilft dir selbst: auch im eigenen Zug, wenn es für jeden Spieler gilt.
         trig.push({ ...when, ...what });
@@ -515,6 +530,8 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (when?.on === 'etb' && Object.keys(what).length && /triggers only once each turn/.test(line)) what.once = 1;
     if (when && Object.keys(what).length && !/^(you may )?(pay|sacrifice)/.test(m[2])) trig.push({ ...when, ...what });
   }
+  // Nach ein paar Runden hat Bloodchief Ascension drei Marken.
+  if (/quest counter[^]*whenever a card is put into an opponent's graveyard from anywhere, [^\n]*that player loses 2 life/.test(text)) trig.push({ on: 'turn', of: '', rivals: 3, hit: 2, per: 2, min: [4, 'turn'] });
   if (/(?:^|\n|, )battle cry\b/.test(text)) trig.push({ on: 'turn', of: '', war: 1, fight: 1, flare: 1 });
   const mob = /(?:^|\n|, )mobilize (\d)/.exec(text);
   if (mob) trig.push({ on: 'turn', of: '', war: 1, fight: 1, per: Number(mob[1]), hit: Number(mob[1]), drain: 1 });

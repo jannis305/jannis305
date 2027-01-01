@@ -77,6 +77,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const orLand = faces.length === 2 && /\bLand\b/.test(faces[1].type_line ?? '') && !/\bLand\b/.test(front?.type_line ?? '') && !/transform/i.test(raw.layout ?? '');
   let text = (raw.oracle_text ?? (orLand ? faces.slice(0, 1) : faces).map((f) => f.oracle_text ?? '').join('\n')).toLowerCase()
     .replace(/\([^)]*\)/g, '')
+    // Alte Formulierung für „dies“.
+    .replace(/(?:is|are) put into (?:a|your) graveyard from the battlefield/g, 'dies')
     // Ein d20 ergibt im Schnitt zehn (Ancient Copper Dragon und Co.).
     .replace(/roll a d20\. (you create|draw)( a number of)? ((?:(?!equal)[^.])*?) equal to the result/g, (_, verb: string, _n, what: string) => `${verb} ten ${what}`);
   const type = raw.type_line ?? front?.type_line ?? '';

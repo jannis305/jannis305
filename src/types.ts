@@ -77,6 +77,9 @@ export interface Trigger {
   src?: 'exile' | 'grave' | 'away' | 'put';
   /** Nur bei Zaubern ab diesem Manawert. */
   heavy?: number;
+  /** Nur Kreaturen mit mindestens (`strong`) oder höchstens (`weak`) so viel Stärke. */
+  strong?: number;
+  weak?: number;
   /** Nur solange es keines dieser Art gibt (Ophiomancer). */
   none?: string;
   /** Erzeugt Food- oder Clue-Token. */
@@ -267,6 +270,14 @@ export interface Card {
   now?: Omit<Trigger, 'on' | 'of'>;
   /** Farbiges Mana dieser Farben fällt weg: 1 = nur beim gewählten Kreaturentyp und je Farbe eins (Morophon), 0 = ganz (K'rrik). */
   prism?: [string, 0 | 1];
+  /** Zauber dieser Art bis zu diesem Manawert kosten nichts (Omniscience, Dracogenesis). */
+  gratis?: [string, number];
+  /** Das ganze Team bekommt diesen Zug Infect (Triumph of the Hordes). */
+  plague?: 1;
+  /** X Mana: Jede eigene Kreatur hat diesen Zug Stärke X (Mirror Entity). */
+  even?: 1;
+  /** Gibt beim Ausspielen +1/+1 je Kreatur des gewählten Typs (Banner of Kinship). */
+  banner?: 1;
   /** Alle Zauber für höchstens so viel Mana (Fist of Suns, Jodah). */
   flat?: number;
   /** So viel Mana lässt sich mit Leben bezahlen (Phyrexian Mana). */
