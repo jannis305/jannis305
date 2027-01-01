@@ -83,7 +83,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .sym { font-family: Symbols; font-style: normal; font-weight: 400; line-height: 1; display: inline-block; text-align: center; }
 .sym-w::before { content: '\e600'; } .sym-u::before { content: '\e601'; } .sym-b::before { content: '\e602'; }
 .sym-r::before { content: '\e603'; } .sym-g::before { content: '\e604'; } .sym-c::before { content: '\e904'; }
-.sym-decks::before { content: '\e9cb'; } .sym-pod::before { content: '\e987'; } .sym-games::before { content: '\e936'; } .sym-settings::before { content: '\e9be'; }
+.sym-decks::before { content: '\e9cb'; } .sym-pod::before { content: '\e987'; } .sym-games::before { content: '\e936'; } .sym-settings::before { content: '\e9be'; } .sym-simulate::before { content: '\e999'; }
 .sym-tempo::before { content: '\e953'; } .sym-consistency::before { content: '\e622'; } .sym-cards::before { content: '\e9ca'; }
 .sym-wins::before { content: '\e903'; } .sym-interaction::before { content: '\e621'; } .sym-power::before { content: '\ea77'; }
 .sym-p::before { content: '\e618'; } .sym-s::before { content: '\e619'; }
@@ -448,3 +448,15 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .cedh .needs h3 { margin: .9rem 0 .1rem; }
 .cedh .needs p { margin: 0; }
 .cedh .needs + .quiet { margin-top: .8rem; }
+
+/* Partien am Tisch */
+.wide { width: 100%; margin: 0 0 1rem; }
+.places { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 1rem; }
+.places .field { margin-bottom: .75rem; }
+.running { justify-content: space-between; margin: 1rem 0; }
+.shares li + li { border-top: 1px solid var(--line); }
+.shares b { font-size: 1.25rem; }
+.shares .detail { grid-column: 1 / 3; }
+.share { grid-column: 1 / 3; position: relative; height: .6rem; margin: .35rem 0; border-radius: .3rem; background: var(--track); }
+.share > span { display: block; height: 100%; border-radius: .3rem; background: var(--accent); }
+.share > i { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: var(--ink); box-shadow: 2px 0 0 var(--bg), -2px 0 0 var(--bg); }

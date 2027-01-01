@@ -270,6 +270,18 @@ export interface Card {
   myriad?: 1 | 2;
   /** Planeswalker: Loyalität beim Eintreten und je Fähigkeit Kosten und Wirkung. Leer = nicht lesbar. */
   walk?: [number, [number, Omit<Trigger, 'on' | 'of'>][]];
+  /** Nur am Tisch wichtig, siehe answers.ts. Anteil des Schadens, der an Blockern vorbeikommt: selbst, für das ganze Team, für eigene Token. */
+  evade?: number; lift?: number; airy?: number;
+  /** Boardwipe: Preis (Overload zählt), 1 = trifft nur die Gegner, was er trifft: c = Kreaturen, a = Artefakte und Verzauberungen. */
+  sweep?: [number, 0 | 1, string];
+  /** Anteil des Angriffs auf dich, den die Karte verhindert (Propaganda, Silent Arbiter). */
+  moat?: number;
+  /** Removal, das keine Kreaturen trifft. */
+  spares?: 1;
+  /** Removal und Boardwipes mit festem Schaden: größere Kreaturen überleben. */
+  limit?: number;
+  /** Counterspell: nur diese Kartentypen, nur bis zu diesem Manawert, wirkungslos gegen so viel freies Mana. */
+  bars?: string; upTo?: number; toll?: number;
   /** Kann Artefakte oder Verzauberungen entfernen. */
   hitsStax?: 1;
   stax?: StaxLevel;

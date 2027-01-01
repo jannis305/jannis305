@@ -8,21 +8,15 @@ import { fast, free } from '../src/analysis/cedh';
 import { CardIndex } from '../src/import/resolve';
 import type { Card } from '../src/types';
 import type { StapleFile } from '../src/analysis/cedh';
+import { CEDH_COMMANDERS } from './cedh-commanders';
 
 const HEADERS = { 'User-Agent': 'commander-deck-vergleich/0.1' };
-/** Nach Farben gemischt, damit auch einfarbige Decks genug Vergleiche haben. */
-const COMMANDERS = ['kraum-ludevics-opus-tymna-the-weaver', 'thrasios-triton-hero-tymna-the-weaver', 'dargo-the-shipwrecker-tymna-the-weaver', 'rograkh-son-of-rohgahh-silas-renn-seeker-adept',
-  'rograkh-son-of-rohgahh-thrasios-triton-hero', 'malcolm-keen-eyed-navigator-vial-smasher-the-fierce', 'kinnan-bonder-prodigy', 'najeela-the-blade-blossom', 'sisay-weatherlight-captain',
-  'kenrith-the-returned-king', 'terra-magical-adept', 'korvold-fae-cursed-king', 'etali-primal-conqueror', 'the-gitrog-monster', 'derevi-empyrial-tactician', 'glarb-calamitys-augur', 'inalla-archmage-ritualist',
-  'kess-dissident-mage', 'marneus-calgar', 'tivit-seller-of-secrets', 'zur-the-enchanter', 'dihada-binder-of-wills', 'winota-joiner-of-forces', 'ob-nixilis-captive-kingpin', 'niv-mizzet-parun', 'ral-monsoon-mage',
-  'stella-lee-wild-card', 'vivi-ornitier', 'talion-the-kindly-lord', 'yuriko-the-tigers-shadow', 'urza-lord-high-artificer', 'krrik-son-of-yawgmoth', 'godo-bandit-warlord', 'magda-brazen-outlaw',
-  'lumra-bellow-of-the-woods', 'selvala-heart-of-the-wilds', 'yisan-the-wanderer-bard'];
 
 interface List { ci: Set<string>; commanders: Card[]; cards: Set<string> }
 const index = new CardIndex((JSON.parse(await readFile('public/cards.json', 'utf8')) as { cards: Card[] }).cards);
 const lists: List[] = [];
-for (let i = 0; i < COMMANDERS.length; i += 4) {
-  await Promise.all(COMMANDERS.slice(i, i + 4).map(async (slug) => {
+for (let i = 0; i < CEDH_COMMANDERS.length; i += 4) {
+  await Promise.all(CEDH_COMMANDERS.slice(i, i + 4).map(async (slug) => {
     const res = await fetch(`https://json.edhrec.com/pages/average-decks/${slug}/cedh.json`, { headers: HEADERS });
     const deck = res.ok ? ((await res.json()) as { deck?: { commander: string[]; cards: Record<string, [string, number][]> } }).deck : undefined;
     if (!deck) { console.warn(`fehlt: ${slug} (${res.status})`); return; }

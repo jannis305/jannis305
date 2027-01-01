@@ -14,7 +14,8 @@ export interface DeckView { saved: SavedDeck; resolved: Resolved; analysis: Anal
   /** Bewertet mit anderen Einstellungen, für die Vorschau. */
   rate?: (s: Settings) => Analysis }
 
-const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
+export const makeWorker = () => new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
+const worker = makeWorker();
 let nextId = 0;
 const pending = new Map<number, (s: never) => void>();
 worker.onmessage = (e: MessageEvent<{ id: number; result: unknown }>) => {
@@ -33,7 +34,7 @@ export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: C
   return chosen.length ? { ...r, commanders: chosen, guessed: false } : r;
 }
 
-const deckOf = (name: string, r: Resolved, combos: ComboIndex): Deck => ({
+export const deckOf = (name: string, r: Resolved, combos: ComboIndex): Deck => ({
   name, commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders),
 });
 

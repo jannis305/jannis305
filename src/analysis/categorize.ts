@@ -1,3 +1,4 @@
+import { readAnswers } from './answers';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
 import { readBackground, readHunt, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
@@ -346,6 +347,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
+  readAnswers(c, text, cost);
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;
   for (const k of ['ramp', 'burst'] as const) if (!c[k]) delete c[k];

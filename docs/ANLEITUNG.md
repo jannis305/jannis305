@@ -101,6 +101,15 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - `src/analysis/commander.ts`: Zuschlag für den Commander und welche Karten er braucht. Oben stehen Handkorrekturen, z. B. für Vivi.
 - `scripts/commander-strength.json`: Stärke der 500 häufigsten Commander, aus den Bracket-Angaben der Spieler auf EDHREC. Neu holen mit `npx tsx scripts/fetch-commanders.ts`, danach `npm run data`.
 
+## Partien am Tisch
+Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätzen sitzen Bots. Nach 400 Partien zeigt die App Siege je Deck, das Ende der Partien und verhinderte Siegversuche.
+- `src/analysis/simulate.ts`: `prepare` bereitet ein Deck vor, `start` liefert eine Partie, die nach jedem Zug anhält (`step`). Ohne Tisch läuft sie wie die normalen Testpartien. Alles, was nur mit Mitspielern gilt, hängt an `table`.
+- `src/analysis/podGame.ts`: der Tisch. `playPod` lässt reihum ziehen, wählt Angriffsziele (`attack`, meist der Stärkste), lässt blocken, kontern (`allows`, `claim`), Removal und Boardwipes verteilen. `threat` im `Seat` sagt, wer als stärkster Spieler gilt. Gegner sehen die Hand nicht, nur ihre Größe.
+- `src/analysis/answers.ts`: liest Evasion, Boardwipes, Grenzen von Removal und Countern und Karten wie Propaganda.
+- `public/bots.json`: die Decks der Bots, 17 Durchschnittslisten von EDHREC je Bracket 2 bis 4 und cEDH-Listen, die die App selbst als cEDH erkennt. Neu bauen mit `npm run bots`.
+- Nach Änderungen prüfen: gleiche Decks gewinnen gleich oft, stärkere Brackets öfter, höhere Brackets sind früher fertig (`tests/podGame.test.ts`).
+- Bekannte Schwächen: Stax-Decks gewinnen zu selten, schnelle Combo-Decks wohl auch. Absprachen, Bluffs und gestohlene Karten fehlen.
+
 ## Aussehen
 Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Punkte als Power/Toughness-Box.
 - `src/ui/magic.ts`: Farben und ihre gedruckte Reihenfolge, Rahmenverläufe.

@@ -88,11 +88,11 @@ function FairPods({ players, options, settings, start, onUse }: {
   );
 }
 
-export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog }: {
+export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onLog, onSimulate }: {
   counter: ReactNode; art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
-  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void;
+  onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onLog: (g: Game) => void; onSimulate: () => void;
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
   const ready = chosen.filter((v) => v.analysis);
@@ -191,7 +191,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
               </div>
             </div>
           </section>
-
+          <button className="wide" onClick={onSimulate}>Simulate this pod</button>
         </>
       )}
       {chosen.length >= 2 && (

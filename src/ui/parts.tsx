@@ -12,7 +12,7 @@ export function Meter({ value, tone }: { value: number; tone?: 'stax' }) {
 }
 
 const COLOR_NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
-export type SymbolName = 'decks' | 'pod' | 'games' | 'settings' | AxisKey | 'stax' | 'bracket';
+export type SymbolName = 'decks' | 'pod' | 'simulate' | 'games' | 'settings' | AxisKey | 'stax' | 'bracket';
 
 /** Zeichen aus der eingebetteten Symbolschrift, rein schmückend. */
 export const Symbol = ({ name }: { name: SymbolName }) => <i className={`sym sym-${name}`} aria-hidden="true" />;

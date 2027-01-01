@@ -10,6 +10,7 @@
     "test": "vitest run --testTimeout=20000",
     "data": "tsx scripts/build-card-data.ts",
     "staples": "tsx scripts/build-staples.ts",
+    "bots": "tsx scripts/build-bots.ts",
     "tournaments": "tsx scripts/build-tournaments.ts"
   },
   "dependencies": {

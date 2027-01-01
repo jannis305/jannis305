@@ -5,6 +5,7 @@ import { ComboIndex, type ComboFile } from '../data/combos';
 import { change, cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
 import { POD } from '../analysis/weights';
 import { impactOf, suggestFor, tryList, useAnalyses } from '../data/useAnalyses';
+import { usePodSim } from '../data/usePodSim';
 import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
@@ -14,11 +15,12 @@ import { LifeSetup } from './LifeSetup';
 import { LifeTable } from './LifeTable';
 import { loadLife, saveLife, type LifeGame } from '../life/lifeGame';
 import { PodPage } from './PodPage';
+import { SimulatePage, simTable, type SimTable } from './SimulatePage';
 import { SettingsPage } from './SettingsPage';
 import { Symbol } from './parts';
 
-type Tab = 'decks' | 'pod' | 'games' | 'settings';
-const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['games', 'Games'], ['settings', 'Settings']];
+type Tab = 'decks' | 'pod' | 'simulate' | 'games' | 'settings';
+const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['simulate', 'Simulate'], ['games', 'Games'], ['settings', 'Settings']];
 
 export function App() {
   const [state, setState] = useState<State>(load);
@@ -35,6 +37,9 @@ export function App() {
   // Eine laufende Partie geht nach dem Neuladen genau dort weiter.
   const [life, setLife] = useState<LifeGame | null>(loadLife);
   const [seating, setSeating] = useState(false);
+  // Ohne eigene Wahl sitzt der Pod am Tisch.
+  const [table, setTable] = useState<SimTable | null>(null);
+  const sim = usePodSim();
 
   useEffect(() => {
     const get = (file: string) => fetch(file).then((r) => { if (!r.ok) throw new Error(file); return r.json(); });
@@ -118,9 +123,13 @@ export function App() {
   } else if (tab === 'games') {
     page = <GamesPage counter={counter} art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
+  } else if (tab === 'simulate') {
+    page = <SimulatePage counter={counter} views={views} players={state.players} table={table ?? simTable(state.pod, state.podSize)} onTable={setTable}
+      index={index} combos={combos} run={sim.run} onStart={(key, seats) => void sim.start(key, seats)} onCancel={sim.cancel} onAdd={() => setEditing({ deck: null })} />;
   } else if (tab === 'pod') {
     page = <PodPage counter={counter} art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
+      onSimulate={() => { setTable(simTable(state.pod, state.podSize)); setTab('simulate'); }}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view && index && combos) {
     page = <DeckPage view={view} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}

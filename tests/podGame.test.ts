@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Table } from '../src/analysis/podGame';
+import type { Prepared } from '../src/analysis/simulate';
+import type { Card } from '../src/types';
+import { card, data } from './play';
+import { loadReference } from './reference';
+
+interface Actor extends Partial<Seat> { act?: (t: Table, me: { life: number; hand: Card[]; lost: string[]; spent: string[] }) => void; hold?: Card[]; mana?: () => number }
+/** Ein Spieler, der nur tut, was der Test vorgibt. So lassen sich die Regeln des Tischs einzeln prüfen. */
+function actor({ act, hold = [], ...more }: Actor = {}) {
+  const me = { life: 40, hand: [...hold], lost: [] as string[], spent: [] as string[], turn: 0 };
+  const start = (_g: number, _log: unknown, table: Table) => {
+    table.join({
+      life: () => me.life, hurt: (n) => { me.life -= n; }, kill: () => { me.life = 0; }, won: () => false, how: () => 'damage', turn: () => me.turn, again: () => false,
+      hand: () => me.hand, open: () => 9, mana: () => 0, price: (c) => c.mv, spend: (c) => { me.spent.push(c.name); me.hand.splice(me.hand.indexOf(c), 1); },
+      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, closest: () => 9, stax: () => 0, threat: () => 1, prey: () => null, stake: () => 0,
+      lose: (c) => { me.lost.push(c.name); }, trade: () => {}, wiped: () => {}, library: () => 60, graves: () => 0, mill: () => {}, discard: () => {}, ...more,
+    });
+    return { step: () => { me.turn++; act?.(table, me); return me.turn < 20; }, end: () => {} };
+  };
+  return { me, seat: { start } as unknown as Prepared };
+}
+const hit = (force: number, more: Partial<Attack> = {}): Attack => ({ force, bodies: 1, slip: 1, boss: null, ...more });
+const NAMES = ['Ann', 'Ben', 'Cem', 'Dia'];
+const play = (...a: ReturnType<typeof actor>[]) => playPod(a.map((x) => x.seat), 1, NAMES);
+const told = (r: ReturnType<typeof play>) => r.log.flatMap((t) => t.events).join('\n');
+
+describe('Regeln am Tisch', () => {
+  it('scheidet bei 0 Leben aus, der Letzte gewinnt', () => {
+    const r = play(actor({ act: (t) => t.attack(hit(20)) }), actor(), actor(), actor());
+    expect(r.winner).toBe(0);
+    expect(r.turn).toBe(6);
+    expect(r.out.filter(Boolean)).toHaveLength(3);
+    expect(told(r)).toContain('Ben is out of the game');
+  });
+  it('endet ohne Sieger, wenn bis Turn 20 niemand ausscheidet', () => expect(play(actor(), actor(), actor()).winner).toBe(-1));
+  it('zählt 21 Commander-Schaden je Commander', () => {
+    const boss = (id: string) => ({ id, hit: 7, times: 1, slip: 1, infect: false });
+    expect(play(actor({ act: (t) => t.attack(hit(7, { boss: boss('a') })) }), actor()).turn).toBe(3);
+    // Zwei Partner zählen getrennt, dann entscheidet erst das Leben.
+    expect(play(actor({ act: (t, me) => t.attack(hit(7, { boss: boss(me.life && t.marked() > 7 ? 'b' : 'a') })) }), actor()).turn).toBeGreaterThan(3);
+  });
+  it('tötet mit 10 Giftmarken', () => expect(play(actor({ act: (t) => t.poison(5) }), actor()).turn).toBe(2));
+  it('greift den Stärksten an, außer jemand lässt sich ausschalten', () => {
+    const strong = actor({ threat: () => 50 }), weak = actor();
+    play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), weak, strong);
+    expect([strong.me.life, weak.me.life]).toEqual([30, 40]);
+    const big = actor({ threat: () => 50 }), low = actor();
+    low.me.life = 8;
+    play(actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10)); me.life = 39; } }), low, big);
+    expect(low.me.life).toBeLessThanOrEqual(0);
+  });
+  it('blockt mit ungetappten Kreaturen, aber nicht gegen Evasion', () => {
+    const wall = () => actor({ ready: () => 5 });
+    const a = wall(), b = wall();
+    const once = (slip: number) => actor({ act: (t, me) => { if (me.life === 40) t.attack(hit(10, { bodies: 2, slip })); me.life = 39; } });
+    play(once(0), a); play(once(1), b);
+    expect(a.me.life).toBe(40);
+    expect(b.me.life).toBe(30);
+  });
+});
+
+describe('Antworten', () => {
+  const counter = card('Counterspell'), swan = card('Swan Song'), bomb = card('Craterhoof Behemoth'), oracle = card("Thassa's Oracle"), push = card('Fatal Push');
+  const won: boolean[] = [];
+  const goes = (cast: Card[], lying: Card[]) => (t: Table, me: { life: number }) => { if (me.life === 40) won.push(t.claim('combo', cast, lying)); me.life = 39; };
+  const last = () => won[won.length - 1];
+  it('kontert einen Siegversuch', () => {
+    const r = play(actor({ act: goes([oracle], []) }), actor({ hold: [counter] }), actor());
+    expect(last()).toBe(false);
+    expect([r.tries[0], r.stopped[0]]).toEqual([1, 1]);
+    expect(told(r)).toContain('Ben answers with Counterspell');
+  });
+  it('kommt mit eigenem Schutz durch', () => {
+    const r = play(actor({ act: goes([oracle], []), hold: [card('Force of Will')], mana: () => 9 }), actor({ hold: [counter] }), actor());
+    expect(last()).toBe(true);
+    expect(told(r)).toContain('Ann protects it with Force of Will');
+  });
+  it('kontert nicht ohne Mana', () => { play(actor({ act: goes([oracle], []) }), actor({ hold: [counter], open: () => 1 })); expect(last()).toBe(true); });
+  it('trifft nur passende Zauber', () => {
+    expect(stops(counter, bomb, 0)).toBe(true);
+    expect(stops(swan, bomb, 0)).toBe(false);
+    expect(stops(card('Mana Leak'), bomb, 3)).toBe(false);
+    expect(stops(card('Mana Leak'), bomb, 2)).toBe(true);
+    expect(stops(card('Red Elemental Blast'), bomb, 0)).toBe(false);
+    expect(stops(card('Red Elemental Blast'), oracle, 0)).toBe(true);
+  });
+  it('zerstört ein Combo-Teil, das schon liegt', () => {
+    const a = actor({ act: goes([], [oracle]) });
+    play(a, actor({ hold: [push] }));
+    expect(last()).toBe(false);
+    expect(a.me.lost).toEqual([oracle.name]);
+  });
+  it('nimmt für Removal das lohnendste Ziel', () => {
+    const a = actor({ prey: () => ({ card: oracle, value: 5 }) }), b = actor({ prey: () => ({ card: bomb, value: 20 }) });
+    play(actor({ act: (t, me) => { if (me.life === 40) t.removal(push); me.life = 39; } }), a, b);
+    expect([a.me.lost, b.me.lost]).toEqual([[], [bomb.name]]);
+  });
+  it('Stax bremst die anderen, nicht sich selbst', () => {
+    const seen: number[][] = [[], []];
+    play(actor({ stax: () => 2, act: (t) => seen[0].push(t.drag()) }), actor({ act: (t) => seen[1].push(t.drag()) }));
+    expect(seen[0][0]).toBe(0);
+    expect(seen[1][0]).toBeCloseTo(0.26);
+  });
+});
+
+describe('Ganze Partien mit Referenzdecks', () => {
+  const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data);
+  const at = (level: string) => ref.filter((r) => r.level === level).map((r) => r.deck);
+  const krenko = ref.find((r) => r.commander === 'krenko-mob-boss' && r.level === 'upgraded')!.deck;
+  it('ist mit gleichem Startwert gleich und fair', () => {
+    const run = () => simulatePod([[krenko], [krenko], [krenko], [krenko]], 800);
+    const a = run();
+    expect(run()).toEqual(a);
+    for (const s of a.seats) expect(s.wins / a.games).toBeGreaterThan(0.2), expect(s.wins / a.games).toBeLessThan(0.3);
+  });
+  it('spielt beim Ansehen dieselbe Partie wie beim Zählen', () => {
+    const entries = [[krenko], at('upgraded'), at('optimized')];
+    for (const g of [0, 5, 9]) {
+      const { log, ...seen } = podTable(entries).play(g, NAMES), { log: none, ...counted } = podTable(entries).play(g);
+      expect(none).toHaveLength(0);
+      expect(log.length).toBeGreaterThan(5);
+      expect(seen).toEqual(counted);
+    }
+  });
+  it('stärkere Decks gewinnen öfter', () => {
+    const { seats, ends } = simulatePod(['precon', 'core', 'optimized', 'cedh'].map(at), 800);
+    const wins = seats.map((s) => s.wins);
+    expect(wins[0]).toBeLessThan(wins[1]);
+    expect(Math.max(wins[1], wins[2])).toBeLessThan(wins[3]);
+    expect(ends.reduce((a, b) => a + b, 0)).toBe(800);
+  });
+  it('dauert in höheren Brackets kürzer', () => {
+    const typical = (level: string) => { const s = simulatePod([at(level), at(level), at(level), at(level)], 200); let n = 0; return s.ends.findIndex((x) => (n += x) >= 100); };
+    const turns = ['precon', 'core', 'optimized', 'cedh'].map(typical);
+    expect(turns).toEqual([...turns].sort((a, b) => b - a));
+    expect(turns[0]).toBeGreaterThan(turns[3] + 2);
+  });
+});
