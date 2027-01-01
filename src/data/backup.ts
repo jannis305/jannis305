@@ -26,7 +26,7 @@ export function mergeBackup(now: State, from: State): { state: State; decks: num
     state: {
       players, decks, games: [...now.games, ...newGames].sort((a, b) => a.date.localeCompare(b.date)),
       settings: untouched ? from.settings : now.settings, profiles: [...now.profiles, ...missing(now.profiles, from.profiles, (p) => p.name)],
-      pod: now.pod.length ? now.pod : cleanPod(from.pod, decks), podSize: now.decks.length ? now.podSize : from.podSize,
+      pod: now.pod.length ? now.pod : cleanPod(from.pod, decks), podSize: now.decks.length ? now.podSize : from.podSize, art: now.art,
     },
     decks: newDecks.length, games: newGames.length,
   };

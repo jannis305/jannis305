@@ -55,6 +55,9 @@ Auf der Deckseite testet „Try card swaps“ Änderungen, ohne die Liste zu spe
 ## Beste und schwächste Karten
 Auf der Deckseite unter „Best and weakest cards“ spielt die App 8.000 weitere Partien und vergleicht Partien, in denen eine Karte unter den ersten 14 lag, mit allen anderen. Gezeigt werden nur klare Unterschiede. Antworten, Schutz und Stax fehlen bei den schwächsten Karten, weil die Testpartien keine Gegenwehr kennen. Code: `src/analysis/cardImpact.ts`.
 
+## Artwork
+Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art` im gespeicherten Stand). `npm run data` schreibt dafür `public/art.json`: je Commander den Druck bei Scryfall und den Künstler. Die Bilder (`art_crop`, rund 60 KB) kommen von `cards.scryfall.io` und bleiben im Cache des Service Workers, danach gehen sie auch offline. Scryfall verlangt, dass Künstler und ©Wizards neben zugeschnittenen Bildern stehen, deshalb `credit` in `src/ui/art.tsx`. Die Farben der Bilder nicht verändern.
+
 ## Deckbild und Kartenansicht
 „Share as image“ zeichnet das Deck als Karte (PNG) und öffnet auf dem Handy das Teilen-Menü, am Computer wird es gespeichert. Unterstrichene Kartennamen zeigen beim Antippen das Kartenbild. Es kommt erst dann von Scryfall und braucht Internet.
 

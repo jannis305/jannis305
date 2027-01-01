@@ -6,6 +6,7 @@ import { BRACKET_NAMES } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
+import { credit, Picture, useArt } from './art';
 import { drawCard } from './cardImage';
 import { frame, identity } from './magic';
 import { CardNames, ImageButton, Meter, Pips, ShareButton, signed, Symbol } from './parts';
@@ -23,18 +24,21 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, onTry, onImpact, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; onTry: (text: string) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view;
   const [confirm, setConfirm] = useState(false);
   const [wish, setWish] = useState<{ id: string } | null>(null);
   const colors = identity(resolved.commanders);
+  const works = [...useArt(showArt, resolved.commanders).values()];
   const title = <div className="plate"><h1>{saved.name}</h1><Pips colors={colors} /></div>;
   const art = (
     <div className="art">
       <div className="marks" aria-hidden="true">{[...colors].map((c) => <i key={c} className={`sym sym-${c.toLowerCase()}`} />)}</div>
+      <Picture works={works} />
+      {!showArt && resolved.commanders.length > 0 && <button className="showart" onClick={onArt}>Show artwork</button>}
       <p>{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</p>
     </div>
   );
@@ -50,6 +54,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onImpact
   const label = resolved.commanders.length === 1 ? resolved.commanders[0].label : undefined;
   const banned = [...new Set([...resolved.commanders, ...resolved.cards.map((x) => x.card)].filter((x) => x.banned).map((x) => x.name))];
   const image = () => drawCard({
+    art: works,
     name: saved.name, colors, points, rarity: min, commander: resolved.commanders.map((x) => x.name.split(' // ')[0]).join(' / ') || 'No commander',
     type: `Bracket ${fine} — ${BRACKET_NAMES[min]}${min === 2 ? ' or Exhibition' : ''}`,
     rows: [...AXES.map((k) => ({ symbol: k, label: AXIS_LABELS[k], note: a.axes[k].note, value: a.axes[k].score })),
@@ -87,7 +92,7 @@ export function DeckPage({ view, games, player, settings, index, onTry, onImpact
             </details>
           </div>
         </div>
-        <p className="foot">{[player, `${a.cardCount} cards`, `${a.sim.players}-player pod`].filter(Boolean).join(' · ')}</p>
+        <p className="foot">{[player, `${a.cardCount} cards`, `${a.sim.players}-player pod`].filter(Boolean).join(' · ')}{works.length > 0 && <small>{credit(works)}</small>}</p>
         <p className="pt">{points}<span>/100</span></p>
       </article>
       <p className="quiet">Tap a line to see the cards behind it, and a card name to see the card.</p>

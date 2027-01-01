@@ -6,7 +6,7 @@ import { DEFAULTS } from '../src/analysis/weights';
 const deck = (id: string, playerId?: string): SavedDeck => ({ id, name: id, text: '1 Sol Ring', commanders: [], adjust: 0, note: '', ...(playerId ? { playerId } : {}) });
 const game = (id: string, date = '2026-12-31') => ({ id, date, winner: 'a', turn: 8, seats: [{ deckId: 'a', deck: 'a', player: '' }, { deckId: 'b', deck: 'b', player: '' }] });
 const full: State = {
-  players: [{ id: 'p1', name: 'Player 1' }], decks: [deck('a', 'p1'), deck('b')], pod: ['a', 'b'], podSize: 5, games: [game('g1')],
+  players: [{ id: 'p1', name: 'Player 1' }], decks: [deck('a', 'p1'), deck('b')], pod: ['a', 'b'], podSize: 5, art: false, games: [game('g1')],
   settings: { ...DEFAULTS, stax: 0.5 }, profiles: [{ name: 'Our pod', settings: DEFAULTS }],
 };
 const empty = cleanState({});

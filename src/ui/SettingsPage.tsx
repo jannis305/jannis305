@@ -114,6 +114,13 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
         </form>
       </section>
 
+      <section>
+        <h2>Artwork</h2>
+        <label className="check"><input type="checkbox" checked={state.art} onChange={(e) => onChange({ art: e.target.checked })} />
+          Show commander artwork</label>
+        <p className="quiet">Loads about 60 KB per commander from Scryfall, once. After that it works offline.</p>
+      </section>
+
       <Backup state={state} onChange={onChange} />
 
       <footer className="quiet">

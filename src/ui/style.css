@@ -108,6 +108,13 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .marks { position: absolute; inset: 0; display: flex; justify-content: space-evenly; align-items: center; font-size: 7.5rem; color: #ffffff30; }
 .marks .sym:nth-last-child(n+3), .marks .sym:nth-last-child(n+3) ~ .sym { font-size: 5.4rem; }
 .marks .sym:nth-last-child(n+4), .marks .sym:nth-last-child(n+4) ~ .sym { font-size: 4.1rem; }
+.picture { position: absolute; inset: 0; display: flex; }
+.picture img { flex: 1; min-width: 0; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.small .art { display: block; height: 6.6rem; }
+.small .picture img { object-position: 50% 20%; }
+.showart { position: absolute; top: .5rem; right: .5rem; z-index: 1; min-height: 2.75rem; padding: 0 .8rem; border-color: #ffffff40; background: #000a; color: #fff; font-size: .95rem; }
+.foot small { display: block; }
+.credit { font-size: .9rem; }
 .art p { position: absolute; inset: auto 0 0; margin: 0; padding: .3rem .7rem .4rem; background: #0009; color: #fff; line-height: 1.25; }
 .text { margin: 0 4px; padding: .3rem .7rem 1.1rem; background: var(--box); box-shadow: 0 0 0 1px #0b0a0a; }
 .foot { margin: 0; padding: .55rem 8.6rem .65rem .5rem; color: #c9c4b9; font-size: .9rem; line-height: 1.25; min-height: 2.7rem; }

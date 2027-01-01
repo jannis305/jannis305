@@ -3,18 +3,21 @@ import { adjusted, graded } from '../analysis/score';
 import type { Player } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { frame, identity, winRange } from './magic';
+import { credit, Picture, useArt, type Artwork } from './art';
 import { Pips } from './parts';
 
-function Rows({ views, onOpen }: { views: DeckView[]; onOpen: (id: string) => void }) {
+function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artwork>; onOpen: (id: string) => void }) {
   return (
     <ul className="decks">
       {views.map(({ saved, resolved, analysis: a }) => {
         const colors = identity(resolved.commanders);
+        const works = resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
         return (
           <li key={saved.id}>
             <button className="mtg small" style={frame(colors)} onClick={() => onOpen(saved.id)}>
               <span className="frame">
                 <span className="plate"><strong>{saved.name}</strong><Pips colors={colors} /></span>
+                {works.length > 0 && <span className="art"><Picture works={works} /></span>}
                 <span className="strip">{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</span>
                 <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.stax.plan ? ' · Stax' : ''}</span> : <span>Playtesting…</span>}</span>
               </span>
@@ -27,8 +30,8 @@ function Rows({ views, onOpen }: { views: DeckView[]; onOpen: (id: string) => vo
   );
 }
 
-function PlayerGroup({ player, views, taken, onOpen, onAdd, onRename, onRemove }: {
-  player: Player; views: DeckView[]; taken: (name: string) => boolean; onOpen: (id: string) => void;
+function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRemove }: {
+  player: Player; views: DeckView[]; art: Map<string, Artwork>; taken: (name: string) => boolean; onOpen: (id: string) => void;
   onAdd: () => void; onRename: (name: string) => void; onRemove: () => void;
 }) {
   const [edit, setEdit] = useState(false);
@@ -51,17 +54,18 @@ function PlayerGroup({ player, views, taken, onOpen, onAdd, onRename, onRemove }
           <small>{taken(clean) ? 'This name already exists.' : 'Removing a player keeps their decks.'}</small>
         </form>
       )}
-      {views.length ? <Rows views={views} onOpen={onOpen} /> : <p className="quiet">No decks yet.</p>}
+      {views.length ? <Rows views={views} art={art} onOpen={onOpen} /> : <p className="quiet">No decks yet.</p>}
     </section>
   );
 }
 
-export function DeckList({ filter, onFilter, views, players, ready, hasDecks, onOpen, onAdd, onRename, onRemovePlayer }: {
+export function DeckList({ filter, onFilter, views, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
   /** Spieler-ID, 'none' für Decks ohne Spieler oder '' für alle. */
   filter: string; onFilter: (f: string) => void;
-  views: DeckView[]; players: Player[]; ready: boolean; hasDecks: boolean; onOpen: (id: string) => void;
+  views: DeckView[]; players: Player[]; ready: boolean; hasDecks: boolean; art: boolean; onOpen: (id: string) => void;
   onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void;
 }) {
+  const art = useArt(showArt, views.flatMap((v) => v.resolved.commanders));
   const loose = views.filter((v) => !v.saved.playerId);
   const groups = [...players.map((p) => ({ id: p.id, name: p.name })), ...(loose.length ? [{ id: 'none', name: 'No player' }] : [])];
   // Ein Filter auf einen entfernten Spieler zeigt wieder alles.
@@ -85,16 +89,17 @@ export function DeckList({ filter, onFilter, views, players, ready, hasDecks, on
         </div>
       )}
       {ready && players.filter((p) => !active || p.id === active).map((p) => (
-        <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)}
+        <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)} art={art}
           taken={(n) => players.some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())}
           onOpen={onOpen} onAdd={() => onAdd(p.id)} onRename={(n) => onRename(p.id, n)} onRemove={() => onRemovePlayer(p.id)} />
       ))}
       {loose.length > 0 && (!active || active === 'none') && (
         <section className="player">
           {players.length > 0 && <div className="top"><h2>No player</h2></div>}
-          <Rows views={loose} onOpen={onOpen} />
+          <Rows views={loose} art={art} onOpen={onOpen} />
         </section>
       )}
+      {art.size > 0 && <p className="quiet credit">{credit([...art.values()])}</p>}
     </>
   );
 }

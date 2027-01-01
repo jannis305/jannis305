@@ -4,6 +4,8 @@ import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
 export interface RawCard {
+  id?: string;
+  artist?: string;
   oracle_id?: string;
   name: string;
   cmc?: number;
@@ -19,7 +21,7 @@ export interface RawCard {
   legalities?: Record<string, string>;
   layout?: string;
   edhrec_rank?: number;
-  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string; toughness?: string }[];
+  card_faces?: { name: string; mana_cost?: string; type_line?: string; oracle_text?: string; power?: string; toughness?: string; artist?: string }[];
 }
 
 /** Offizielle Einteilung der Game Changer vom 14.12.2026. Neue Karten fallen auf eine Schätzung zurück. */

@@ -1,7 +1,10 @@
+import { credit, type Artwork } from './art';
 import { bands, plateColor } from './magic';
 
 export interface CardImage {
   name: string; commander: string; colors: string; type: string; rarity: number; points: number; foot: string;
+  /** Artwork der Commander, leer ohne Bilder. */
+  art: Artwork[];
   /** Die Zeilen im Textfeld: Zeichen, Beschriftung, Hinweis, Wert von 0 bis 100. */
   rows: { symbol: string; label: string; note: string; value: number }[];
 }
@@ -17,6 +20,14 @@ function glyph(name: string): string {
   el.remove();
   return text;
 }
+
+const loadImage = (src: string) => new Promise<HTMLImageElement | null>((done) => {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => done(img);
+  img.onerror = () => done(null);
+  img.src = src;
+});
 
 /** Zeichnet das Deck als Karte, zum Teilen im Gruppenchat. */
 export async function drawCard(d: CardImage): Promise<Blob> {
@@ -72,9 +83,14 @@ export async function drawCard(d: CardImage): Promise<Blob> {
   g.fillStyle = colors(0, ax, aw); g.fillRect(ax, ay, aw, ah);
   const size = [300, 260, 210, 175, 145][pips.length - 1];
   pips.forEach((c, i) => text(glyph(c.toLowerCase()), ax + (aw * (i + 0.5)) / pips.length, ay + 155, size, aw, 'symbol', '#ffffff38', 'center'));
+  const pictures = (await Promise.all(d.art.map((w) => loadImage(w.src)))).filter((x) => x !== null);
+  pictures.forEach((img, i) => {
+    const w = aw / pictures.length, scale = Math.max(w / img.width, ah / img.height), sw = w / scale, sh = ah / scale;
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.3, sw, sh, ax + w * i, ay, w, ah);
+  });
   const shade = g.createRadialGradient(W / 2, ay + ah / 2, 200, W / 2, ay + ah / 2, 560);
   shade.addColorStop(0, '#0000'); shade.addColorStop(1, '#0009');
-  g.fillStyle = shade; g.fillRect(ax, ay, aw, ah);
+  if (!pictures.length) { g.fillStyle = shade; g.fillRect(ax, ay, aw, ah); }
   g.fillStyle = '#000a'; g.fillRect(ax, ay + ah - 68, aw, 68);
   text(d.commander, ax + 24, ay + ah - 33, 38, aw - 48, '400', '#fff');
   g.restore();
@@ -98,7 +114,8 @@ export async function drawCard(d: CardImage): Promise<Blob> {
     text(String(r.value), W - ax - 28, y + step / 2, 50, 90, '700', INK, 'right');
   });
 
-  text(d.foot, 52, 1330, 32, 610, '400', '#c9c4b9');
+  text(d.foot, 52, pictures.length ? 1312 : 1330, 32, 610, '400', '#c9c4b9');
+  if (pictures.length) text(credit(d.art), 52, 1350, 26, 610, '400', '#c9c4b9');
   const score = String(d.points);
   g.font = '600 92px Grenze';
   const sw = g.measureText(score).width;

@@ -16,6 +16,8 @@ export interface SavedDeck {
 export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[];
   /** Spieler am Tisch, für die Testpartien. */
   podSize: number;
+  /** Artwork der Commander laden und zeigen. */
+  art: boolean;
   games: Game[] }
 
 const KEY = 'deckvergleich-v1';
@@ -39,7 +41,7 @@ export function cleanState(input: unknown): State {
     players, decks, settings: cleanSettings(x.settings),
     profiles: list(x.profiles).filter((p) => p.name).map((p) => ({ name: words(p.name, 40), settings: cleanSettings(p.settings) })),
     pod: Array.isArray(x.pod) ? cleanPod(x.pod.map(String), decks) : [],
-    podSize: cleanPodSize(x.podSize), games: cleanGames(x.games),
+    podSize: cleanPodSize(x.podSize), games: cleanGames(x.games), art: x.art === true,
   };
 }
 

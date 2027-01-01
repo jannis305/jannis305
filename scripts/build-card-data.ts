@@ -181,5 +181,9 @@ for (const pair of [["Demonic Consultation", "Thassa's Oracle"], ['Exquisite Blo
 }
 if (packed.list.length < 10_000 || twoCard.size < 1_500) throw new Error(`Nur ${packed.list.length} Combos, davon ${twoCard.size} mit zwei Karten.`);
 await writeFile('public/cards.json', JSON.stringify({ date: new Date().toISOString().slice(0, 10), cards: out }));
+// Artwork der Commander, erst geladen, wenn es jemand einschaltet.
+const cmds = new Set(out.filter((c) => c.cmd).map((c) => c.id));
+const art = Object.fromEntries(cards.filter((c) => cmds.has(c.oracle_id ?? '')).map((c) => [c.oracle_id, [c.id, c.card_faces?.[0]?.artist ?? c.artist ?? 'unknown']]));
+await writeFile('public/art.json', JSON.stringify(art));
 await writeFile('public/combos.json', JSON.stringify(packed));
 console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);
