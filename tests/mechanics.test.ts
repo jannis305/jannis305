@@ -4,10 +4,11 @@ import { simulate, tidy } from '../src/analysis/simulate';
 import { cardImpact } from '../src/analysis/cardImpact';
 import { readable } from '../src/analysis/score';
 import type { Card } from '../src/types';
-import { loadData } from './reference';
+import { anyColor, loadData } from './reference';
 
-const { index } = loadData();
-const card = (n: string): Card => index.find(n)!;
+const data = loadData();
+const { index } = data;
+const card = anyColor(data);
 type Entry = [string | Card, number];
 const run = (cmd: string | Card, cards: Entry[], n = 400) => simulate({
   name: 'x', combos: [], commanders: [typeof cmd === 'string' ? card(cmd) : cmd],
@@ -520,6 +521,27 @@ describe('Fähigkeiten für Mana', () => {
     expect(tidy(['Land: Forest', 'Land: Forest', 'Takes about 1 permanents from opponents', 'Cast A', 'Cast A', 'Cast B', 'Takes about 2 permanents from opponents', 'Cast A']))
       .toEqual(['Land: Forest', 'Land: Forest', 'Takes about 3 permanents from opponents', 'Cast A (2 times)', 'Cast B', 'Cast A']);
     expect(tidy(['Takes about 1 permanents from opponents'])).toEqual(['Takes about 1 permanent from opponents']);
+  });
+});
+
+describe('Manafarben', () => {
+  const real = (n: string) => index.find(n)!;
+  it('liest Signets, Hierarchen und Dreifarben-Länder mit der richtigen Menge', () => {
+    for (const n of ['Dimir Signet', 'Noble Hierarch', 'Harrow', 'Rattleclaw Mystic', 'Arcane Signet']) expect(card(n).ramp, n).toBe(1);
+    for (const n of ['Arcane Sanctum', 'Skycloud Expanse', 'Mystic Gate', 'Prophetic Prism']) expect(card(n).ramp, n).toBeUndefined();
+    expect(card('Azorius Chancery').ramp).toBe(1);
+    expect(card('Sol Ring').ramp).toBe(2);
+    expect(card('Timeless Lotus').ramp).toBe(5);
+    expect(card('Chromatic Lantern').rainbow).toBe(1);
+  });
+  it('spielt Karten erst, wenn die Farben da sind', () => {
+    const turns = (lands: Entry[], more: Entry[] = []) => run('Norin the Wary', [...lands, [{ ...card('Gigantosaurus'), pips: 'GG' }, 40], ...more]).typical;
+    const green = turns([[real('Forest'), 59]]), mixed = turns([[real('Forest'), 25], [real('Swamp'), 34]]), none = turns([[real('Swamp'), 59]]);
+    expect(green).toBeLessThan(mixed);
+    expect(mixed).toBeLessThan(none);
+    // Duals, Fetchlands und Chromatic Lantern helfen.
+    expect(turns([[real('Forest'), 20], [real('Overgrown Tomb'), 39]])).toBeCloseTo(green, 0);
+    expect(turns([[real('Swamp'), 59]], [['Chromatic Lantern', 15]])).toBeLessThan(none);
   });
 });
 

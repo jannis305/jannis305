@@ -5,12 +5,12 @@ import { commanderWants, rateCommander, tribeWords, withCommander } from '../src
 import { analyze } from '../src/analysis/score';
 import { DEFAULTS } from '../src/analysis/weights';
 import type { Card, Deck } from '../src/types';
-import { loadData, loadReference } from './reference';
+import { anyColor, loadData, loadReference } from './reference';
 
 const data = loadData();
 const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data);
 const deckOf = (c: string, l: string) => ref.find((r) => r.commander === c && r.level === l)!.deck;
-const card = (n: string) => data.index.find(n)!;
+const card = anyColor(data);
 
 /** Ersetzt Karten durch Kreaturen ohne Wirkung. */
 function without(deck: Deck, drop: (c: Card) => unknown): Deck {

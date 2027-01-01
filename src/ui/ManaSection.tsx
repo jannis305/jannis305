@@ -7,7 +7,7 @@ const NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'R
 const cards = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`;
 
 /** Manakurve zum Antippen und, ob die Farbquellen zum Bedarf passen. */
-export function ManaSection({ mana, avgMv, list }: { mana: Mana; avgMv: number; list: DeckCard[] }) {
+export function ManaSection({ mana, avgMv, list, stuck }: { mana: Mana; avgMv: number; list: DeckCard[]; stuck: Record<string, number> }) {
   const [picked, setPicked] = useState<number | null>(null);
   const top = Math.max(1, ...mana.curve);
   const label = (mv: number) => (mv === mana.curve.length - 1 ? `${mv}+` : String(mv));
@@ -34,7 +34,7 @@ export function ManaSection({ mana, avgMv, list }: { mana: Mana; avgMv: number; 
               <li key={c.color}>
                 <Pips colors={c.color} />
                 <span><strong>{NAMES[c.color]}</strong> {Math.round(c.share * 100)}% of the color symbols, {c.lands} lands{c.others > 0 && ` and ${c.others} other ${c.others === 1 ? 'source' : 'sources'}`}</span>
-                <small className={short >= 3 ? 'hint' : ''}>{short >= 1 ? `About ${short} more ${short === 1 ? 'land' : 'lands'} for this color would be ideal` : 'Enough sources'}</small>
+                <small className={short >= 3 ? 'hint' : ''}>{short >= 1 ? `About ${short} more ${short === 1 ? 'land' : 'lands'} for this color would be ideal` : 'Enough sources'}{mana.colors.length > 1 && `. Missing on Turn 4 in ${Math.round((stuck[c.color] ?? 0) * 100)}% of test games`}</small>
               </li>
             );
           })}

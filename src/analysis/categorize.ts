@@ -141,29 +141,35 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   // Mana
   const taps = text.match(/\{t\}[^:\n]*: add ([^.\n]*)/);
+  // Signets kosten selbst ein Mana, „{W}, {U}, or {B}“ gibt nur eines davon.
+  const symbols = taps ? (taps[1].split(/, | or /)[0].match(/\{[^}]+\}/g) ?? []).length : 0;
+  const fee = taps ? /(?:^|\n|— |")((?:\{[^}t]+\})+), $/.exec(text.slice(0, taps.index)) : null;
+  const upkeep = fee ? (fee[1].match(/\{[^}]+\}/g) ?? []).reduce((x, s) => x + (Number(s.slice(1, -1)) || 1), 0) : 0;
   if (!isLand) {
     const sacrifices = /sacrifice (this artifact|this creature|this token|~)/.test(text) || (taps && /sacrifice/.test(taps[0]));
     if (taps && !isSpell) {
-      const symbols = (taps[1].split(' or ')[0].match(/\{[^}]+\}/g) ?? []).length;
-      const out = Math.max(symbols, /for each color among permanents you control/.test(text) ? 2 : 0, /two mana|two|{c}{c}/.test(taps[1]) ? 2 : 1, /three mana/.test(taps[1]) ? 3 : 1);
+      const out = Math.max(symbols - upkeep, /for each color among permanents you control/.test(text) ? 2 : 0, /two mana|two/.test(taps[1]) ? 2 - upkeep : 0, /three mana/.test(taps[1]) ? 3 : upkeep && !/for each|x mana|that much|equal to/.test(taps[1]) ? 0 : 1);
       if (sacrifices && /, sacrifice[^:]*: add/.test(text)) c.burst = Math.max(0, out - mv);
-      else c.ramp = out;
+      else if (out) c.ramp = out;
       if (/doesn't untap during your untap step/.test(text)) { c.ramp = undefined; c.burst = Math.max(1, out - mv); }
     } else if (isSpell && /\badd \{|add (one|two|three|four|five|six|seven|x) mana|create .*treasure/.test(text) && has('ritual')) {
       c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
       c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
       if (!/whenever|at the beginning of/.test(text)) c.lays = c.ramp;
+      // Harrow und Co. opfern dafür ein Land.
+      if (c.ramp === 2 && /sacrifice a land/.test(text)) c.ramp = 1;
     } else if (has('ramp') && !(orLand && !/add \{|add \w+ mana|land card|treasure/.test(text))) {
       c.ramp = 1;
     }
   } else if (taps) {
-    const symbols = (taps[1].split(' or ')[0].match(/\{[^}]+\}/g) ?? []).length;
-    if (symbols >= 2 && !/spend this mana only/.test(text)) c.ramp = symbols - 1;
+    if (symbols - upkeep >= 2 && !/spend this mana only/.test(text)) c.ramp = symbols - upkeep - 1;
     else if (/for each/.test(taps[1])) c.ramp = 2;
   }
 
   if (c.ramp && /for each color among permanents you control, add one mana/.test(text)) c.ramp = 2;
+
+  if (/lands you control (?:have "\{t\}: add one mana of any color|are every basic land type)|you may spend mana as though it were mana of any color(?: to cast spells)?[.\n]/.test(text)) c.rainbow = 1;
 
   // Suchen (Landsuche zählt als Ramp)
   if ([...tags].some((t) => /^tutor-(card|creature|artifact|enchantment|instant|sorcery|permanent|legendary|planeswalker)/.test(t) && t !== 'tutor-artifact-land')) {

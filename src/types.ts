@@ -174,6 +174,8 @@ export interface Card {
   tapped?: number;
   /** Farben, die die Karte erzeugen kann. */
   makes?: string;
+  /** Alle Farben sind bezahlbar (Chromatic Lantern). */
+  rainbow?: 1;
   /** Dauerhaft zusätzliches Mana pro Zug. */
   ramp?: number;
   /** Einmaliges Mana netto (Rituale, Lotus Petal). */

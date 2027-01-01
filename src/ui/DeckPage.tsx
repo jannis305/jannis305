@@ -118,16 +118,16 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
           <ul className="plain">
             <li>1,500 games with your real list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down.</li>
             <li>Hands with too few or too many lands, or nothing to play early, are mulliganed. The first mulligan is free, then it's one card less each time. Average: {a.sim.mulligans.toFixed(1)} per game.</li>
-            <li>Each turn the app plays a land, then mana, the commander, tutors, card draw, clones and creatures. It counts triggers, tokens, team bonuses, Equipment, Auras, extra lands, Treasures, burn, mill, poison, lifegain and the graveyard, and checks whether a combo is ready.</li>
-            <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent. You can change the pod size under Pod.</li>
+            <li>Each turn the app plays a land, then casts what its mana and colors allow: ramp, the commander, tutors, card draw and creatures. Triggers, tokens, planeswalkers, Equipment, burn, mill, poison, lifegain and the graveyard all count, and it checks whether a combo is ready.</li>
+            <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent, and cards that win the game by themselves count too. You can change the pod size under Pod.</li>
             <li>“Usually wins” covers the middle half of all games. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}.</li>
-            <li>Not covered: blockers, removal and other opposition, colors of mana, and most card-specific synergies. For cards that punish opponents, each one is assumed to draw a card and cast a spell or attack every turn.</li>
+            <li>Not covered: blockers, removal and other opposition, and some unusual card effects. For cards that punish opponents, each one is assumed to draw a card and cast a spell or attack every turn.</li>
             {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: <CardNames names={a.unread} sep=", " /></li>}
           </ul>
         </details>
       </section>
 
-      <ManaSection mana={a.mana} avgMv={a.counts.avgMv} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
+      <ManaSection mana={a.mana} avgMv={a.counts.avgMv} stuck={a.sim.stuck} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
       <CardList commanders={resolved.commanders} list={resolved.cards} />
 

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../src/analysis/simulate';
 import type { Card } from '../src/types';
-import { loadData } from './reference';
+import { anyColor, loadData } from './reference';
 
-const { index } = loadData();
-const card = (n: string): Card => index.find(n)!;
+const card = anyColor(loadData());
 const run = (cmd: string | Card, cards: [string | Card, number][], n = 500) => simulate({
   name: 'x', combos: [], commanders: [typeof cmd === 'string' ? card(cmd) : cmd],
   main: cards.map(([c, qty]) => ({ card: typeof c === 'string' ? card(c) : c, qty })),

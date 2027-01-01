@@ -44,6 +44,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Opfern (`sac`): Fetchlands, ausgegebene Treasures, gegessenes Food, geknackte Clues und geopferte Token lösen Korvold, Mirkwood Bats, Titania oder The Gitrog Monster aus. Länder werden für Zuran Orb oder Hearthhull (`raze`) nur geopfert, wenn es sich lohnt und genug liegen bleiben.
 - Andere Siege (`wins`): Felidar Sovereign, Revel in Riches, Mechanized Production, Approach of the Second Sun, Darksteel Reactor, Halo Fountain oder Laboratory Maniac gewinnen in den Testpartien, sobald die Bedingung erfüllt ist. Bei Lebenspunkten sind 8 Punkte Verlust durch Angriffe eingerechnet.
 - Massenrückholung (`revive`): Replenish, Wake the Past und Co. kommen, wenn mindestens drei passende Karten im Graveyard liegen.
+- Manafarben (`hue`, `payable`): Eine Karte kommt erst, wenn genug Quellen ihrer Farben liegen. Treasures zahlen jede Farbe, Fetchlands holen, was am meisten fehlt, Hybridkosten gehen immer. Die Deckseite zeigt je Farbe, wie oft sie in Turn 4 fehlt (`stuck`). Signets und Filterlands zählen netto, Dreifarben-Länder geben ein Mana.
 - X-Zauber (`readX`, Feld `x`): Was X bewirkt (Stärke, Token, Karten, Schaden, Mana, Suche ins Spiel). In den Testpartien kommen sie zuletzt und nehmen das ganze übrige Mana, aber erst ab einem sinnvollen X (`min`) oder wenn sie gewinnen. Zaxara, Unbound Flourishing und Magus Lucea Kane zählen mit.
 - „Choose one“ (`modal`): Es zählt der Punkt mit der größten Wirkung, bei „one or more“ zählen alle. Auslöser beim Erzeugen von Token (`token`) reagieren auch auf Treasures.
 - Planeswalker (`walk`): `readWalk` liest Loyalität und Fähigkeiten. In den Testpartien nutzt jeder pro Zug eine davon, abgewogen nach Wirkung und verbleibender Loyalität. Proliferate erhöht sie. Embleme zählen nicht, und Gegner greifen Planeswalker nicht an.
@@ -89,7 +90,7 @@ Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Der Tab „G
 Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Gerät wieder. Beim Laden kommt nur dazu, was fehlt, Vorhandenes bleibt unverändert (`src/data/backup.ts`).
 
 ## Grenzen
-- Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Farben und Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
+- Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Schreine und Planeswalker mit Emblemen können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
 - Combos: alle mit zwei Karten, mit drei Karten nur verbreitete.

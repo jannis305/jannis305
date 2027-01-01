@@ -23,6 +23,8 @@ export interface SimResult {
   burnShare: number;
   /** Mittlere Zahl der Mulligans je Partie. */
   mulligans: number;
+  /** Anteil der Partien, in denen in Turn 4 eine Farbe für eine sonst bezahlbare Karte fehlt. */
+  stuck: Record<string, number>;
   /** Ablauf einer mittelschnellen Testpartie, ein Eintrag je Zug. */
   example: { turn: number; events: string[] }[];
 }
@@ -138,6 +140,10 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
   const depth = digs || buries ? lib.length : 40;
 
   const taste = favorites(lib);
+  /** Farben, die das Deck für seine Kosten braucht, und der höchste Bedarf je Farbgruppe. */
+  const peak: number[] = Array(32).fill(0);
+  for (const c of [...lib, ...deck.commanders]) for (const [group, n] of groupsOf(c)) peak[group] = Math.max(peak[group], n);
+  const hues = [0, 1, 2, 3, 4].filter((i) => peak[1 << i]);
   // Lebensgewinn zählt nur, wenn ihn etwas belohnt.
   const spells = lib.filter((c) => !c.land);
   /** Anteil der Zauber, die vermutlich aus dem Exil kommen. */
@@ -278,6 +284,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     };
     const team = () => bodies.length + tokens;
     let burned = 0, burnNow = 0;
+    const stuck = new Set<string>();
     let amp = 1, ampFight = 1, plus = 0, plusFight = 0, least = 0;
     const blinkers: Card[] = [];
     let away = false, back = 0;
@@ -315,6 +322,31 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       return Math.max(0, Math.min(x - Math.max(0, less), flat - (prisms.some((p) => p.prism![1]) && c.type.includes(taste.tribe) ? 5 : 0)));
     };
     const plainCost = (c: Card): number => (c.lighter ? off(c) : 0) * -1 + (reducers.length ? Math.max(Math.min(c.mv, c.pips.length), c.mv - reducers.reduce((x, b) => x + discount(b, c, taste), 0)) : c.mv);
+    /** Je Farbgruppe (Bits WUBRG): wie viele Quellen im Spiel mindestens eine dieser Farben geben. */
+    const cover: number[] = Array(32).fill(0);
+    /** Solange Farben für irgendeine Karte des Decks fehlen können. */
+    let short = hues.length > 0;
+    const tint = (makes = '', n = 1) => {
+      const mask = short ? maskOf(makes) : 0;
+      if (!mask) return;
+      for (let g = 1; g < 32; g++) if (g & mask) cover[g] += n;
+      short = peak.some((x, g) => cover[g] < x);
+    };
+    /** Wie viel je Farbe für Hand und Commander noch fehlt, größte Lücke zuerst. */
+    const missing = () => hues.map((i) => {
+      let most = 1;
+      for (const l of [hand, waiting]) for (const c of l) for (const [g, n] of groupsOf(c)) if (g === 1 << i && n > most) most = n;
+      return [HUES[i], most - cover[1 << i]] as const;
+    }).sort((a, b) => b[1] - a[1]);
+    /** Gesuchte Länder liefern die Farben, die am meisten fehlen. `both`: ein Land mit zwei Farben. */
+    const mend = (n: number, both = false) => { for (let k = 0; k < n && short; k++) tint(missing().slice(0, both ? 2 : 1).map(([h]) => h).join('')); };
+    /** Fehlende Farbgruppe, oder 0, wenn die Farben reichen. */
+    const lacks = (c: Card): number => {
+      if (!short) return 0;
+      for (const [g, n] of groupsOf(c)) if (n - cover[g] > treasure && !prisms.some((p) => g & maskOf(p.prism![0])) && cost(c) > 0) return g;
+      return 0;
+    };
+    const payable = (c: Card) => !lacks(c);
     let outlets = 0, sacMana = 0, sacMill = false, sacDraw = false, hydra = 0, swappers = 0, again = 0, tax = 0, mana = 0;
     let pile: Card | null = null;
     /** Token nach Typ, getrennt nach alten und frischen, und Marken auf einzelnen Manakreaturen. */
@@ -804,12 +836,17 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       drops = 1 + acres;
       /** Spielt ein Land: von der Bibliothek, aus der Hand oder aus dem Graveyard. */
       const playLand = (): boolean => {
-        const held = hand.filter((c) => c.land).sort((a, b) => (b.ramp ?? 0) - (a.ramp ?? 0) || (a.tapped ?? 0) - (b.tapped ?? 0));
+        const held = hand.filter((c) => c.land);
+        if (held.length > 1) {
+          const gaps = short ? missing().filter(([, n]) => n > 0).map(([h]) => h) : [];
+          const value = (l: Card) => (l.fetch ? Math.min(2, gaps.length) : gaps.filter((h) => l.makes?.includes(h)).length) + (l.ramp ?? 0) * 1.5 - (l.tapped ?? 0) * 0.4;
+          held.sort((a, b) => value(b) - value(a));
+        }
         const top = tops && next < Math.min(order.length, depth) && order[next].land ? order[next] : undefined;
         const l = top ?? held[0];
         if (!l) {
           if (!regrow || !scrap) return false;
-          sources++; mana++;
+          sources++; mana++; mend(1);
           say('Land from the graveyard');
           landed();
           if (fetches) { landed(); offered('Land Soil'); } else scrap--;
@@ -823,6 +860,8 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (l.bloom) bloomers.push(l);
         if (l.wake !== undefined) helpers.push(l);
         sources += made;
+        if (l.fetch) mend(1, l.tapped !== 1); else tint(l.makes);
+        if (l.rainbow) short = false;
         if (rand() >= (l.tapped ?? 0)) mana += made;
         if (l.stax) stax += STAX_POINTS[l.stax];
         landed(l.type);
@@ -838,10 +877,12 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         resolve({ on: 'now', of: '', seek: [c.spend[1], 99] });
       }
       // Ohne echtes Land dient eine Karte mit Land auf der Rückseite.
-      if (drops > acres) { const back = hand.filter((c) => c.orLand).sort((a, b) => worth(a, turn) - worth(b, turn))[0]; if (back) { drops--; take(back); sources++; if (/Instant|Sorcery/.test(back.type) === false && rand() < 0.5) mana++; say(`Land: back of ${front(back)}`); landed(); } }
+      if (drops > acres) { const back = hand.filter((c) => c.orLand).sort((a, b) => worth(a, turn) - worth(b, turn))[0]; if (back) { drops--; take(back); sources++; tint(back.ci[0]); if (/Instant|Sorcery/.test(back.type) === false && rand() < 0.5) mana++; say(`Land: back of ${front(back)}`); landed(); } }
 
       const enter = (c: Card, commander = false) => {
         if (!/Instant|Sorcery/.test(c.type)) board.add(c.id);
+        if (c.rainbow || c.lends) short = false;
+        if (c.makes && !/Instant|Sorcery/.test(c.type)) { if (!c.flow) tint(c.makes, Math.max(1, c.ramp ?? 1)); } else if (c.ramp && !c.flow && !/Artifact/.test(c.type)) mend(c.lays ?? c.ramp);
         if (c.ramp && !c.ripens && !c.flow) { sources += c.ramp; if (!c.lays && !/Sorcery/.test(c.type) && (!/Creature/.test(c.type) || haste || quick || c.swift)) mana += c.ramp; }
         if (c.maker) makers++;
         if (c.hoard) hoards++;
@@ -885,7 +926,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.marks) fresh += c.marks < 0 ? grave.length : c.marks;
         if (c.wave) for (let i = 0; i < c.wave && next < order.length; i++) {
           const x = order[next++];
-          if (x.land) { sources++; landed(x.type); } else if (!/Instant|Sorcery/.test(x.type) && x.mv <= c.wave) { gained++; say(`Reveals ${front(x)}`); enter(x); }
+          if (x.land) { sources++; tint(x.makes); landed(x.type); } else if (!/Instant|Sorcery/.test(x.type) && x.mv <= c.wave) { gained++; say(`Reveals ${front(x)}`); enter(x); }
         }
         if (c.mill) mill(c.mill);
         if (c.tithe === 1) { scrap++; offered('Land Soil'); }
@@ -904,7 +945,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           // Zurückgeholte Fetchlands gehen gleich wieder in den Graveyard.
           const n = scrap;
           say(`${n} lands return`);
-          scrap = fetches; sources += n; lands -= fetches;
+          scrap = fetches; sources += n; lands -= fetches; mend(Math.min(5, n));
           for (let i = n + fetches; i > 0; i--) landed();
         }
         if (c.relands === 2) { const n = lands; lands = 0; scrap += n; say(`Swaps ${n} lands`); for (let i = 0; i < n; i++) landed(); }
@@ -1058,7 +1099,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           if (missing < bestMissing) { bestMissing = missing; best = co; }
           if (missing) continue;
           const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana);
-          if (pay <= mana + burst && rand() < 0.65 ** co.extra) { won = turn + (co.slow ? 1 : 0); byCombo = true; say(`Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
+          if (pay <= mana + burst && co.ids.every((id) => board.has(id) || payable(cardById.get(id)!)) && rand() < 0.65 ** co.extra) { won = turn + (co.slow ? 1 : 0); byCombo = true; say(`Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
         }
         if (won) break;
         need = new Set(best && bestMissing <= 2 ? best.ids : []);
@@ -1081,7 +1122,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           say(`Cast ${front(c)}${c.x ? `, X = ${k}` : ''}`); casted(c);
           return c.x ? solid(c, twofoldX(k)) : c;
         };
-        const cast = hand.filter((c) => !c.land && cost(c) <= mana && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
+        const cast = hand.filter((c) => !c.land && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
         const pick =
           cast.filter((c) => (c.ramp || (c.lends && count(c.lends[0], true) >= 2)) && c.mv <= 4 && (turn <= 3 || sources < enough || c.mv === 0) && (!c.x || c.x.ramp)).sort((a, b) => a.mv - b.mv + (a.x ? 9 : 0) - (b.x ? 9 : 0))[0] ??
           cast.filter((c) => c.stax).sort((a, b) => STAX_POINTS[b.stax!] - STAX_POINTS[a.stax!])[0];
@@ -1109,7 +1150,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         }
         const top = pile as Card | null;
         if (top) {
-          const host = hand.filter((c) => c.mutate && c.mutate <= mana).sort((a, b) => a.mutate! - b.mutate!)[0];
+          const host = hand.filter((c) => c.mutate && c.mutate <= mana && payable(c)).sort((a, b) => a.mutate! - b.mutate!)[0];
           if (host && ripe(top.mutRaise!)) {
             take(host); mana -= host.mutate!;
             say(`Mutate ${front(host)} onto ${front(top)}`); casted(host);
@@ -1138,7 +1179,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             continue;
           }
         }
-        const cmd = waiting.find((c) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8));
+        const cmd = waiting.find((c) => cost(c) + (c.mutRaise ? tax : 0) <= mana + burst && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8));
         if (cmd) {
           if (cost(cmd) > mana) for (const b of hand.filter((c) => c.burst && c.mv <= mana)) { take(b); mana += b.burst!; }
           waiting.splice(waiting.indexOf(cmd), 1);
@@ -1284,7 +1325,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       }
       // Pump-Zauber, wenn sie Token bringen, einen Gegner ausschalten oder das Spiel gewinnen.
       let up = 0, two = false, twofold = 0, spent = 0;
-      const boosts = hand.filter((c) => c.bolster && c.bolster[2] <= mana);
+      const boosts = hand.filter((c) => c.bolster && c.bolster[2] <= mana && payable(c));
       const plain = lead(mana);
       const feeds = gears.reduce((x, c) => x + (c.gear!.feeds ?? 0), 0);
       const fodder = feeds ? Math.floor(tokens + freshTokens) : 0;
@@ -1380,12 +1421,13 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (damage) say(`${Math.floor(Math.min(damage, goal))} of ${goal} damage so far`);
       if (!won && damage >= goal) won = turn;
       if (turn <= 7) cards = (gained / turn) * 7;
+      if (turn === 4 && short && !won) for (const l of [hand, waiting]) for (const c of l) if (!c.land && cost(c) <= sources) { const g = lacks(c); for (const i of hues) if (g & (1 << i)) stuck.add(HUES[i]); }
       if (!locked && stax >= LOCK_AT) locked = turn;
       replay = encores > 0 && !won;
       if (replay) { encores--; turn--; }
     }
     if (!log) watch?.(start, Math.min(won || LAST_TURN, LAST_TURN));
-    return { won: Math.min(won || LAST_TURN, LAST_TURN), locked, byCombo, mulligans, cards, burned, damage };
+    return { won: Math.min(won || LAST_TURN, LAST_TURN), locked, byCombo, mulligans, cards, burned, damage, stuck };
   };
 
   const all = Array.from({ length: games }, (_, g) => play(g));
@@ -1411,6 +1453,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     cards: all.reduce((x, r) => x + r.cards, 0) / games,
     burnShare: all.reduce((x, r) => x + r.burned, 0) / Math.max(1, all.reduce((x, r) => x + r.damage, 0)),
     mulligans: all.reduce((x, r) => x + r.mulligans, 0) / games,
+    stuck: Object.fromEntries(hues.map((i) => [HUES[i], all.filter((r) => r.stuck.has(HUES[i])).length / games])),
   };
 }
 
@@ -1454,6 +1497,22 @@ export function tidy(events: string[]): string[] {
   }
   return out.map(({ text, n, times }) => (n ? `${text.replace('#', String(n))}${n === 1 ? '' : 's'} from opponents` : times > 1 ? `${text} (${times} times)` : text));
 }
+const HUES = 'WUBRG';
+const maskOf = (colors: string) => [...colors].reduce((m, h) => m | (1 << HUES.indexOf(h)), 0);
+/** Farbbedarf einer Karte je Farbgruppe, kleine Gruppen zuerst: {W}{U} braucht je eine Quelle und zusammen zwei. Hybride zählen nicht, sie gehen fast immer. */
+const groupCache = new WeakMap<Card, [number, number][]>();
+const groupsOf = (c: Card): [number, number][] => {
+  let x = groupCache.get(c);
+  if (!x) {
+    const need = [...HUES].map((h) => c.pips.split(h).length - 1), all = maskOf(c.pips);
+    x = [];
+    for (let g = 1; g < 32; g++) if ((g & all) === g) x.push([g, need.reduce((s, n, i) => s + (g & (1 << i) ? n : 0), 0)]);
+    x.sort((a, b) => popcount(a[0]) - popcount(b[0]));
+    groupCache.set(c, x);
+  }
+  return x;
+};
+const popcount = (n: number): number => (n ? (n & 1) + popcount(n >> 1) : 0);
 /** Welche Karten eine Massenrückholung trifft. */
 const revives = (by: Card) => (c: Card) => !c.land && !/Instant|Sorcery/.test(c.type) && (!by.revive || by.revive.split('|').some((k) => c.type.includes(k)));
 /** Ungefährer Wert einer einzelnen Wirkung. */

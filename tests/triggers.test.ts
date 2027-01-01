@@ -4,10 +4,9 @@ import { keeps, simulate, discount, worstCard } from '../src/analysis/simulate';
 import type { Card, Deck } from '../src/types';
 import { asFourPlayers } from '../src/analysis/weights';
 import { cleanPodSize } from '../src/data/store';
-import { loadData } from './reference';
+import { anyColor, loadData } from './reference';
 
-const { index } = loadData();
-const card = (n: string): Card => index.find(n)!;
+const card = anyColor(loadData());
 
 describe('Auslösende Fähigkeiten', () => {
   it.each([

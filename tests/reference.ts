@@ -10,6 +10,17 @@ export function loadData() {
   return { index: new CardIndex((read('cards') as { cards: Card[] }).cards), combos: new ComboIndex(read('combos') as ComboFile) };
 }
 
+/** Für künstliche Testdecks: Jedes Land gibt alle Farben, damit der Test nur die Mechanik prüft. */
+export function anyColor({ index }: ReturnType<typeof loadData>) {
+  const known = new Map<Card, Card>();
+  return (name: string): Card => {
+    const c = index.find(name)!;
+    if (!c?.land) return c;
+    if (!known.has(c)) known.set(c, { ...c, makes: 'WUBRG' });
+    return known.get(c)!;
+  };
+}
+
 export function loadReference(raw: Raw[], data = loadData()) {
   return raw.map((r) => {
     const missing: string[] = [];
