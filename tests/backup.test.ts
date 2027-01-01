@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBackup, mergeBackup, readBackup } from '../src/data/backup';
-import { cleanState, type SavedDeck, type State } from '../src/data/store';
+import { change, cleanState, type SavedDeck, type State } from '../src/data/store';
 import { DEFAULTS } from '../src/analysis/weights';
 
 const deck = (id: string, playerId?: string): SavedDeck => ({ id, name: id, text: '1 Sol Ring', commanders: [], adjust: 0, note: '', ...(playerId ? { playerId } : {}) });
@@ -41,5 +41,22 @@ describe('Gespeicherte Daten prüfen', () => {
     const x = cleanState({ decks: [{ id: 'a', name: 'A', text: 'x' }, { id: 'b' }, null, { id: 'c', name: 'C', text: 'y', playerId: 'weg', adjust: 99 }], pod: ['a', 'b'] });
     expect(x.decks).toEqual([{ id: 'a', name: 'A', text: 'x', commanders: [], adjust: 0, note: '' }, { id: 'c', name: 'C', text: 'y', commanders: [], adjust: 15, note: '' }]);
     expect(x.pod).toEqual(['a']);
+  });
+});
+
+describe('Letzte Änderung', () => {
+  const old = { ...deck('a'), commanders: ['Nethroi, Apex of Death'] };
+  it('merkt sich nur die Liste vor der letzten Änderung', () => {
+    const one = change(old, { text: '1 Mind Stone' });
+    expect(one.before).toEqual({ text: '1 Sol Ring', commanders: ['Nethroi, Apex of Death'] });
+    expect(change(one, { name: 'Neu', adjust: 3 }).before).toEqual(one.before);
+    expect(change(one, { text: '1 Mind Stone\n' }).before).toEqual(one.before);
+    expect(change(one, { text: '1 Arcane Signet' }).before?.text).toBe('1 Mind Stone');
+    expect(change(one, one.before!)).toMatchObject({ text: '1 Sol Ring', before: { text: '1 Mind Stone' } });
+  });
+  it('bleibt beim Speichern erhalten und wirft Kaputtes weg', () => {
+    const d = change(old, { text: '1 Mind Stone' });
+    expect(cleanState({ decks: [d] }).decks).toEqual([d]);
+    expect(cleanState({ decks: [{ ...d, before: { text: 5 } }] }).decks[0].before).toBeUndefined();
   });
 });

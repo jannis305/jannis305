@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../src/analysis/score';
-import { compareLists } from '../src/analysis/compareLists';
+import { cardChanges, compareLists } from '../src/analysis/compareLists';
 import { DEFAULTS } from '../src/analysis/weights';
 import { parseDecklist } from '../src/import/parseDecklist';
 import { resolveDeck } from '../src/import/resolve';
@@ -67,5 +67,15 @@ describe('Listen vergleichen', () => {
     expect(d.gained.join()).toMatch(/Kiki-Jiki.*Conscripts|Conscripts.*Kiki-Jiki/);
     expect(d.clear).toBe(true);
     expect(d.changes.find((c) => c.label === 'Lowest legal bracket')).toMatchObject({ from: expect.any(String), to: '4' });
+  });
+});
+
+describe('Karten zweier Listen vergleichen', () => {
+  const read = (t: string) => resolveDeck(parseDecklist(t), index);
+  it('zählt gleiche Karten und achtet auf den Commander', () => {
+    const a = read('Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring\n30 Mountain'), b = read('Commander\n1 Goblin Warchief\n\nDeck\n1 Sol Ring\n28 Mountain\n1 Fervor');
+    expect(cardChanges(a, b).removed.sort()).toEqual(['2 Mountain', 'Krenko, Mob Boss']);
+    expect(cardChanges(a, b).added.sort()).toEqual(['Fervor', 'Goblin Warchief']);
+    expect(cardChanges(a, a)).toEqual({ added: [], removed: [] });
   });
 });

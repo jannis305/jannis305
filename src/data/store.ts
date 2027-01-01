@@ -12,6 +12,8 @@ export interface SavedDeck {
   commanders: string[];
   adjust: number;
   note: string;
+  /** Die Liste vor der letzten Änderung, zum Vergleichen und Zurückholen. */
+  before?: { text: string; commanders: string[] };
 }
 export interface State { players: Player[]; decks: SavedDeck[]; settings: Settings; profiles: Profile[]; pod: string[];
   /** Spieler am Tisch, für die Testpartien. */
@@ -26,6 +28,8 @@ type Raw = Record<string, unknown>;
 const list = (x: unknown): Raw[] => (Array.isArray(x) ? x.filter((y): y is Raw => typeof y === 'object' && y !== null) : []);
 const words = (x: unknown, max: number) => (typeof x === 'string' ? x.slice(0, max) : '');
 
+const leaders = (x: unknown): string[] => (Array.isArray(x) ? x.filter((c) => typeof c === 'string').slice(0, 2) : []);
+
 /** Prüft gespeicherte oder fremde Daten. Fehlendes wird ergänzt, Unbrauchbares weggelassen. */
 export function cleanState(input: unknown): State {
   const x = (typeof input === 'object' && input !== null ? input : {}) as Raw;
@@ -34,8 +38,9 @@ export function cleanState(input: unknown): State {
   const decks = list(x.decks).filter((d) => d.id && typeof d.text === 'string').map((d): SavedDeck => ({
     id: String(d.id), name: words(d.name, 60) || 'Deck', text: d.text as string,
     ...(typeof d.playerId === 'string' && known.has(d.playerId) ? { playerId: d.playerId } : {}),
-    commanders: Array.isArray(d.commanders) ? d.commanders.filter((c) => typeof c === 'string').slice(0, 2) : [],
+    commanders: leaders(d.commanders),
     adjust: Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, Math.round(Number(d.adjust)) || 0)), note: words(d.note, 140),
+    ...list([d.before]).filter((b) => typeof b.text === 'string').map((b) => ({ before: { text: b.text as string, commanders: leaders(b.commanders) } }))[0],
   }));
   return {
     players, decks, settings: cleanSettings(x.settings),
@@ -70,4 +75,11 @@ export function withPlayer(players: Player[], name: string): { players: Player[]
 /** false, wenn der Browser das Speichern verweigert. */
 export function save(state: State): boolean {
   try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; }
+}
+
+/** Ändert ein Deck und merkt sich die alte Liste, wenn sich die Liste ändert. */
+export function change(d: SavedDeck, patch: Partial<SavedDeck>): SavedDeck {
+  const next = { ...d, ...patch };
+  const same = next.text.trim() === d.text.trim() && next.commanders.join('|') === d.commanders.join('|');
+  return same ? next : { ...next, before: { text: d.text, commanders: d.commanders } };
 }

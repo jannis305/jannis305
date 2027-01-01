@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card } from '../types';
 import type { Analysis } from '../analysis/score';
-import { compareLists } from '../analysis/compareLists';
 import type { DeckView } from '../data/useAnalyses';
 import type { CardIndex } from '../import/resolve';
 import { findCards, swapInText, type CardSwap } from '../import/swapInText';
 import { identity } from './magic';
+import { Outcome } from './Outcome';
 import { Playing } from './parts';
 
 const MAX_SWAPS = 15;
@@ -50,7 +50,6 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
   const add = (card: Card) => { if (!outCard) return; setSwaps([...swaps, { out: outCard, in: card }]); setOut(''); setQuery(''); };
 
   const fresh = result?.text === text ? result.analysis : null;
-  const diff = analysis && fresh ? compareLists(analysis, fresh) : null;
   const unread = fresh ? swaps.map((s) => s.in.name).filter((n) => fresh.unread.includes(n)) : [];
   return (
     <section>
@@ -63,17 +62,9 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
               <button className="link" aria-label={`Undo ${s.in.name}`} onClick={() => setSwaps(swaps.filter((_, k) => k !== i))}>Undo</button></li>
           ))}</ul>
         )}
-        {swaps.length > 0 && (diff ? (
+        {swaps.length > 0 && (analysis && fresh ? (
           <div className="outcome" aria-live="polite">
-            <table>
-              <thead><tr><td /><th scope="col">Now</th><th scope="col">With swap</th></tr></thead>
-              <tbody>{diff.changes.map((c) => (
-                <tr key={c.label}><th scope="row">{c.label}</th><td>{c.from}</td><td className={c.better === null ? '' : c.better ? 'up' : 'down'}>{c.to}</td></tr>
-              ))}</tbody>
-            </table>
-            {!diff.clear && <p>No clear difference. Changes this small can be chance.</p>}
-            {diff.gained.length > 0 && <p>New {diff.gained.length === 1 ? 'combo' : 'combos'}: {diff.gained.slice(0, 3).join(', ')}{diff.gained.length > 3 && ` and ${diff.gained.length - 3} more`}</p>}
-            {diff.lost.length > 0 && <p>No longer possible: {diff.lost.slice(0, 3).join(', ')}{diff.lost.length > 3 && ` and ${diff.lost.length - 3} more`}</p>}
+            <Outcome from={analysis} to={fresh} titles={['Now', 'With swap']} />
             {unread.length > 0 && <p>The app can't read {unread.join(', ')}, so {unread.length === 1 ? 'it is' : 'they are'} probably better than shown here.</p>}
             <div className="row">
               <button className="primary" onClick={() => { onSave(text); setSwaps([]); setResult(null); }}>Save to deck</button>

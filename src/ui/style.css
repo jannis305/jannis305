@@ -136,7 +136,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .small .art { display: block; height: 7.2rem; }
 .small .picture img { object-position: 50% 6%; }
 .showart { position: absolute; top: .5rem; right: .5rem; z-index: 1; min-height: 2.75rem; padding: 0 .8rem; border-color: #ffffff40; background: #000a; color: #fff; font-size: .95rem; }
-.foot small { display: block; }
+.foot small { display: block; color: inherit; }
 .plate h2 { margin: 0; }
 .first .art { height: 7rem; }
 .first ol { counter-reset: step; padding-block: .6rem .8rem; }
@@ -185,6 +185,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .counts div { display: flex; justify-content: space-between; padding: .4rem 0; border-top: 1px solid var(--line); }
 .counts dd { margin: 0; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 details summary h2 { margin: 0; color: var(--ink); }
+summary h2 small { margin-left: .6rem; font-family: 'Alegreya Sans', sans-serif; font-weight: 400; font-size: 1rem; }
 /* Mehrere zugeklappte Abschnitte rücken zusammen. */
 section:has(> details:not([open])) + section:has(> details) { margin-top: -1.25rem; }
 details:not(.axis) > summary::after { content: ''; width: .5rem; height: .5rem; margin-left: .6rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }

@@ -1104,14 +1104,22 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   // Kreaturen geben Mana, z. B. Cryptolith Rite oder Heritage Druid.
   const lend = isSpell ? null : /(?:^|\n)(?:other )?(\w+)(?: creatures)? you control have (?:vigilance and )?"\{t\}: add ([^."]*)/.exec(text);
   if (lend && !/^(lands?|artifacts?|permanents?|foods?|basic)$/.test(lend[1]) && !/basic lands|artifact creatures/.test(lend[0])) out.lends = [singular(lend[1]), /two mana/.test(lend[2]) ? 2 : Math.max(1, (lend[2].split(' or ')[0].match(/\{/g) ?? []).length), 1, 0];
-  const group = isSpell ? null : /(?:^|\n)tap (an|two|three) untapped (\w+) you control: add ([^.\n]*)/.exec(text);
-  if (group && !/artifact|permanent|legendary/.test(group[2])) { const k = num(group[1]); out.lends = [singular(group[2]), Math.max(1, (group[3].match(/\{/g) ?? []).length) / k, k, 1]; }
+  const group = isSpell ? null : /(?:^|\n)tap (an|two|three) untapped (\w+)(?: creature)? you control: add ([^.\n]*)/.exec(text);
+  if (!isSpell && /(?:^|\n)tap an untapped creature you control: untap target basic land/.test(text)) out.lends = ['Creature', 1, 1, 1];
+  if (group && !/permanent|blue/.test(group[2])) { const k = num(group[1]); out.lends = [singular(group[2]), Math.max(1, (group[3].match(/\{/g) ?? []).length) / k, k, 1]; }
   // Enttappt die beste Manakreatur noch einmal.
   const wake = isSpell ? null : /(?:^|\n)((?:\{[\dwubrg]\})*),? ?(?:\{t\}|\+1|return an? \w+ you control to its owner's hand)(?:, [^:\n]*)?: untap (?:another |up to one )?(?:other )?target (\w+)/.exec(text);
   if (wake && !/land|forest|artifact|attacking|island|swamp/.test(wake[2])) out.wake = [...wake[1].matchAll(/\{(\w)\}/g)].reduce((x, m) => x + (Number(m[1]) || 1), 0) + (/\{t\}: add/.test(text) || /return an?/.test(wake[0]) ? 1 : 0);
   if (isSpell && /^untap all creatures you control/.test(text)) out.untaps = 1;
   const twin = /(\w+) you control have "whenever this creature becomes tapped[^"]*untap it and put a \+1\/\+1 counter on it/.exec(text);
   if (twin) out.twin = singular(twin[1]);
+  const taps = isSpell ? null : /(?:^|\n)(\{t\}, )?tap (an|two|three|four|five|seven) (?:other )?untapped (\w+?)(?: and\/or creatures)? you control: ((?!add |untap |until )[^\n]*)/.exec(text);
+  if (taps && !/activate only if/.test(taps[4])) {
+    const e = effect(taps[4]);
+    if (/put a creature card from your hand/.test(taps[4])) e.put = ['Creature'];
+    if (/^gain control of target creature/.test(taps[4])) Object.assign(e, { bodies: 1, power: 4 });
+    if (/damage to each opponent/.test(taps[4]) || e.cards || e.bodies || e.proliferate || e.raise || e.put || e.seek || e.coins || e.rout || e.power || e.food) out.taps = [num(taps[2]), cap(singular(taps[3])), e, taps[1] || /activate only once/.test(taps[4]) ? 1 : 0];
+  }
   const crew = /(?:\{t\}, |(?:^|\n))tap (\w+) untapped (\w+) you control: (?:each opponent|(target player)) loses (\d+) life/.exec(text);
   if (crew) out.crew = [COUNT.indexOf(crew[1]) > 0 ? COUNT.indexOf(crew[1]) : 5, singular(crew[2]), Number(crew[4]) / (crew[3] ? 3 : 1)];
   if (/(?:^|\n)eminence/.test(text)) out.zone = 1;
@@ -1208,7 +1216,6 @@ export function readRare(text: string, name: string, known: Partial<Card>): Part
   if (has(/create a number of food tokens equal to the number of nontoken creatures you had enter/)) trig.push({ on: 'etb', of: '', food: 1 });
   if (find(/(?:^|\n)\{(\d)\}, return a land you control to its owner's hand: create an? (\d)\/\d/)) sinks.push([Number(m![1]) + 1, 0, { bodies: 1, power: Number(m![2]) }]);
   if (find(/(?:^|\n)((?:\{[^}]+\})+): create an? (\d)\/\d [^.]*creature token[^.]*\. activate only if you control an attacking/)) sinks.push([price(m![1]), 0, { bodies: 1, power: Number(m![2]) }]);
-  if (has(/tap three untapped tokens you control: draw a card/)) turn({ cards: 1, by: 'Token', share: 0.25 });
 
   if (find(/(?:^|\n)((?:\{[^}]+\})+), \{t\}, put a \w+ counter on [^:\n]*: search your library for a creature card with mana value equal to the number of \w+ counters on/)) sinks.push([price(m![1]), 1, { seek: ['Creature', 3] }]);
 

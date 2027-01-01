@@ -61,6 +61,8 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Token zählen nur, wenn sie ohne Bezahlung kommen. Was eine Kreatur beim Sterben hinterlässt, steht in `last` (Solemn Simulacrum, Kokusho): Solche Kreaturen werden zuerst geopfert.
 - Seltene Regeln, die fast nur auf Commandern stehen, sammelt `readRare`. Ein Background gibt seinen Text dem Commander (`readBackground`), feste Boni wirken wie eine Aura.
 - „Of the chosen type“ heißt `lord: 'tribe'`: der häufigste Kreaturentyp im Deck. `level` ist die Grundstärke, die andere Kreaturen bekommen (Graaz).
+- „Tap three untapped Merfolk: …“ heißt `taps`. Frische Kreaturen tappen zuerst, Angreifer nur, wenn die Wirkung mehr bringt als ihr Schaden. Für Mana heißt es `lends`, auch mit Artefakten (Urza).
+- Jedes Deck merkt sich in `before` die Liste vor der letzten Änderung. Daraus entsteht „Last change“ auf der Deckseite.
 - Die Tests laufen auf GitHub etwa dreimal so lang wie hier, deshalb hat jeder 20 Sekunden Zeit.
 - Ramp kommt vor dem Commander, außer er würde dadurch einen Zug später gespielt.
 - Commander auf Lesefehler prüfen: alle Commander mit demselben schwachen Deck spielen lassen und die schnellsten nachlesen. Wer dort weit vorne liegt, ohne dass der Text es hergibt, ist falsch gelesen.

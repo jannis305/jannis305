@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { record, type Game } from '../analysis/gameLog';
 import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
-import type { DeckView } from '../data/useAnalyses';
+import { resolveSaved, type DeckView } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { credit, Picture, useArt } from './art';
 import { drawCard } from './cardImage';
@@ -12,6 +12,7 @@ import { frame, identity } from './magic';
 import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symbol } from './parts';
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
+import { LastChange } from './LastChange';
 import { SwapTest } from './SwapTest';
 import { CardImpact } from './CardImpact';
 import type { Impacts } from '../analysis/cardImpact';
@@ -27,10 +28,11 @@ const strengthText = (x: number | null) =>
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
 export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
-  const { saved, resolved, analysis: a } = view;
+  const { saved, resolved, analysis: a } = view, { before } = saved;
+  const old = useMemo(() => before && resolveSaved(before, index), [before, index]);
   const [confirm, setConfirm] = useState(false);
   const [wish, setWish] = useState<{ id: string } | null>(null);
   const colors = identity(resolved.commanders);
@@ -103,6 +105,9 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       {playsLike !== min && <p className="hint">Plays more like Bracket {playsLike}</p>}
       {a.cardCount !== 100 && <p className="hint">Rated {a.cardCount} cards instead of 100.</p>}
       {banned.length > 0 && <p className="quiet">Banned in Commander: {banned.join(', ')}</p>}
+
+      {before && old && <LastChange key={JSON.stringify([before, saved.text, a.sim.players, settings])} old={old} now={resolved} analysis={a}
+        onTry={() => onTry(before.text, before.commanders)} onRestore={() => onPatch(before)} />}
 
       <section>
         <h2>When it wins</h2>

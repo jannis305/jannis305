@@ -544,6 +544,8 @@ export interface Card {
   twin?: string;
   /** Tappt so viele Kreaturen dieses Typs, jeder Gegner verliert so viel Leben (Lathril). */
   crew?: [number, string, number];
+  /** Tappt so viele Kreaturen oder Artefakte für eine Wirkung: [Anzahl, Typ, Wirkung, 1 = nur einmal pro Zug]. */
+  taps?: [number, string, Omit<Trigger, 'on' | 'of'>, 0 | 1];
   /** Überschüssiges Mana für das Team: [Kosten, Bonus (-1 = größte Stärke), 1 = nur einmal pro Zug]. */
   pump?: [number, number, 0 | 1];
   /** Ein Angreifer bekommt jeden Zug +1 je Kreatur dieses Typs (Timberwatch Elf). */

@@ -207,4 +207,12 @@ describe('Seltene Regeln auf Commandern', () => {
     const duo = (a: Card) => simulate({ name: 'x', combos: [], commanders: [a, card('Bruse Tarl, Boorish Herder')], main: list.map(([c, qty]) => ({ card: card(c as string), qty })) }, 400).typical;
     expect(duo(card('Kediss, Emberclaw Familiar'))).toBeLessThan(duo(without('Kediss, Emberclaw Familiar', 'gear')));
   });
+  it('tappt frische Kreaturen für eine Wirkung, wenn es sich lohnt', () => {
+    expect(card('Kumena, Tyrant of Orazca').taps).toEqual([3, 'Merfolk', { cards: 1 }, 0]);
+    expect(card('High Perfect Morcant').taps).toEqual([3, 'Elf', { proliferate: 1 }, 0]);
+    expect(card('Skirsdag High Priest').taps).toBeUndefined();
+    faster('Azami, Lady of Scrolls', ['taps'], [['Command Tower', 45], ['Fugitive Wizard', 30], ['Void Winnower', 24]]);
+    expect(card('Urza, Lord High Artificer').lends).toEqual(['Artifact', 1, 1, 1]);
+    faster('Urza, Lord High Artificer', ['lends'], [['Command Tower', 45], ['Ornithopter', 24], ['Void Winnower', 30]]);
+  });
 });

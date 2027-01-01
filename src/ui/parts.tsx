@@ -107,8 +107,8 @@ export function CardNames({ names, sep = ' · ', label }: { names: string[]; sep
   return (
     <>
       {names.map((n, i) => (
-        // Das Trennzeichen steht im Knopf, sonst rutscht es beim Umbruch an den Anfang der nächsten Zeile.
-        <span key={n}><button type="button" className="cardname" onClick={() => setOpen(n)}><span>{label ?? n}</span>{i < names.length - 1 && <i aria-hidden="true">{sep.trimEnd().replace(' ', '\u00a0')}</i>}</button>{' '}</span>
+        // „2 Forest“ zeigt Forest. Das Trennzeichen steht im Knopf, sonst rutscht es beim Umbruch an den Anfang der nächsten Zeile.
+        <span key={n}><button type="button" className="cardname" onClick={() => setOpen(n.replace(/^\d+ /, ''))}><span>{label ?? n}</span>{i < names.length - 1 && <i aria-hidden="true">{sep.trimEnd().replace(' ', '\u00a0')}</i>}</button>{' '}</span>
       ))}
       {open !== null && <CardView name={open} onClose={() => setOpen(null)} />}
     </>

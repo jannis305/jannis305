@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Card } from '../types';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
-import { cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
+import { change, cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
 import { POD } from '../analysis/weights';
 import { impactOf, tryList, useAnalyses } from '../data/useAnalyses';
 import { readShared, type Shared } from '../settings/share';
@@ -56,14 +56,14 @@ export function App() {
   }, []);
 
   const patchDeck = useCallback((id: string, patch: Partial<SavedDeck>) =>
-    setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? { ...d, ...patch } : d)) })), []);
+    setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? change(d, patch) : d)) })), []);
   const views = useAnalyses(state.decks, index, combos, state.settings, state.podSize);
 
   /** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
   const store = (d: SavedDeck, player: string) => setState((s) => {
     const { players, id: playerId } = withPlayer(s.players, player);
     const deck = { ...d, playerId };
-    const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? deck : x)) : [...s.decks, deck];
+    const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? change(x, deck) : x)) : [...s.decks, deck];
     // Neue Decks setzen sich nur dazu, wenn der Spieler noch keines gewählt hat.
     const seated = playerId && s.pod.some((id) => id !== d.id && s.decks.find((x) => x.id === id)?.playerId === playerId);
     const pod = s.pod.includes(d.id) || seated || s.pod.length >= POD.max ? s.pod : [...s.pod, d.id];
@@ -109,7 +109,7 @@ export function App() {
       onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else if (view && index && combos) {
-    page = <DeckPage view={view} index={index} onTry={(text) => tryList(view.saved, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
+    page = <DeckPage view={view} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
       onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
     page = <DeckList gap={state.settings.ok} filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} art={state.art} onOpen={setOpen}

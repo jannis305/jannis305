@@ -436,10 +436,12 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       const some = t === 'Creature' || t === 'Token';
       return (t === 'Token' ? 0 : bodies.filter(is).length + (all ? freshBodies.filter(is).length : 0)) + (some ? tokens + (all ? freshTokens : 0) : kinCount(kinOld, t) + (all ? kinCount(kinFresh, t) : 0));
     };
+    /** Artefakte ohne eigene Mana-Fähigkeit, die keine Kreaturen sind. */
+    const trinkets = () => foods + clues + [...board].filter((id) => { const c = cardById.get(id); return c && /Artifact/.test(c.type) && !/Creature/.test(c.type) && !c.land && !c.ramp; }).length;
     /** Mana aus Kreaturen, die selbst keines machen. Es zählt die beste Quelle. */
     const lending = () => helpers.reduce((best, { lends: l }) => {
       if (!l) return best;
-      const n = count(l[0], Boolean(l[3]) || haste || quick, (c) => !dork(c));
+      const n = count(l[0], Boolean(l[3]) || haste || quick, (c) => !dork(c)) + (l[0] === 'Artifact' ? trinkets() : 0);
       return Math.max(best, Math.floor(n / l[2]) * l[2] * l[1]);
     }, 0);
     const relend = () => { const x = lending(); if (x > lent) { mana += x - lent; lent = x; } };
@@ -505,7 +507,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       const surge = n ? helpers.reduce((x, c) => x + (c.surge && awake(c) ? count(c.surge, true) : 0), 0) : 0;
       // Für Mana getappte Kreaturen greifen nicht an, frische tappen zuerst.
       const l = helpers.reduce<Card['lends']>((b, c) => (c.lends && (!b || c.lends[1] > b[1]) ? c.lends : b), undefined);
-      const spare = l && l[3] && !haste ? count(l[0], true) - count(l[0], false) : 0;
+      const spare = (l && l[3] && !haste ? count(l[0], true) - count(l[0], false) : 0) + (l?.[0] === 'Artifact' ? trinkets() : 0);
       const free = (left: number) => (l && n ? 1 - Math.min(1, Math.max(0, Math.max(0, lent - left) / l[1] - spare) / n) : 1);
       const hit = (up: number, left: number) => (n * (anthem + flares + plusFight + (overrun < 0 ? n : overrun) + up) + p * (boost && p >= 8 ? 1.5 : 1)) * free(left);
       let best = hit(0, m);
@@ -1358,7 +1360,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.arms) arms = true;
         if (c.alone) { exalt += c.alone[0]; if (c.alone[1]) soloTwice = true; }
         if (c.gear) { if (c.gear.auto && c.gear.equip === undefined) gears.push(c); else if (carrier() && (c.gear.equip === undefined || c.gear.auto)) wear(c); else if (c.gear.equip !== undefined) idle.push(c); }
-        if (c.lends || c.wake !== undefined || c.twin || c.pump || c.even || c.surge || c.crew) helpers.push(c);
+        if (c.lends || c.wake !== undefined || c.twin || c.pump || c.even || c.surge || c.crew || c.taps) helpers.push(c);
         if (c.untaps) mana += dorkMana() + lent;
         if (c.flock) { const n = count(c.flock, true) * tokenTimes; freshTokens += n; fresh += (n - 1) * (c.power ?? 1); born(c.kin, n); entered(c.kin ?? '', n, 1, true); }
         if (c.sprout) {
@@ -1648,7 +1650,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
             (c.cheat && ((turn > 1 && picks([1, 99, 99], turn).some((x) => x.mv > c.mv)) || (turn > 2 && hand.some((x) => /Creature/.test(x.type) && x.mv > c.mv)))) ||
             (!c.counter && trigs.some((t) => t.on === 'cast' && fits(t, c))) || ((c.aims || (c.gear && /Aura/.test(c.type))) && (fans || refunds || heroic)) ||
             (c.now?.dupe && (c.now.dupe[0] === 'Token' ? tokens + freshTokens >= 2 : strongest >= 4)) || (c.clone && (digger || strongest)) || (c.flicker && (digger || raider)) || (c.doubles && (digs || pays())) || (freebie !== undefined && c.type.includes(freebie)) ||
-            c.gear || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type));
+            c.gear || (pieces.has(c.id) && !/Instant|Sorcery/.test(c.type)) ||
+            // Urza und Co.: Jedes passende Permanent bringt Mana oder hilft beim Tappen.
+            helpers.some((h) => c.type.includes(h.lends?.[0] ?? h.taps?.[1] ?? 'Token'));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
         if (!other) {
           // Übriges Mana: Gravecrawler und Co. kommen zurück, mit Opferstelle und Blood Artist immer wieder.
@@ -1741,6 +1745,22 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         burn(3 * loss, loss, 1, true);
         busyBoss = tapped = c;
         say(`${front(c)}: tap ${n} for ${loss} each`);
+      }
+      // Kumena und Co.: frische Kreaturen tappen zuerst, Angreifer nur, wenn die Wirkung mehr bringt als ihr Schaden.
+      for (const c of helpers) if (c.taps) {
+        const [n, type, e, once] = c.taps;
+        if (once && !awake(c)) continue;
+        const relic = type === 'Artifact' ? trinkets() : 0;
+        let able = count(type, true, (x) => !dork(x)) + relic, idle = relic + (haste ? 0 : count(type, true, (x) => !dork(x)) - count(type, false, (x) => !dork(x))), uses = 0;
+        const each = strike(mana) / Math.max(1, team());
+        while (able >= n && uses < (once ? 1 : 6)) {
+          const miss = each * Math.max(0, n - Math.max(0, idle));
+          // Mit voller Hand oder dem Sieg vor Augen ist der Angriff besser.
+          if (gain(e) * 2 <= miss || gain(e) <= 0 || (e.cards && drawn >= 5) || (miss > 0 && ((e.cards && hand.length >= 5) || damage + strike(mana) >= goal))) break;
+          damage -= miss; able -= n; idle -= n; uses++;
+          resolve({ on: 'now', of: '', ...e });
+        }
+        if (uses) say(`${front(c)}: taps ${uses * n} ${type === 'Creature' || type === 'Artifact' ? type.toLowerCase() : type}${uses * n === 1 ? '' : 's'}`);
       }
       // Pump-Zauber, wenn sie Token bringen, einen Gegner ausschalten oder das Spiel gewinnen.
       let up = 0, two = false, twofold = 0, spent = 0;
@@ -2004,7 +2024,7 @@ const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.food ?? 0) * 0.5 + (t.clue ?? 0) * 1.5 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.soil ?? 0) * 2 + (t.find ? 5 : 0) + (t.lay ?? 0) * 3 + (t.xp ?? 0) * 1.5 + (t.upkeep ? 3 : 0) + (t.copy ?? 0) * 4 + (t.regain ? 4 : 0) + (t.tempt ?? 0) * 2 + (t.venture ?? 0) * 2 + (t.rads ?? 0) + (t.recite ? 4 : 0) + Math.abs(t.hulk ?? 0) + (t.phase ? 6 : 0) + (t.plow ?? 0) * 2) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3 - Math.min(3, t.toss ?? 0) * 2, 0) +
   (c.saga ?? []).reduce((s, e) => s + (e ? Math.min(12, impact(e)) * 0.8 : 0), 0) + (c.chatter ? 6 : 0) + (c.stirs ? 10 : 0) + (c.forges ? 3 : 0) + (c.broods ? 6 : 0) + (c.offspring ? 2 : 0) + (c.unbury ? 4 + 3 * c.unbury.length : 0) + (c.recast ? 8 : 0) + (c.blitz ? 8 : 0) + (c.affin ? 6 : 0) + (c.storms ? 10 : 0) + (c.casualty ? 8 : 0) + (c.feast ? 3 : 0) + (c.eases ? 4 : 0) + (c.staff ? 4 : 0) + (c.mimic ? 4 : 0) + (c.prolific ? 4 : 0) + (c.keeps ? 2 : 0) + (c.evokes ? 8 : 0) + (c.rises ? 1 : 0) + (c.undying ? 1 : 0) +
-  (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.maker ? 5 : 0) + (c.hoard ? 3 : 0) + (c.baker ? 4 : 0) + (c.pantry ? 3 : 0) + (c.quest ? 6 : 0) + (c.awaken ? 4 : 0) + (c.gratis ? (c.gratis[0] ? 14 : 40) : 0) + (c.even ? 8 : 0) + (c.banner ? 8 : 0) + (c.sinks ? 3 : 0) + (c.raze ? 2 : 0) + (c.wins ? 8 : 0) + (c.piles ? 4 : 0) + (c.revive !== undefined ? 6 : 0) + (c.spend ? 8 : 0) + (c.sale ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+  (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.maker ? 5 : 0) + (c.hoard ? 3 : 0) + (c.baker ? 4 : 0) + (c.pantry ? 3 : 0) + (c.quest ? 6 : 0) + (c.awaken ? 4 : 0) + (c.gratis ? (c.gratis[0] ? 14 : 40) : 0) + (c.even ? 8 : 0) + (c.banner ? 8 : 0) + (c.sinks ? 3 : 0) + (c.raze ? 2 : 0) + (c.wins ? 8 : 0) + (c.piles ? 4 : 0) + (c.revive !== undefined ? 6 : 0) + (c.spend ? 8 : 0) + (c.sale ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.taps || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
 const worths = new WeakMap<Card, number>();
 const worth = (c: Card, turn: number) => {
   let x = worths.get(c);

@@ -1,3 +1,4 @@
+import type { Card, DeckCard } from '../types';
 import type { Analysis } from './score';
 import { AXES, AXIS_LABELS } from './weights';
 
@@ -27,4 +28,19 @@ export function compareLists(before: Analysis, after: Analysis): { changes: Chan
     clear: before.raw !== after.raw || Math.abs(b - a) >= CLEAR_SHARE || before.bracket.min !== after.bracket.min,
     gained: [...has].filter((x) => !had.has(x)), lost: [...had].filter((x) => !has.has(x)),
   };
+}
+
+type Cards = { cards: DeckCard[]; commanders: Card[] };
+/** Welche Karten dazugekommen und herausgefallen sind, mit Anzahl, wenn es mehrere gleiche sind. */
+export function cardChanges(before: Cards, after: Cards): { added: string[]; removed: string[] } {
+  const count = (x: Cards) => {
+    const n = new Map<string, number>();
+    for (const { card, qty } of x.cards) n.set(card.name, (n.get(card.name) ?? 0) + qty);
+    for (const c of x.commanders) if (!n.has(c.name)) n.set(c.name, 1);
+    return n;
+  };
+  const [a, b] = [count(before), count(after)];
+  const more = (x: Map<string, number>, y: Map<string, number>) => [...x].map(([name, n]) => [name, n - (y.get(name) ?? 0)] as const)
+    .filter(([, n]) => n > 0).map(([name, n]) => (n > 1 ? `${n} ${name}` : name));
+  return { added: more(b, a), removed: more(a, b) };
 }
