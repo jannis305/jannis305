@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { analyze } from '../src/analysis/score';
 import { cardChanges, compareLists } from '../src/analysis/compareLists';
 import { DEFAULTS } from '../src/analysis/weights';
 import { parseDecklist } from '../src/import/parseDecklist';
 import { resolveDeck } from '../src/import/resolve';
 import { findCards, swapInText } from '../src/import/swapInText';
 import type { Card } from '../src/types';
-import { loadData } from './reference';
+import { loadData, rate } from './reference';
 
 const { index, combos } = loadData();
 const card = (n: string): Card => index.find(n)!;
@@ -51,19 +50,19 @@ describe('Kartensuche', () => {
 
 describe('Listen vergleichen', () => {
   const list = (extra: string) => `Commander\n1 Krenko, Mob Boss\n\nDeck\n35 Mountain\n${['Goblin Chieftain', 'Goblin Warchief', 'Raging Goblin', 'Goblin Matron', 'Sol Ring', extra].map((n) => `1 ${n}`).join('\n')}\n58 Goblin Piker`;
-  const rate = (text: string) => {
+  const rated = (text: string) => {
     const r = resolveDeck(parseDecklist(text), index);
-    return analyze({ name: 'x', commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders) }, DEFAULTS);
+    return rate({ name: 'x', commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders) }, DEFAULTS);
   };
   it('meldet bei gleicher Liste keinen Unterschied', () => {
-    const a = rate(list('Kiki-Jiki, Mirror Breaker'));
+    const a = rated(list('Kiki-Jiki, Mirror Breaker'));
     const d = compareLists(a, a);
     expect(d).toMatchObject({ clear: false, gained: [], lost: [] });
     expect(d.changes.map((c) => c.better)).toEqual([null, null]);
   });
   it('nennt neue Combos und ein höheres Bracket', () => {
     const one = list('Kiki-Jiki, Mirror Breaker');
-    const d = compareLists(rate(one), rate(swapInText(one, { out: card('Raging Goblin'), in: card('Zealous Conscripts') }, index)!));
+    const d = compareLists(rated(one), rated(swapInText(one, { out: card('Raging Goblin'), in: card('Zealous Conscripts') }, index)!));
     expect(d.gained.join()).toMatch(/Kiki-Jiki.*Conscripts|Conscripts.*Kiki-Jiki/);
     expect(d.clear).toBe(true);
     expect(d.changes.find((c) => c.label === 'Lowest legal bracket')).toMatchObject({ from: expect.any(String), to: '4' });

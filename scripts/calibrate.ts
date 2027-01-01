@@ -1,15 +1,14 @@
 /** Zeigt, wie die Referenzdecks bewertet werden. Aufruf: npx tsx scripts/calibrate.ts */
 import { readFileSync } from 'node:fs';
 import { AXES, DEFAULTS } from '../src/analysis/weights';
-import { analyze } from '../src/analysis/score';
-import { loadReference } from '../tests/reference';
+import { loadReference, rate } from '../tests/reference';
 
 const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')));
 const pad = (x: unknown, n: number) => String(x).padEnd(n);
 const rows: { c: string; l: string; raw: number }[] = [];
 const byLevel: Record<string, number[]> = {};
 for (const r of ref) {
-  const a = analyze(r.deck, DEFAULTS);
+  const a = rate(r.deck, DEFAULTS);
   rows.push({ c: r.commander, l: r.level, raw: a.raw });
   (byLevel[r.level] ??= []).push(a.raw);
   console.log(pad(r.commander, 30), pad(r.level, 10), pad(a.raw, 4), pad(a.fine, 3), 'wie', a.playsLike, ' ',

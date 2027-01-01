@@ -7,7 +7,7 @@ export type Shared = { kind: 'decks'; decks: SharedDeck[] } | { kind: 'profile';
 /** Ein Deck zum Verschicken: die erkannten Karten statt des Textes. */
 export type Outgoing = Omit<SharedDeck, 'text' | 'commanders'> & { resolved: Pick<Resolved, 'commanders' | 'cards' | 'unknown'> };
 
-const MAX_SIZE = 100_000, MAX_DECKS = 60;
+const MAX_SIZE = 100_000, MAX_DECKS = 300;
 
 async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const reader = new Blob([data as BlobPart]).stream().pipeThrough(stream as ReadableWritablePair<Uint8Array, Uint8Array>).getReader();

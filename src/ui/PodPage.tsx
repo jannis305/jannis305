@@ -7,7 +7,7 @@ import type { Game } from '../analysis/gameLog';
 import type { Player } from '../data/store';
 import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
-import { LAST_TURN, winTurns } from '../analysis/simulate';
+import { LAST_TURN, winTurns } from '../analysis/turns';
 import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
 import { useArt } from './art';

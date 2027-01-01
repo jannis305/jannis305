@@ -1,9 +1,15 @@
+import { analyze } from '../src/analysis/score';
+import { simulate } from '../src/analysis/simulate';
+import type { Settings } from '../src/analysis/weights';
 import { readFileSync } from 'node:fs';
 import { CardIndex } from '../src/import/resolve';
 import { ComboIndex, type ComboFile } from '../src/data/combos';
 import type { Card, Deck } from '../src/types';
 
 interface Raw { commander: string; level: string; stax: boolean; commanders: string[]; cards: [string, number][] }
+
+/** Testpartien und Bewertung in einem, wie in der App. */
+export const rate = (deck: Deck, settings: Settings) => analyze(deck, settings, simulate(deck));
 
 export function loadData() {
   const read = (f: string) => JSON.parse(readFileSync(`public/${f}.json`, 'utf8'));

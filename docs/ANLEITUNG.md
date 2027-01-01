@@ -87,6 +87,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Seltene Regeln, die fast nur auf Commandern stehen, sammelt `readRare`. Ein Background gibt seinen Text dem Commander (`readBackground`), feste Boni wirken wie eine Aura.
 - „Of the chosen type“ heißt `lord: 'tribe'`: der häufigste Kreaturentyp im Deck. `level` ist die Grundstärke, die andere Kreaturen bekommen (Graaz).
 - „Tap three untapped Merfolk: …“ heißt `taps`. Frische Kreaturen tappen zuerst, Angreifer nur, wenn die Wirkung mehr bringt als ihr Schaden. Für Mana heißt es `lends`, auch mit Artefakten (Urza).
+- `src/analysis/playtests.ts` enthält alle Aufträge, die viele Testpartien spielen, `src/analysis/turns.ts` die Kleinigkeiten, die auch die Oberfläche braucht. Die Oberfläche importiert `simulate.ts` und `playtests.ts` nie direkt, sonst lädt sie beim Start rund 100 KB mehr.
 - „Cards to try“ (`suggestCards.ts`): `candidates` wählt 60 beliebte Karten, deren Merkmale im Deck viel häufiger sind als sonst. In zwei Runden mit je 5.000 Partien ersetzen sie zufällige Karten des Decks. Gezeigt wird nur die zweite Runde, sonst sähen Glückstreffer zu gut aus.
 - `cardImage.ts` zeichnet das Deck (`drawCard`) und den Pod (`drawPod`) als Bild zum Teilen, mit denselben Bausteinen.
 - Jedes Deck merkt sich in `before` die Liste vor der letzten Änderung. Daraus entsteht „Last change“ auf der Deckseite.
@@ -189,7 +190,7 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 „Share as image“ zeichnet das Deck als Karte (PNG) und öffnet auf dem Handy das Teilen-Menü, am Computer wird es gespeichert. Unterstrichene Kartennamen zeigen beim Antippen das Kartenbild. Es kommt erst dann von Scryfall und braucht Internet.
 
 ## Decks teilen
-„Share deck“ und „QR code“ stehen auf der Deckseite, für alle Decks eines Spielers in der Deckliste unter „More“. Das andere Handy fragt nach, bevor etwas gespeichert wird: Neue Decks kommen dazu, bei vorhandenen (gleicher Spieler und Name, oder gleiche Karten) wird nur die Liste erneuert, eigene Korrektur und Notiz bleiben. Die vorige Liste lässt sich auf der Deckseite zurückholen.
+„Share deck“ und „QR code“ stehen auf der Deckseite, für alle Decks eines Spielers in der Deckliste unter „More“, für die ganze Runde in den Einstellungen. Das andere Handy fragt nach, bevor etwas gespeichert wird: Neue Decks kommen dazu, bei vorhandenen (gleicher Spieler und Name, oder gleiche Karten) wird nur die Liste erneuert, eigene Korrektur und Notiz bleiben. Die vorige Liste lässt sich auf der Deckseite zurückholen.
 
 - Ein Deck braucht rund 450 Zeichen: Der Link enthält je Karte eine Kennung aus drei Byte, die nur vom Kartennamen abhängt (`src/settings/share.ts`). Alte Links (`#deck=`) gehen weiter.
 - Alles steckt im Teil hinter dem `#`. Der geht nicht an den Server.
@@ -219,7 +220,11 @@ Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App
 - `scripts/build-tournaments.ts` fragt keine Spielernamen ab und speichert nur Summen je Commander. Der Hinweis „Data provided by TopDeck.gg“ mit Link ist Pflicht und muss bleiben. Keine Werbung und kein Verkauf mit diesen Daten.
 
 ## Echte Partien
-Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Wer mit dem Lebenspunkte-Zähler spielt, speichert die Partie am Ende mit einem Tipp. Der Tab „Games“ zeigt die Bilanz je Spieler und je Deck. „Even odds“ ist die Zahl der Siege, die bei gleich starken Decks zu erwarten wäre. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Sie ändert nie selbst Punkte. Code: `src/analysis/gameLog.ts`. Die Partien liegen wie die Decks nur auf dem Handy.
+Auf der Pod-Seite trägst du ein, wer in welchem Turn gewonnen hat. Wer mit dem Lebenspunkte-Zähler spielt, speichert die Partie am Ende mit einem Tipp. Der Tab „Games“ zeigt die Bilanz je Spieler und je Deck. „Even odds“ ist die Zahl der Siege, die bei gleich starken Decks zu erwarten wäre. Die App meldet eine Bewertung nur, wenn ein Deck auffällig oft oder selten gewinnt (unter 10 % wahrscheinlich bei gleich starken Decks, ab 3 Partien) und seine Punkte das nicht schon erklären. Dann schlägt sie eine Punktzahl vor, die besser zu den Partien passt („Use 58 points“), und ändert erst auf Tippen etwas: Das setzt die Korrektur des Decks. Code: `src/analysis/gameLog.ts`.
+
+Der Vorschlag (`fitAdjust`) gleicht alle Decks und Partien gemeinsam ab. 25 Punkte Vorsprung machen die Siegchance e-mal so groß, gemessen an 7.370 simulierten Tischpartien mit 201 Decks. Wenige Partien verschieben wenig: Drei Siege in drei Partien geben etwa 4 Punkte. Mitgezählt wird dabei immer auch, wie gut ein Deck gespielt wird.
+
+Die Partien liegen wie die Decks nur auf dem Handy.
 
 ## Sicherung
 Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Gerät wieder. Beim Laden kommt nur dazu, was fehlt, Vorhandenes bleibt unverändert (`src/data/backup.ts`).

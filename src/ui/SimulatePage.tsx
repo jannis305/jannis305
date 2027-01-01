@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { podTable, type PodEntry, type PodStats, type Win } from '../analysis/podGame';
+import type { podTable, PodEntry, PodStats, Win } from '../analysis/podGame';
 import { graded } from '../analysis/score';
-import { LAST_POD_TURN } from '../analysis/simulate';
+import { LAST_POD_TURN } from '../analysis/turns';
 import { POD } from '../analysis/weights';
 import { BOT_LEVELS, botDecks, loadBots, tableLevel, type BotLevel } from '../data/bots';
 import type { ComboIndex } from '../data/combos';
@@ -171,7 +171,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   const watch = async () => {
     setFailed(false);
     try {
-      if (shown.current?.key !== key) shown.current = { key, table: podTable(await entries()) };
+      if (shown.current?.key !== key) shown.current = { key, table: (await import('../analysis/podGame')).podTable(await entries()) };
       const { table: t } = shown.current!;
       let g = Math.floor(Math.random() * POD_GAMES);
       if (g + 1 === watched?.number) g = (g + 1) % POD_GAMES;

@@ -1,11 +1,22 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-/** Ergebnisse im Speicher des Geräts gelten nur, solange Karten, Bots und Spielregeln gleich bleiben. */
-const version = ['public/cards.json', 'public/combos.json', 'public/bots.json', 'src/rules/brackets.ts', ...readdirSync('src/analysis').sort().map((f) => `src/analysis/${f}`)]
+/** Alles, was der Worker zum Rechnen lädt, ohne reine Typen. */
+function parts(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const [, from] of readFileSync(file, 'utf8').matchAll(/^import (?!type )[^;]* from '(\.[^']+)';/gm)) {
+    const path = join(dirname(file), from);
+    parts(existsSync(`${path}.ts`) ? `${path}.ts` : path, seen);
+  }
+  return seen;
+}
+/** Ergebnisse im Speicher des Geräts gelten nur, solange Karten, Bots und Spielregeln gleich bleiben. Änderungen an der Oberfläche zählen nicht. */
+const version = ['public/cards.json', 'public/combos.json', 'public/bots.json', ...[...parts('src/data/sim.worker.ts')].sort()]
   .reduce((h, f) => h.update(readFileSync(f)), createHash('sha1')).digest('hex').slice(0, 12);
 
 export default defineConfig({

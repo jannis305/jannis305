@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanGames, misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../src/analysis/gameLog';
+import { cleanGames, fitAdjust, misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../src/analysis/gameLog';
 
 const game = (winner: string, turn = 0, decks = ['a', 'b', 'c', 'd']): Game =>
   ({ id: `${winner}${turn}${Math.random()}`, date: '2026-12-31', winner, turn, seats: decks.map((d) => ({ deckId: d, deck: d, player: '' })) });
@@ -37,6 +37,29 @@ describe('Spielprotokoll', () => {
     const good = game('a', 8);
     expect(cleanGames([good, { id: 1 }, null, { ...good, date: 'gestern' }, { ...good, seats: [] }])).toEqual([good]);
     expect(cleanGames('x')).toEqual([]);
+  });
+});
+
+describe('Korrektur aus echten Partien', () => {
+  const raw = (a = 50, rest = 50) => new Map([['a', a], ['b', rest], ['c', rest], ['d', rest]]);
+  const many = (n: number, list: Game[]) => Array.from({ length: n }, () => list).flat();
+  it('hebt Sieger an und senkt Verlierer, mit mehr Partien stärker', () => {
+    const few = fitAdjust([game('a'), game('a'), game('a'), game('b')], raw()), lots = fitAdjust(many(5, [game('a'), game('a'), game('a'), game('b')]), raw());
+    expect(few.get('a')).toBeGreaterThan(2); expect(few.get('a')).toBeLessThan(7);
+    expect(lots.get('a')!).toBeGreaterThan(few.get('a')! + 4);
+    expect(lots.get('c')!).toBeLessThan(-4);
+  });
+  it('lässt ausgeglichene Ergebnisse in Ruhe', () => {
+    for (const x of fitAdjust(many(5, ['a', 'b', 'c', 'd'].map((w) => game(w))), raw()).values()) expect(Math.abs(x)).toBeLessThan(0.1);
+  });
+  it('erwartet von höher bewerteten Decks mehr Siege', () => {
+    const half = many(4, [game('a'), game('b'), game('a'), game('c')]);
+    expect(fitAdjust(half, raw(50)).get('a')!).toBeGreaterThan(fitAdjust(half, raw(80)).get('a')! + 3);
+  });
+  it('kommt mit gelöschten Decks, Partien ohne Sieger und ohne Partien zurecht', () => {
+    expect(fitAdjust([], raw()).get('a')).toBe(0);
+    expect(fitAdjust([game(''), game('')], raw()).get('a')).toBe(0);
+    expect(fitAdjust([game('a'), game('a'), game('a')], new Map([['a', 50]])).get('a')).toBeGreaterThan(2);
   });
 });
 

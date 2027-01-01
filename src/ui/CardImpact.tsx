@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { IMPACT_GAMES, type Impact, type Impacts } from '../analysis/cardImpact';
-import { WATCHED } from '../analysis/simulate';
+import { WATCHED } from '../analysis/turns';
 import { SUGGEST_GAMES } from '../analysis/suggestCards';
 import type { Known } from '../data/results';
 import { CardNames, Playing } from './parts';

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cardImpact } from '../src/analysis/cardImpact';
+import { cardImpact } from '../src/analysis/playtests';
 import { readable } from '../src/analysis/score';
 import type { Card } from '../src/types';
 import { card, events, faster, run, without, type Entry } from './play';

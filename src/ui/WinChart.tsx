@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GAMES, LAST_TURN, winTurns } from '../analysis/simulate';
+import { GAMES, LAST_TURN, winTurns } from '../analysis/turns';
 
 const percent = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(x * 100)}%`);
 const when = (turn: number) => (turn >= LAST_TURN ? 'Later than Turn 15' : `Turn ${turn}`);

@@ -1,13 +1,12 @@
-import type { Card, Deck } from '../types';
-import { readable } from './score';
-import { simulate, WATCHED } from './simulate';
+import type { Card } from '../types';
+import { WATCHED } from './turns';
 
 /** Wie viele Turns früher (negativ) oder später das Deck gewinnt, wenn die Karte früh gezogen wird. */
 export interface Impact { id: string; name: string; turns: number; sure: boolean }
 export interface Impacts { best: Impact[]; weakest: Impact[] }
 
 export const IMPACT_GAMES = 8000;
-const SHOWN = 8;
+export const SHOWN = 8;
 
 /** Karten gegen andere Spieler sähen ohne Gegenwehr immer schwach aus. Karten mit Dredge wollen in den Graveyard, nicht auf die Hand. */
 export const special = (c: Card) => Boolean(c.removal || c.counter || c.wipe || c.protect || c.stax || c.hitsStax || c.gear?.guard || c.dredge);
@@ -43,14 +42,3 @@ export function effects(plays: Play[]): (Impact & { card: Card })[] {
 }
 
 export const plain = ({ id, name, turns, sure }: Impact): Impact => ({ id, name, turns, sure });
-
-/** Die besten und schwächsten Karten eines Decks. */
-export function cardImpact(deck: Deck, players: number, games = IMPACT_GAMES): Impacts {
-  const plays: Play[] = [];
-  simulate(deck, games, 11, players, watching(plays));
-  const all = effects(plays);
-  return {
-    best: all.filter((x) => x.sure && x.turns < 0).slice(0, SHOWN).map(plain),
-    weakest: all.filter((x) => x.sure && x.turns > 0 && readable(x.card) && !special(x.card)).reverse().slice(0, SHOWN).map(plain),
-  };
-}

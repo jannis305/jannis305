@@ -4,7 +4,7 @@ import { analyze, type Analysis } from '../src/analysis/score';
 import { comparePod } from '../src/analysis/comparePod';
 import { DEFAULTS, TYPICAL, type Settings } from '../src/analysis/weights';
 import type { Deck } from '../src/types';
-import { loadData, loadReference } from './reference';
+import { loadData, loadReference, rate } from './reference';
 
 const data = loadData();
 const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data);
@@ -17,7 +17,7 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 const scored = new Map<string, Analysis>();
 const get = (c: string, l: string) => scored.get(`${c}/${l}`)!;
-beforeAll(() => { for (const r of ref) scored.set(`${r.commander}/${r.level}`, analyze(r.deck, DEFAULTS)); }, 180_000);
+beforeAll(() => { for (const r of ref) scored.set(`${r.commander}/${r.level}`, rate(r.deck, DEFAULTS)); }, 400_000);
 
 /** Tauscht Karten gegen wirkungslose aus, damit die Deckgröße gleich bleibt. */
 function swapIn(deck: Deck, names: string[]): Deck {
@@ -66,7 +66,7 @@ describe('Referenzdecks', () => {
   });
 
   it('macht aus zwei Stax-Karten keinen Stax-Plan', () => {
-    expect(analyze(swapIn(find('pantlaza-sun-favored', 'core').deck, ['Winter Orb', 'Thalia, Guardian of Thraben']), DEFAULTS).stax.plan).toBe(false);
+    expect(rate(swapIn(find('pantlaza-sun-favored', 'core').deck, ['Winter Orb', 'Thalia, Guardian of Thraben']), DEFAULTS).stax.plan).toBe(false);
   });
 
   it.each([
@@ -76,7 +76,7 @@ describe('Referenzdecks', () => {
   ])('wird durch %s nie schwächer (%s)', (_, c, cards) => {
     const deck = find(c, 'core').deck;
     const add = cards.filter((n) => data.index.find(n) && !data.index.find(n)!.banned);
-    expect(analyze(swapIn(deck, add), DEFAULTS).raw).toBeGreaterThanOrEqual(get(c, 'core').raw);
+    expect(rate(swapIn(deck, add), DEFAULTS).raw).toBeGreaterThanOrEqual(get(c, 'core').raw);
   });
 });
 

@@ -78,6 +78,34 @@ export function misrated(games: Game[], deckId: string, points: Map<string, numb
   return trend === 'often' ? (ahead < gap ? 'low' : null) : ahead > -gap ? 'high' : null;
 }
 
+/** So viele Punkte Vorsprung machen die Siegchance e-mal so groß. Gemessen an 7.370 simulierten Partien mit 201 Decks. */
+const SPREAD = 25;
+/** So weit liegt die Berechnung üblicherweise daneben (Abweichung von den Angaben der Spieler). Wenige Partien verschieben deshalb wenig. */
+const DOUBT = 7;
+/**
+ * Welche Korrektur passt am besten zu allen Partien? Starke Gegner zählen dabei mehr als schwache.
+ * `raw`: berechnete Punkte ohne Korrektur. Decks ohne Punkte gelten als so stark wie ihre Gegner.
+ */
+export function fitAdjust(games: Game[], raw: Map<string, number>): Map<string, number> {
+  const fit = new Map([...raw.keys()].map((id) => [id, 0]));
+  const won = games.filter((g) => g.seats.some((s) => s.deckId === g.winner));
+  for (let round = 0; round < 40; round++) {
+    const pull = new Map([...fit].map(([id, x]) => [id, [-x / DOUBT ** 2, 1 / DOUBT ** 2]]));
+    for (const g of won) {
+      const known = g.seats.flatMap((s) => (raw.has(s.deckId) ? [raw.get(s.deckId)! + fit.get(s.deckId)!] : []));
+      const middle = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
+      const odds = g.seats.map((s) => Math.exp(((raw.has(s.deckId) ? raw.get(s.deckId)! + fit.get(s.deckId)! : middle) - middle) / SPREAD));
+      const all = odds.reduce((a, b) => a + b, 0);
+      g.seats.forEach((s, i) => {
+        const p = pull.get(s.deckId), chance = odds[i] / all;
+        if (p) { p[0] += (Number(s.deckId === g.winner) - chance) / SPREAD; p[1] += (chance * (1 - chance)) / SPREAD ** 2; }
+      });
+    }
+    for (const [id, [slope, bend]] of pull) fit.set(id, fit.get(id)! + slope / bend);
+  }
+  return fit;
+}
+
 /** Ab so vielen Partien lohnt sich der Vergleich mit der Simulation. */
 export const ENOUGH = 3;
 export const podKey = (g: Game) => g.seats.map((s) => s.deckId).sort().join('+');

@@ -37,6 +37,12 @@ describe('Regeln am Tisch', () => {
     expect(r.out.filter(Boolean)).toHaveLength(3);
     expect(told(r)).toContain('Ben is out of the game');
   });
+  it('findet auch dann ein Ziel, wenn ein Gegner nur Karten mit negativem Wert hat', () => {
+    // Zedruu mit Captive Audience oder Pyromancer's Swath: Der Angreifer wird selbst bedroht und sucht den Stärksten.
+    const poor = actor({ signs: () => ({ ...signs(), board: -12 }) }), threat = actor({ force: () => 1, creatures: () => 1 });
+    const r = play(actor({ act: (t) => t.attack(hit(5, { bodies: 3 })) }), poor, threat, actor());
+    expect(told(r)).toMatch(/Attacks (Cem|Dia) for 5/);
+  });
   it('endet ohne Sieger, wenn bis Turn 20 niemand ausscheidet', () => expect(play(actor(), actor(), actor()).winner).toBe(-1));
   it('zählt 21 Commander-Schaden je Commander', () => {
     const boss = (id: string) => ({ id, hit: 7, times: 1, slip: 1, infect: false });

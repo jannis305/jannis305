@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readTeam, scales } from '../src/analysis/triggers';
-import { keeps, simulate, discount, worstCard } from '../src/analysis/simulate';
+import { keeps, simulate, worstCard } from '../src/analysis/simulate';
+import { discount } from '../src/analysis/turns';
 import type { Card, Deck } from '../src/types';
 import { asFourPlayers } from '../src/analysis/weights';
 import { cleanPodSize } from '../src/data/store';

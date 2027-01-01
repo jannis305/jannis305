@@ -1,6 +1,6 @@
 import { graded } from '../analysis/score';
 import type { PodResult } from '../analysis/comparePod';
-import { winTurns } from '../analysis/simulate';
+import { winTurns } from '../analysis/turns';
 import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';

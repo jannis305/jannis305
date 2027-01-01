@@ -2,7 +2,8 @@ import { isCedh, type Cedh } from './isCedh';
 import type { Card, Combo, Deck } from '../types';
 import { minBracket, withPace, type BracketResult, type Pace } from '../rules/brackets';
 import { rateCommander, withCommander, type CommanderResult } from './commander';
-import { simulate, discount, favorites, type SimResult } from './simulate';
+import type { SimResult } from './simulate';
+import { discount, favorites } from './turns';
 import { scales } from './triggers';
 import { STAX_POINTS } from './stax';
 import { asFourPlayers, AXES, BANDS, MAX_ADJUST, STAX_PLAN, type AxisKey, type Settings } from './weights';
@@ -50,7 +51,7 @@ export const readable = (c: Card) => EFFECTS.some((k) => c[k] !== undefined);
 /** Ein Lock ist noch kein Sieg: So viele Turns braucht er, um das Spiel zu entscheiden. */
 const LOCK_TO_WIN = 2;
 
-export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulate(deck), pace?: Pace): Analysis {
+export function analyze(deck: Deck, settings: Settings, sim: SimResult, pace?: Pace): Analysis {
   const ids = new Set(deck.commanders.map((c) => c.id));
   const all: { card: Card; qty: number; cmd: boolean }[] = [
     ...deck.commanders.map((card) => ({ card, qty: 1, cmd: true })),

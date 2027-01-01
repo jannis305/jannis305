@@ -1,12 +1,11 @@
 import type { Card, Deck } from '../types';
-import { effects, plain, special, watching, type Impact, type Play } from './cardImpact';
+import { special } from './cardImpact';
 import { readable } from './score';
-import { rng, simulate } from './simulate';
 
 /** So viele beliebte Karten kommen überhaupt in Frage. */
 const POPULAR = 6000;
-const POOL = 60, FINAL = 20, SWAPPED = 12, BATCH = 100, ROUNDS = 50, SHOWN = 8;
-export const SUGGEST_GAMES = 2 * ROUNDS * BATCH;
+const POOL = 60;
+export const BATCH = 100, ROUNDS = 50, SUGGEST_GAMES = 2 * ROUNDS * BATCH;
 
 const PLAIN = new Set(['id', 'name', 'mv', 'cost', 'pips', 'type', 'ci', 'power', 'butt', 'cmd', 'alt', 'strength', 'label', 'wants', 'impulse', 'partner', 'pairs', 'makes', 'kin', 'trig', 'phy', 'flash']);
 /** Woran man erkennt, ob eine Karte zum Deck passt: Kartentypen, Kreaturentypen, Wirkungen und Auslöser. */
@@ -34,29 +33,4 @@ export function candidates(deck: Deck, cards: Card[], size = POOL): Card[] {
   const popular = usable.slice(0, Math.round(size / 3));
   const close = usable.slice(popular.length).map((x) => ({ card: x.card, fit: fit(x) })).sort((a, b) => b.fit - a.fit).slice(0, size - popular.length);
   return [...popular, ...close].map((x) => x.card);
-}
-
-/** Lässt Kandidaten in Testpartien mitspielen, jeweils statt zufälliger Karten des Decks. Wer hilft, kommt in die zweite Runde. */
-export function suggestCards(deck: Deck, pool: Card[], players: number, rounds = ROUNDS): Impact[] {
-  const random = rng(77);
-  const draw = <T,>(list: T[], n: number): T[] => {
-    const a = [...list];
-    for (let i = 0; i < Math.min(n, a.length); i++) { const k = i + Math.floor(random() * (a.length - i)); [a[i], a[k]] = [a[k], a[i]]; }
-    return a.slice(0, n);
-  };
-  // Jede Kopie einzeln, sonst fliegen bei Hare Apparent und Co. alle auf einmal heraus.
-  const single = deck.main.flatMap(({ card, qty }) => Array.from({ length: qty }, () => ({ card, qty: 1 })));
-  const spells = single.filter((c) => !c.card.land && !deck.commanders.includes(c.card));
-  const test = (list: Card[]) => {
-    const plays: Play[] = [], n = Math.min(SWAPPED, Math.floor(list.length / 2), spells.length), ids = new Set(list.map((c) => c.id));
-    for (let i = 0; i < rounds; i++) {
-      const out = new Set(draw(spells, n));
-      const main = [...single.filter((c) => !out.has(c)), ...draw(list, n).map((card) => ({ card, qty: 1 }))];
-      simulate({ ...deck, main }, BATCH, 1000 + i, players, watching(plays));
-    }
-    return effects(plays).filter((x) => ids.has(x.id));
-  };
-  // Die Simulation arbeitet mit eigenen Kopien, in die zweite Runde gehen wieder die Originale.
-  const final = test(pool).slice(0, FINAL).map((x) => pool.find((c) => c.id === x.id)!);
-  return final.length < 2 ? [] : test(final).filter((x) => x.sure && x.turns < 0).slice(0, SHOWN).map(plain);
 }

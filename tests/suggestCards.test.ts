@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { candidates, suggestCards } from '../src/analysis/suggestCards';
+import { suggestCards } from '../src/analysis/playtests';
+import { candidates } from '../src/analysis/suggestCards';
 import type { Deck } from '../src/types';
 import { loadData, loadReference } from './reference';
 import reference from './reference.json';

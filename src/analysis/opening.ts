@@ -1,19 +1,7 @@
 import type { Card, Deck } from '../types';
-import { LAST_TURN, prepare } from './simulate';
 
 /** So viele Testpartien je Starthand. */
 export const HAND_GAMES = 500;
-
-/**
- * Siegturn mit genau dieser Starthand, im Durchschnitt. Ohne Hand: nach einem Gratis-Mulligan.
- * Der Durchschnitt zählt auch Partien, in denen die Hand stecken bleibt. Der Median würde sie bei Händen mit einem Land verdecken.
- */
-export function openingTurn(deck: Deck, players: number, hand?: string[], games = HAND_GAMES): number {
-  const { start } = prepare(deck, players, 11, undefined, false, hand ? { hand } : { mulligans: 1 });
-  let sum = 0;
-  for (let g = 0; g < games; g++) { const game = start(g); while (game.step()); sum += Math.min(LAST_TURN, game.end().won); }
-  return sum / games;
-}
 
 /** Ab diesem Abstand in Turns ist die Entscheidung klar. Darunter liegen Zufall und Geschmack. */
 export const CLEAR = 0.3;

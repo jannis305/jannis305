@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../analysis/gameLog';
+import { fitAdjust, misrated, playerRecords, podsToCompare, realAndSimulated, record, type Game } from '../analysis/gameLog';
 import { adjusted } from '../analysis/score';
 import { sharesOf } from '../data/background';
+import { MAX_ADJUST } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
@@ -27,11 +28,11 @@ function useLoggedPods(games: Game[], views: DeckView[]) {
 }
 
 /** Echte Partien: Bilanz je Deck und alle Einträge. */
-export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod }: {
+export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod, onAdjust }: {
   counter: ReactNode; games: Game[]; views: DeckView[]; art: boolean;
   /** Bis zu diesem Punkteabstand gelten Decks als gleich stark. */
   gap: number;
-  onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void;
+  onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void; onAdjust: (id: string, adjust: number) => void;
 }) {
   const [asking, setAsking] = useState('');
   const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
@@ -41,7 +42,13 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
   const percent = (x: number) => `${Math.round(x * 100)}%`;
   const art = useArt(showArt, rows.flatMap((x) => x.v.resolved.commanders));
   const points = new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, adjusted(v.analysis.raw, v.saved.adjust)] as const] : [])));
-  const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
+  const fit = useMemo(() => fitAdjust(games, new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, v.analysis.raw] as const] : [])))), [games, views]);
+  const odd = rows.flatMap((x) => {
+    const off = misrated(games, x.v.saved.id, points, gap), { adjust } = x.v.saved, raw = x.v.analysis?.raw ?? 0;
+    const to = Math.max(-MAX_ADJUST, Math.min(MAX_ADJUST, Math.round(fit.get(x.v.saved.id) ?? 0)));
+    // Hat jemand schon weiter korrigiert, als die Partien hergeben, gibt es nichts vorzuschlagen.
+    return off && (off === 'low' ? to > adjust + 1 : to < adjust - 1) && adjusted(raw, to) !== adjusted(raw, adjust) ? [{ ...x, to, now: adjusted(raw, adjust), then: adjusted(raw, to) }] : [];
+  });
   return (
     <>
       <header className="top"><h1>Games</h1>{counter}</header>
@@ -56,12 +63,13 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
           {odd.length > 0 && (
             <section>
               <h2>Ratings to check</h2>
-              <ul className="notes">{odd.map(({ v, r, off }) => (
+              <ul className="notes">{odd.map(({ v, r, to, now, then }) => (
                 <li key={v.saved.id} className="warn">
-                  <p><strong>{v.saved.name}</strong> won {r.wins} of {r.games} games. Equally strong decks would win about {Math.round(r.expected)}. Its {points.get(v.saved.id)} points may be too {off}.</p>
-                  <button onClick={() => onOpen(v.saved.id)}>Adjust {v.saved.name}</button>
+                  <p><strong>{v.saved.name}</strong> won {r.wins} of {r.games} games. Equally strong decks would win about {Math.round(r.expected)}. Your games fit {then} points better than {now}.</p>
+                  <div className="row"><button onClick={() => onAdjust(v.saved.id, to)}>Use {then} points</button><button onClick={() => onOpen(v.saved.id)}>Open deck</button></div>
                 </li>
               ))}</ul>
+              <p className="quiet">This also counts how well a deck is played. The more games you log, the further a rating can move.</p>
             </section>
           )}
           {people.length > 1 && (

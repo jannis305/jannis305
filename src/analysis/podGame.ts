@@ -1,6 +1,7 @@
 import type { Card, Deck, Lock } from '../types';
 import { binding, STAX_POINTS } from './stax';
-import { LAST_POD_TURN, prepare, rng, fear, tidy, type Prepared } from './simulate';
+import { LAST_POD_TURN } from './turns';
+import { prepare, rng, fear, tidy, type Prepared } from './simulate';
 
 /** Womit eine Partie endet: Combo, Karte wie Thassa's Oracle, Abfluss durch Auslöser, endlose Züge oder Schaden. */
 export type Win = 'combo' | 'card' | 'drain' | 'turns' | 'damage';
@@ -114,12 +115,12 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   /** Was von einem Spieler zu sehen ist. Gemerkt, bis sich bei ihm etwas ändert. */
   const sights: (Signs | null)[] = Array(n).fill(null);
   const look = (i: number) => (sights[i] ??= seats[i].signs());
-  /** So stark wirkt die sichtbare Lage, ohne die eigenen Lebenspunkte. Die Gewichte stammen aus 10.000 Partien mit ausgelosten Zielen und sagen den Sieger voraus. */
+  /** So stark wirkt die sichtbare Lage, ohne die eigenen Lebenspunkte. Karten wie Captive Audience haben einen negativen Wert. Die Gewichte stammen aus 10.000 Partien mit ausgelosten Zielen und sagen den Sieger voraus. */
   const might = (i: number) => {
     const x = look(i);
     let left = 0;
     for (let k = 0; k < n; k++) if (k !== i && !out[k]) left += Math.max(0, seats[k].life());
-    return Math.exp(Math.min(300, 1.5 * Math.min(1, (x.force + x.heat) / Math.max(1, left)) + 0.14 * x.hand + 0.05 * x.mana + 0.22 * x.stax + 0.16 * Math.sqrt(x.board) + 0.28 * Math.sqrt(x.creatures) + (x.shown === 0 ? 1.7 : x.shown === 1 ? 0.45 : 0)));
+    return Math.exp(Math.min(300, 1.5 * Math.min(1, (x.force + x.heat) / Math.max(1, left)) + 0.14 * x.hand + 0.05 * x.mana + 0.22 * x.stax + 0.16 * Math.sqrt(Math.max(0, x.board)) + 0.28 * Math.sqrt(x.creatures) + (x.shown === 0 ? 1.7 : x.shown === 1 ? 0.45 : 0)));
   };
   const chance = (i: number) => might(i) * Math.exp(LIFE * Math.min(200, seats[i].life()));
   const scaled = (w: [number, number][]) => { const most = Math.max(...w.map(([, x]) => x)); return new Map(w.map(([i, x]) => [i, x / most])); };

@@ -1,11 +1,10 @@
-import { winTurns } from '../src/analysis/simulate';
+import { winTurns } from '../src/analysis/turns';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { commanderWants, rateCommander, tribeWords, withCommander } from '../src/analysis/commander';
-import { analyze } from '../src/analysis/score';
 import { DEFAULTS } from '../src/analysis/weights';
 import type { Card, Deck } from '../src/types';
-import { anyColor, loadData, loadReference } from './reference';
+import { anyColor, loadData, loadReference, rate } from './reference';
 
 const data = loadData();
 const ref = loadReference(JSON.parse(readFileSync('tests/reference.json', 'utf8')), data);
@@ -27,14 +26,14 @@ describe('Commander-Stärke', () => {
   });
   it('lässt Vivi auch mit schwacher Liste nicht nach unten fallen', () => {
     const weak = without(deckOf('vivi-ornitier', 'core'), (c) => c.finisher || c.gc || c.tutor || (c.draw ?? 0) > 1 || c.counter);
-    const a = analyze(weak, DEFAULTS);
+    const a = rate(weak, DEFAULTS);
     expect(a.playsLike).toBeGreaterThanOrEqual(3);
     expect(a.commander!.points).toBeGreaterThan(8);
   });
   it('gibt Kinnan ohne Manaquellen keinen Zuschlag mehr', () => {
     const full = deckOf('kinnan-bonder-prodigy', 'upgraded');
     const bare = without(full, (c) => !c.land && (c.ramp || c.burst) && !/Instant|Sorcery/.test(c.type));
-    const [a, b] = [analyze(full, DEFAULTS), analyze(bare, DEFAULTS)];
+    const [a, b] = [rate(full, DEFAULTS), rate(bare, DEFAULTS)];
     expect(a.commander!.points).toBeGreaterThan(5);
     expect(b.commander!.points).toBeLessThanOrEqual(1);
     expect(b.raw).toBeLessThan(a.raw - 25);
@@ -46,7 +45,7 @@ describe('Commander-Stärke', () => {
   });
   it('ändert nie das Mindest-Bracket', () => {
     const d = deckOf('vivi-ornitier', 'core');
-    const [off, on] = [0, 2].map((commander) => analyze(d, { ...DEFAULTS, commander }));
+    const [off, on] = [0, 2].map((commander) => rate(d, { ...DEFAULTS, commander }));
     expect(on.raw).toBeGreaterThan(off.raw);
     expect(on.bracket).toEqual(off.bracket);
   });
@@ -82,7 +81,7 @@ describe('Klon-Ketten', () => {
   it('erkennt Klon + Felidar Guardian mit Aang als Siegweg', () => {
     const deck = fill([...clones, 'Felidar Guardian']);
     expect(deck.combos.some((c) => c.wins && c.cards.includes('Felidar Guardian') && c.cards.includes(aang.name))).toBe(true);
-    const without = analyze(fill(clones), DEFAULTS), withCombo = analyze(deck, DEFAULTS);
+    const without = rate(fill(clones), DEFAULTS), withCombo = rate(deck, DEFAULTS);
     expect(without.sim.comboShare).toBe(0);
     expect(withCombo.sim.comboShare).toBeGreaterThan(0.2);
     expect(withCombo.sim.win[0]).toBeLessThanOrEqual(without.sim.win[0]);
@@ -102,7 +101,7 @@ describe('Jodah', () => {
     expect([jodah.freebie, jodah.swell]).toEqual(['Legendary', 'Legendary']);
     const run = (names: string[]) => {
       const main = [...names.map((n) => ({ card: card(n), qty: 5 })), { card: card('Forest'), qty: 39 }];
-      return analyze({ name: 'x', commanders: [jodah], main, combos: [] }, DEFAULTS).sim;
+      return rate({ name: 'x', commanders: [jodah], main, combos: [] }, DEFAULTS).sim;
     };
     const legends = run(['Isamaru, Hound of Konda', 'Kethis, the Hidden Hand', 'Surrak Dragonclaw', 'Shalai, Voice of Plenty', 'Odric, Lunarch Marshal', 'Arvad the Cursed', 'Thalia, Guardian of Thraben', 'Raff Capashen, Ship\'s Mage', 'Reki, the History of Kamigawa', 'Ruric Thar, the Unbowed', 'Sram, Senior Edificer', 'Kwende, Pride of Femeref']);
     const bears = run(['Grizzly Bears', 'Hill Giant', 'Air Elemental', 'Serra Angel', 'Craw Wurm', 'Runeclaw Bear', 'Centaur Courser', 'Trained Armodon', 'Giant Spider', 'Wind Drake', 'Gray Ogre', 'Earth Elemental']);
@@ -110,7 +109,7 @@ describe('Jodah', () => {
     expect(legends.example.some((t) => t.events.some((e) => e.startsWith('Free from')))).toBe(true);
   });
   it('gibt die Chance je Turn steigend an', () => {
-    const { wonBy, early, win } = analyze(deckOf('krenko-mob-boss', 'cedh'), DEFAULTS).sim;
+    const { wonBy, early, win } = rate(deckOf('krenko-mob-boss', 'cedh'), DEFAULTS).sim;
     expect(wonBy).toEqual([...wonBy].sort((a, b) => a - b));
     expect(wonBy[early - 1]).toBeGreaterThan(0.05 - 0.001);
     expect(early).toBeLessThanOrEqual(win[0]);

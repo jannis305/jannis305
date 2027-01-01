@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { openingTurn, shuffled, thirdLand, verdict } from '../src/analysis/opening';
+import { shuffled, thirdLand, verdict } from '../src/analysis/opening';
+import { openingTurn } from '../src/analysis/playtests';
 import { prepare } from '../src/analysis/simulate';
 import { card, data, run, type Entry } from './play';
 

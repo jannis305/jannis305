@@ -4,7 +4,8 @@ import { AXES, AXIS_LABELS, countChanges, DEFAULTS, FINES, FINE_LABELS, type Set
 import type { State } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { RULES_DATE, RULES_URL } from '../rules/brackets';
-import { shareProfile } from '../settings/share';
+import { shareDecks, shareProfile } from '../settings/share';
+import type { CardIndex } from '../import/resolve';
 import { Backup } from './Backup';
 import { Ask, ShareButton, Stepper } from './parts';
 
@@ -21,8 +22,8 @@ function Slider({ label, shown, value, max, step, min = 0, onChange }: {
   );
 }
 
-export function SettingsPage({ state, views, dataDate, onChange }: {
-  state: State; views: DeckView[]; dataDate: string; onChange: (p: Partial<State>) => void;
+export function SettingsPage({ state, views, dataDate, index, onChange }: {
+  state: State; views: DeckView[]; dataDate: string; index: CardIndex | null; onChange: (p: Partial<State>) => void;
 }) {
   const live = state.settings;
   // Ein Entwurf gilt erst nach der Bestätigung.
@@ -128,6 +129,13 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
       </section>
 
       <Backup state={state} onChange={onChange} />
+      {index && views.length > 1 && (
+        <section>
+          <h2>Share with your group</h2>
+          <p className="quiet">One link with every deck and its player. Friends who already have a deck only get the new list.</p>
+          <div className="row"><ShareButton label={`Share all ${views.length} decks`} title="Our decks" link={() => shareDecks(views.map((v) => ({ ...v.saved, player: state.players.find((p) => p.id === v.saved.playerId)?.name, resolved: v.resolved })), index)} /></div>
+        </section>
+      )}
 
       <footer className="quiet">
         <p>Bracket rules from <a href={RULES_URL}>{day(RULES_DATE)}</a>. Your weights never change the minimum bracket.</p>
