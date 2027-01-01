@@ -9,6 +9,7 @@ import type { Player } from '../data/store';
 import { deckOf, type DeckView } from '../data/useAnalyses';
 import { POD_GAMES, type PodRun } from '../data/usePodSim';
 import type { CardIndex } from '../import/resolve';
+import type { Card } from '../types';
 import { identity } from './magic';
 import { Playing, Stepper } from './parts';
 import { PodReplay, type Watched } from './PodReplay';
@@ -26,6 +27,41 @@ const middle = (turns: number[]) => { const all = turns.reduce((a, b) => a + b, 
 const most = (how: Record<Win, number>) => (Object.keys(how) as Win[]).reduce((a, b) => (how[b] > how[a] ? b : a));
 
 interface Row { key: string; name: string; note: string; share: number; stats: PodStats['seats'][number] }
+
+/** Was eine fremde Combo noch aufhalten kann, und Boardwipes. */
+const canStop = (c: Card) => !c.land && Boolean(c.counter || (c.removal && /Instant/.test(c.type)));
+/** So viele davon haben die Decks der Bots im Mittel (Median), je Stufe. */
+const TYPICAL: Record<BotLevel, { stop: number; wipe: number }> = { 2: { stop: 5, wipe: 3 }, 3: { stop: 6, wipe: 3 }, 4: { stop: 4, wipe: 3 }, 5: { stop: 11, wipe: 1 } };
+const some = (n: number, one: string, many: string) => `${n || 'no'} ${n === 1 ? one : many}`;
+
+function Losses({ games, rows, level }: { games: number; rows: (Row & { cards: { card: Card; qty: number }[] })[]; level: BotLevel }) {
+  return (
+    <section><details>
+      <summary><h2>How your decks lose</h2></summary>
+      <ul className="losses">{rows.map(({ key, name, stats: s, cards }) => {
+        const out = s.out.reduce((a, b) => a + b, 0), beaten = games - s.wins - out;
+        const count = (test: (c: Card) => unknown) => cards.reduce((n, d) => n + (test(d.card) ? d.qty : 0), 0);
+        const typical = TYPICAL[level];
+        return (
+          <li key={key}>
+            <strong>{name}</strong>
+            <dl className="counts">
+              <div><dt>Knocked out</dt><dd>{percent(out / games)}</dd></div>
+              <div><dt>Outraced</dt><dd>{percent(beaten / games)}</dd></div>
+            </dl>
+            <small>
+              {out > 0 && `Usually knocked out on Turn ${middle(s.out)}. `}
+              {beaten > out
+                ? `It runs ${some(count(canStop), 'counterspell or instant removal spell', 'counterspells and instant removal spells')}, around ${typical.stop} is common in ${LEVEL_NAME[level]}.`
+                : `It runs ${some(count((c) => c.sweep), 'board wipe', 'board wipes')}, around ${typical.wipe} is common in ${LEVEL_NAME[level]}.`}
+            </small>
+          </li>
+        );
+      })}</ul>
+      <p className="quiet">Outraced means that someone else wins while the deck is still in, mostly with a combo. Counterspells and instant removal can stop that.</p>
+    </details></section>
+  );
+}
 
 function Result({ stats, rows }: { stats: PodStats; rows: Row[] }) {
   const even = 1 / stats.seats.length, full = Math.max(0.5, ...rows.map((r) => r.share));
@@ -119,7 +155,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
     for (const s of all.slice(1)) for (const w of Object.keys(how) as Win[]) how[w] += s.how[w];
     const wins = all.reduce((n, s) => n + s.wins, 0);
     return [...mine, { key: 'bots', name: bots > 1 ? `${bots} bots, each` : 'Bot', note: LEVEL_NAME[level], share: wins / bots / stats.games,
-      stats: { wins, tries: 0, stopped: 0, how, turns: all[0].turns.map((_, t) => all.reduce((n, s) => n + s.turns[t], 0)) } }];
+      stats: { wins, tries: 0, stopped: 0, how, out: [], turns: all[0].turns.map((_, t) => all.reduce((n, s) => n + s.turns[t], 0)) } }];
   };
   const stax = own.filter((v) => v.analysis?.stax.plan).map((v) => v.saved.name);
   const groups = [...players.map((p) => ({ name: p.name, decks: views.filter((v) => v.saved.playerId === p.id) })), { name: 'No player', decks: views.filter((v) => !v.saved.playerId) }].filter((g) => g.decks.length);
@@ -167,6 +203,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
           <button className="wide" disabled={!playable} onClick={() => void watch()}>Watch one game</button>
           {(current?.failed || failed) && <p className="banner bad" role="alert">{bots ? "The bots' decks could not be loaded. Check your connection and try again." : 'The simulation stopped. Please try again.'}</p>}
           {current?.stats && <Result stats={current.stats} rows={rows(current.stats)} />}
+          {current?.stats && <Losses games={current.stats.games} level={level} rows={rows(current.stats).flatMap((r) => { const v = seats[Number(r.key)]; return v ? [{ ...r, cards: v.resolved.cards }] : []; })} />}
           {current?.stats && stax.length > 0 && (
             <p className="banner">{stax.join(', ')}: stax decks are the hardest to play for the simulation. Trust this win share less.</p>
           )}

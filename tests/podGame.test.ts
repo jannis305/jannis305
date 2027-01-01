@@ -152,6 +152,10 @@ describe('Ganze Partien mit Referenzdecks', () => {
     expect(wins[0]).toBeLessThan(wins[1]);
     expect(Math.max(wins[1], wins[2])).toBeLessThan(wins[3]);
     expect(ends.reduce((a, b) => a + b, 0)).toBe(800);
+    // Wer rausfliegt, gewinnt nicht. Precons fliegen oft raus.
+    const out = seats.map((s) => s.out.reduce((a, b) => a + b, 0));
+    seats.forEach((s, i) => expect(s.wins + out[i]).toBeLessThanOrEqual(800));
+    expect(out[0]).toBeGreaterThan(200);
   });
   it('dauert in höheren Brackets kürzer', () => {
     const typical = (level: string) => { const s = simulatePod([at(level), at(level), at(level), at(level)], 200); let n = 0; return s.ends.findIndex((x) => (n += x) >= 100); };

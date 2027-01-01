@@ -334,13 +334,13 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
 export type PodEntry = Deck[];
 export interface PodStats {
   games: number;
-  seats: { wins: number; tries: number; stopped: number; how: Record<Win, number>; /** Siege je Turn. */ turns: number[] }[];
+  seats: { wins: number; tries: number; stopped: number; how: Record<Win, number>; /** Siege je Turn. */ turns: number[]; /** Wie oft es in welchem Turn rausfliegt. */ out: number[] }[];
   /** Partien je Turn, in dem sie enden. Der letzte Eintrag sammelt Partien ohne Sieger. */
   ends: number[]; none: number;
 }
 export const emptyStats = (seats: number): PodStats => ({
   games: 0, none: 0, ends: Array(LAST_POD_TURN + 1).fill(0),
-  seats: Array.from({ length: seats }, () => ({ wins: 0, tries: 0, stopped: 0, how: { combo: 0, card: 0, drain: 0, turns: 0, damage: 0 }, turns: Array(LAST_POD_TURN + 1).fill(0) })),
+  seats: Array.from({ length: seats }, () => ({ wins: 0, tries: 0, stopped: 0, how: { combo: 0, card: 0, drain: 0, turns: 0, damage: 0 }, turns: Array(LAST_POD_TURN + 1).fill(0), out: Array(LAST_POD_TURN + 1).fill(0) })),
 });
 
 /** Schon vorbereitete Decks, für mehrere Tische mit gleich vielen Plätzen. */
@@ -358,7 +358,7 @@ export function podTable(entries: PodEntry[], seed = 7, ready: ReadyDecks = new 
 
 export function addGame(stats: PodStats, r: PodGame): void {
   stats.games++;
-  r.tries.forEach((x, i) => { stats.seats[i].tries += x; stats.seats[i].stopped += r.stopped[i]; });
+  r.tries.forEach((x, i) => { stats.seats[i].tries += x; stats.seats[i].stopped += r.stopped[i]; if (r.out[i] && i !== r.winner) stats.seats[i].out[Math.min(LAST_POD_TURN, r.out[i])]++; });
   if (r.winner < 0) { stats.none++; stats.ends[LAST_POD_TURN]++; return; }
   const s = stats.seats[r.winner];
   s.wins++; s.how[r.how]++; s.turns[Math.min(LAST_POD_TURN, r.turn)]++;
