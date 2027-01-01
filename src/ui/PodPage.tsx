@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { CEDH_FROM, cedhCounts, tableAnswers } from '../analysis/cedh';
+import { cedhCounts, tableAnswers } from '../analysis/cedh';
 import { adjusted, graded } from '../analysis/score';
 import { comparePod, type Verdict } from '../analysis/comparePod';
 import { fairPods, otherLevels, suggestSwaps, type Lineup, type Option } from '../analysis/suggestSwaps';
@@ -110,7 +110,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
   // Die Tabelle zeigt die Decks in derselben Reihenfolge wie der Tisch.
   const seats = result ? result.ranking.map((r) => ready[r.index]) : [];
   // Ab hier zählt, wer zuerst droht und wer ohne Mana antworten kann.
-  const cedh = seats.length > 0 && seats.every((v) => v.analysis && adjusted(v.analysis.raw, v.saved.adjust) >= CEDH_FROM);
+  const cedh = seats.length > 0 && seats.every((v) => v.analysis && v.analysis.cedh.level !== 'no');
   const pictures = useArt(art, seats.flatMap((v) => v.resolved.commanders));
   const owner = (v: DeckView) => players.find((p) => p.id === v.saved.playerId)?.name ?? '';
   const image = result && (

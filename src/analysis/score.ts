@@ -1,3 +1,4 @@
+import { isCedh, type Cedh } from './isCedh';
 import type { Card, Combo, Deck } from '../types';
 import { minBracket, type BracketResult } from '../rules/brackets';
 import { rateCommander, withCommander, type CommanderResult } from './commander';
@@ -30,6 +31,8 @@ export interface Analysis {
   /** Karten, die mit mehr Gegnern stärker werden, Commander zuerst. */
   scaling: string[];
   cardCount: number;
+  /** cEDH oder nicht, und was dafür fehlt. */
+  cedh: Cedh;
 }
 
 const clamp = (x: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
@@ -167,6 +170,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
     unread: spells.map((d) => d.card).filter((c) => !readable(c) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),
     scaling: all.filter((d) => scales(d.card)).map((d) => d.card.name.split(' // ')[0]),
     cardCount: all.reduce((s, d) => s + d.qty, 0),
+    cedh: isCedh(deck.commanders, deck.main, raw),
   };
 }
 

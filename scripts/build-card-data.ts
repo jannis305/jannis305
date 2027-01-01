@@ -197,4 +197,9 @@ const cmds = new Set(out.filter((c) => c.cmd).map((c) => c.id));
 const art = Object.fromEntries(cards.filter((c) => cmds.has(c.oracle_id ?? '')).map((c) => [c.name, [c.id, c.card_faces?.[0]?.artist ?? c.artist ?? 'unknown']]));
 await writeFile('public/prints.json', JSON.stringify(art));
 await writeFile('public/combos.json', JSON.stringify(packed));
+// Gebannte Karten fehlen cEDH-Decks nicht mehr. Neu gemessen wird mit `npm run staples`.
+const legal = new Set(out.filter((c) => !c.banned).map((c) => c.name));
+const staples = await readFile('src/analysis/staples.json', 'utf8');
+const kept = staples.split('\n').filter((l) => !l.startsWith('["') || legal.has((JSON.parse(l.replace(/,$/, '')) as string[])[0]));
+if (kept.length < staples.split('\n').length) await writeFile('src/analysis/staples.json', kept.join('\n').replace(/,\n\]\}/, '\n]}'));
 console.log(`${out.length} Karten, ${gcs.length} Game Changer, ${packed.list.length} Combos`);

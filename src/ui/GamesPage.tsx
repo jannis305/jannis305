@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { misrated, playerRecords, record, type Game } from '../analysis/gameLog';
-import { CEDH_FROM } from '../analysis/cedh';
 import { adjusted } from '../analysis/score';
 import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
@@ -93,7 +92,7 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
           </section>
         </>
       )}
-      {[...points.values()].some((x) => x >= CEDH_FROM) && <CedhMeta views={views} />}
+      {views.some((v) => v.analysis && v.analysis.cedh.level !== 'no') && <CedhMeta views={views} />}
     </>
   );
 }

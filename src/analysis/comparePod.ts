@@ -65,6 +65,13 @@ export function comparePod(decks: PodDeck[], s: Settings): PodResult {
     });
   }
 
+  // cEDH am selben Tisch wie andere Decks
+  const competitive = decks.filter((d) => d.analysis.cedh.level === 'yes'), casual = decks.filter((d) => d.analysis.cedh.level === 'no');
+  if (competitive.length && casual.length) {
+    const one = competitive.length === 1;
+    notes.push({ level: 'warn', text: `${list(competitive.map((d) => d.name))} ${one ? 'is a cEDH deck' : 'are cEDH decks'}, ${list(casual.map((d) => d.name))} ${casual.length === 1 ? "isn't" : "aren't"}.` });
+  }
+
   // Regeln gegen Spielstärke
   const mins = decks.map((d) => d.analysis.bracket.min);
   if (spreadOf(mins) >= 2) notes.push({ level: 'warn', text: `The official brackets are far apart (${mins.join(', ')}).` });

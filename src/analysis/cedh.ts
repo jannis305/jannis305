@@ -1,5 +1,7 @@
 import type { Card, DeckCard } from '../types';
 
+/** src/analysis/staples.json: [Karte, Farben, Gruppe, Anteil in mehrfarbigen Listen, Anteil in einfarbigen Listen] in Prozent. */
+export interface StapleFile { date: string; lists: number; cards: [string, string, string, number, number][] }
 /** Eine Zeile im Vergleich mit cEDH-Listen. `from` bis `to` ist die mittlere Hälfte dieser Listen. */
 export interface CedhRow { key: string; label: string; value: number; from: number; to: number; fit: 'low' | 'fits' | 'high'; cards: string[] }
 export interface CedhCheck { rows: CedhRow[]; turns: { turn: number; share: number; typical: number }[] }
@@ -43,8 +45,8 @@ export function cedhCheck(commanders: Card[], list: DeckCard[], wonBy: number[],
 export const top16Url = (commanders: Pick<Card, 'name'>[]) =>
   commanders.length ? `https://edhtop16.com/commander/${encodeURIComponent(commanders.map((c) => c.name).sort().join(' / '))}` : 'https://edhtop16.com/';
 
-/** Ab dieser Punktzahl lohnt sich der Vergleich mit cEDH-Listen. */
-export const CEDH_FROM = 65;
+/** Ab dieser Punktzahl zeigt die Deckseite, was bis cEDH fehlt. */
+export const CEDH_FROM = 60;
 
 /** Für den Pod-Vergleich: [schnelles Mana, kostenlose Antworten]. */
 export const cedhCounts = (list: DeckCard[]) => [fast, free].map((test) => list.reduce((s, x) => s + (test(x.card) ? x.qty : 0), 0));

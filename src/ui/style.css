@@ -445,3 +445,6 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .cedh thead th:first-child, .cedh tbody th { text-align: left; }
 .cedh tbody th { font-weight: 500; }
 .cedh tbody small { display: block; color: var(--accent); }
+.cedh .needs h3 { margin: .9rem 0 .1rem; }
+.cedh .needs p { margin: 0; }
+.cedh .needs + .quiet { margin-top: .8rem; }

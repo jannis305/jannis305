@@ -26,7 +26,7 @@ export function PodTable({ result, decks, art: showArt, owner, onOpen }: {
                 <Pips colors={colors} />
                 <span className="score">{r.points}</span>
                 <strong>{v.saved.name}</strong>
-                <small>{[owner(v), `Bracket ${graded(v.analysis!, v.saved.adjust).fine}`].filter(Boolean).join(' · ')}</small>
+                <small>{[owner(v), `Bracket ${graded(v.analysis!, v.saved.adjust).fine}`, v.analysis!.cedh.level === 'yes' && 'cEDH'].filter(Boolean).join(' · ')}</small>
                 <small>{signed(r.delta)} vs. {result.ranking.length === 2 ? 'the other' : 'the others'}</small>
               </button>
             </li>

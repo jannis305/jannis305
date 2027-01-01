@@ -63,7 +63,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
   const image = () => drawCard({
     art: works,
     name: saved.name, colors, points, rarity: min, commander: resolved.commanders.map((x) => x.name.split(' // ')[0]).join(' / ') || 'No commander',
-    type: `Bracket ${fine} — ${BRACKET_NAMES[min]}${min === 2 ? ' or Exhibition' : ''}`,
+    type: `Bracket ${fine} — ${BRACKET_NAMES[min]}${min === 2 ? ' or Exhibition' : ''}${a.cedh.level === 'yes' ? ' · cEDH' : ''}`,
     rows: [...AXES.map((k) => ({ symbol: k, label: AXIS_LABELS[k], note: a.axes[k].note, value: a.axes[k].score })),
       ...(a.stax.plan ? [{ symbol: 'stax', label: 'Stax', note: 'The game plan', value: a.stax.score }] : [])],
     foot: [player, `${a.sim.players}-player pod`, saved.adjust ? `${a.raw} calculated, ${signed(saved.adjust)} adjusted` : '', 'Pod Check'].filter(Boolean).join(' · '),
@@ -74,7 +74,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       <article className="mtg" style={frame(colors)}>
         <div className="frame">
           {title}{art}
-          <div className="plate type"><span><b>Bracket {fine}</b> — {BRACKET_NAMES[min]}{min === 2 ? ' or Exhibition' : ''}</span><i className={`sym sym-bracket rarity-${min}`} aria-hidden="true" /></div>
+          <div className="plate type"><span><b>Bracket {fine}</b> — {BRACKET_NAMES[min]}{min === 2 ? ' or Exhibition' : ''}{a.cedh.level === 'yes' ? ' · cEDH' : ''}</span><i className={`sym sym-bracket rarity-${min}`} aria-hidden="true" /></div>
           <div className="text">
             {AXES.map((k) => (
               <details key={k} className="axis">
@@ -148,7 +148,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
 
       <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 
-      {(points >= CEDH_FROM || min === 5) && <Cedh analysis={a} resolved={resolved} />}
+      {(a.cedh.level !== 'no' || points >= CEDH_FROM || min >= 4) && <Cedh analysis={a} resolved={resolved} />}
 
       {a.combos.length > 0 && (
         <section>

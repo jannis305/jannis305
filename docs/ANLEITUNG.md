@@ -15,6 +15,7 @@ npm run dev -- --host   # auch am Handy im selben WLAN
 | `npm test` | alle Prüfungen |
 | `npm run build` | fertige App nach `dist/` |
 | `npm run data` | Karten (Scryfall) und Combos (Commander Spellbook) neu laden. Die Kartendatei enthält keine IDs, der Name dient als Schlüssel: Das halbiert den Download (0,8 statt 1,7 MB) |
+| `npm run staples` | messen, welche Karten cEDH-Decks gemeinsam haben |
 | `npm run tournaments` | cEDH-Turniere von TopDeck.gg neu auswerten, braucht `TOPDECK_API_KEY` |
 | `npx tsx scripts/fetch-reference.ts` | Referenzdecks von EDHREC neu laden |
 | `npx tsx scripts/calibrate.ts` | Bewertung aller Referenzdecks anzeigen |
@@ -141,8 +142,10 @@ Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App
 - Regeln: `src/life/lifeGame.ts`, Oberfläche: `LifeSetup.tsx` und `LifeTable.tsx`. Der Spielstand liegt getrennt von den Decks und kommt nicht in die Sicherung.
 
 ## cEDH
-- **cEDH check** steht auf der Deckseite ab 65 Punkten oder Bracket 5. Er vergleicht schnelles Mana, Tutoren, kostenlose Antworten, Counterspells, Länder und Manakurve mit 37 Listen bekannter cEDH-Commander und zeigt, wie viele Testpartien bis Turn 3 bis 6 gewonnen sind. Die Punkte ändert er nicht. Werte: `src/analysis/cedh.ts`, von Hand nachmessen, wenn sich die Testpartien stark ändern.
-- **Pod-Vergleich:** Liegen alle Decks über dieser Grenze, kommen schnelles Mana, kostenlose Antworten und der Anteil früher Siege dazu. „Can the table stop it?“ rechnet aus, wie wahrscheinlich jemand anderes vor dem üblichen Siegzug eine kostenlose Antwort gezogen hat, nur aus Starthand und normalen Zügen.
+- **Erkennung** (`src/analysis/isCedh.ts`): Ein Deck ist cEDH, wenn es mindestens 70 % der Karten spielt, die drei von vier cEDH-Listen in seinen Farben gemeinsam haben, dazu mindestens fünf der sieben schnellen Manakarten aus fast jeder Liste (Chrome Mox, Mox Diamond, Lotus Petal, Mana Vault, Sol Ring, Ancient Tomb, Gemstone Caverns) und mindestens 60 Punkte. Gemessen: Alle 37 cEDH-Listen schaffen das, keines der Referenzdecks von Precon bis Bracket 4. „Almost“ heißt: die Hälfte der Karten und drei der sieben. Budget-Listen ohne diese Karten gelten nicht als cEDH, auch wenn sie viele Punkte haben.
+- **Was fehlt:** Ab Bracket 4, ab 60 Punkten oder wenn es knapp ist, zeigt die Deckseite die fehlenden Karten nach Aufgabe sortiert. `npm run staples` misst die Liste neu (`src/analysis/staples.json`, nur Anteile je Karte), etwa nach großen Sets oder Banns.
+- **Vergleich** darunter: schnelles Mana, Tutoren, kostenlose Antworten, Counterspells, Länder und Manakurve neben 37 Listen bekannter cEDH-Commander, dazu die Siege bis Turn 3 bis 6. Die Punkte ändert das nicht. Werte: `src/analysis/cedh.ts`, von Hand nachmessen, wenn sich die Testpartien stark ändern.
+- **Pod-Vergleich:** Sitzt ein cEDH-Deck neben anderen, steht das als Hinweis dabei. Sind alle Decks cEDH oder fast, kommen schnelles Mana, kostenlose Antworten und der Anteil früher Siege dazu. „Can the table stop it?“ rechnet aus, wie wahrscheinlich jemand anderes vor dem üblichen Siegzug eine kostenlose Antwort gezogen hat, nur aus Starthand und normalen Zügen.
 - **Rundentimer:** beim Start des Lebenspunkte-Zählers oder im Menü, 50 bis 90 Minuten. Er läuft weiter, wenn das Handy gesperrt ist, und zählt danach Überzeit.
 - **EDH Top 16** ist nur verlinkt. Die Seite erlaubt keine freien Abfragen, also nichts von dort auslesen.
 - **Turnierzahlen** kommen von der offiziellen Schnittstelle von TopDeck.gg, sobald es einen Schlüssel gibt (kostenlos auf topdeck.gg/developers). Er gehört als Secret `TOPDECK_API_KEY` in die Repo-Einstellungen unter „Secrets and variables“, „Actions“, niemals in den Code oder die App. Ohne Schlüssel fehlen nur die Zahlen.
