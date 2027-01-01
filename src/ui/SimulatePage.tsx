@@ -173,6 +173,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
           <details>
             <summary>How the games work</summary>
             <p>Everyone draws, plays and attacks with their own list. Attacks and removal mostly go at the top threat. The table judges that by what it can see: the board, mana, cards in hand, life and combo pieces in play. Players block, save counterspells for win attempts, protect their own combos and sweep the board when they fall behind.</p>
+            <p>Stax cards do what they say: Rule of Law allows one spell a turn, Drannith Magistrate keeps commanders away, Null Rod turns off mana rocks.</p>
             <p>Left out: deals, bluffs, stolen cards and many special rules. Fast combo decks probably do better at a real table, because the simulation misses some of their lines. Take the win shares as a rough guide, not as a forecast.</p>
           </details>
         </>

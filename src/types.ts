@@ -1,4 +1,19 @@
 export type StaxLevel = 'hard' | 'medium' | 'light';
+/** Wirkung einer Stax-Karte auf die Gegner am Tisch. */
+export interface Lock {
+  /** Anteil des Manas, der ausfällt (Winter Orb), und Nachteil für besondere Länder (Blood Moon). */
+  mana?: number; moon?: 1;
+  /** Zauber kosten mehr: alle, nur die ohne Kreatur, mindestens so viel (Trinisphere). */
+  tax?: number; toll?: number; floor?: number;
+  /** Ein Zauber pro Zug, 2 = Kreaturen sind frei. */
+  once?: 1 | 2;
+  /** Fähigkeiten von Artefakten oder Kreaturen sind aus. */
+  rocks?: 1; dorks?: 1;
+  /** Keine Suche, keine zusätzlichen Karten, Zauber nur aus der Hand. */
+  seek?: 1; draw?: 1; zone?: 1;
+  /** Nichts aus dem Graveyard. Und: Im Zug des Besitzers kann niemand antworten (Grand Abolisher). */
+  tomb?: 1; hush?: 1;
+}
 export type GcKind = 'fastmana' | 'tutor' | 'advantage' | 'disruption' | 'combo' | 'other';
 
 /** Kartensorte, die ein Commander braucht, z. B. "rocks" oder "tribe:Elf". */
@@ -285,6 +300,7 @@ export interface Card {
   /** Kann Artefakte oder Verzauberungen entfernen. */
   hitsStax?: 1;
   stax?: StaxLevel;
+  lock?: Lock;
   mld?: 1;
   extraTurn?: 1;
   finisher?: number;

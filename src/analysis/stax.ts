@@ -1,4 +1,4 @@
-import type { StaxLevel } from '../types';
+import type { Lock, StaxLevel } from '../types';
 
 const HARD = [
   'Winter Orb', 'Static Orb', 'Stasis', 'Rising Waters', 'Hokori, Dust Drinker', 'Winter Moon', 'Tangle Wire', 'Smokestack',
@@ -55,3 +55,31 @@ export function staxLevel(name: string, text: string, tags: Set<string>, oneShot
 
 /** Gewicht einer Karte für Dichte und Lock. */
 export const STAX_POINTS: Record<StaxLevel, number> = { hard: 2, medium: 1, light: 0.5 };
+
+/** Was eine Stax-Karte den Gegnern am Tisch verbietet oder verteuert, aus dem Regeltext. Die Mana-Anteile sind geschätzt. */
+export function readLock(text: string): Lock | undefined {
+  const l: Lock = {};
+  if (/skip their untap steps?/.test(text)) l.mana = 0.8;
+  else if (/^permanents don't untap during/m.test(text)) l.mana = 0.7;
+  else if (/can't untap more than (?:one|two) (?:lands?|permanents?)|untap only one land/.test(text)) l.mana = 0.5;
+  else if (/nonbasic lands? (?:don't|doesn't) untap|nonbasic lands are (?:mountains|islands|swamps|plains|forests)/.test(text)) l.moon = 1;
+  else if (/(?<!nonbasic |\w)lands don't untap during|that land doesn't untap during/.test(text)) l.mana = 0.5;
+  else if (/if a land is tapped for mana, it produces|lands? (?:produces?|tapped for mana).*(?:\{b\}|colorless).* instead/.test(text)) l.mana = 0.5;
+  else if (/returns? a land they control to its owner's hand|whenever a land is tapped for mana, return it/.test(text)) l.mana = 0.3;
+  else if (/each player's upkeep, that player (?:sacrifices|taps)|all creatures have "at the beginning of your upkeep, (?:destroy|sacrifice) this creature unless you pay/.test(text)) l.mana = 0.3;
+  else if (/(?:lands|permanents|artifacts, creatures, and lands)[^.]*enter(?: the battlefield)? tapped/.test(text)) l.mana = 0.15;
+  // Nur Steuern auf alle Zauber, nicht auf einzelne Farben oder Ziele.
+  const tax = /(?:^|\. |, |— )(nonartifact |noncreature )?spells(?: your opponents cast)? cost \{(\d)\} more to cast(?! during| except| for each)/m.exec(text) ?? /whenever a(?:n opponent| player) casts (a )spell, [^.]*unless (?:that player pays?|they pay) \{(\d)\}/.exec(text);
+  if (tax) l[tax[1]?.startsWith('noncreature') ? 'toll' : 'tax'] = Number(tax[2]);
+  if (/spell that would cost less than three mana/.test(text)) l.floor = 3;
+  if (/can't cast more than one noncreature spell each turn/.test(text)) l.once = 2;
+  else if (/can't cast more than one (?:non[\w-]+ )?spell each turn|has cast a nonartifact spell this turn can't cast/.test(text)) l.once = 1;
+  if (/activated abilities of (?:[^.]*, )?artifacts[^.]*can't be activated/.test(text)) l.rocks = 1;
+  if (/activated abilities of (?:[^.]*, )?creatures[^.]*can't be activated/.test(text)) l.dorks = 1;
+  if (/(?:opponents?|players?) can't search|while (?:they're|an opponent is|that player is) searching|opponents? (?:would search|searches) (?:a|their) library/.test(text)) l.seek = 1;
+  if (/can't draw more than one card each turn|(?:an opponent|a player) would draw a card except the first/.test(text)) l.draw = 1;
+  if (/can't cast spells from anywhere other than their hands?/.test(text)) l.zone = 1;
+  if (/can't cast spells from graveyards|put into (?:a|an opponent's) graveyard from anywhere, (?:instead )?exile it/.test(text)) l.tomb = 1;
+  if (/during your turn, your opponents can't cast|opponents can't cast spells during your turn|cast spells(?: and activate abilities)? only during their own turns|only any time they could cast a sorcery/.test(text)) l.hush = 1;
+  return Object.keys(l).length ? l : undefined;
+}

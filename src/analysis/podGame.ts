@@ -1,4 +1,5 @@
-import type { Card, Deck } from '../types';
+import type { Card, Deck, Lock } from '../types';
+import { STAX_POINTS } from './stax';
 import { LAST_POD_TURN, prepare, rng, fear, tidy, type Prepared } from './simulate';
 
 /** Womit eine Partie endet: Combo, Karte wie Thassa's Oracle, Abfluss durch Auslöser, endlose Züge oder Schaden. */
@@ -25,7 +26,8 @@ export interface Seat {
   creatures(): number; ready(): number; team(): number; force(): number;
   /** Spielt das Deck Combos? Das sagt man vor der Partie. */
   combos(): boolean;
-  stax(): number; signs(): Signs;
+  /** Eigene Stax-Karten und Karten wie Grand Abolisher im Spiel. */
+  chains(): Card[]; signs(): Signs;
   /** Lohnendstes Ziel für dieses Removal. */
   prey(by: Card): Prey | null;
   /** Was ein Boardwipe kosten würde. */
@@ -45,8 +47,8 @@ export interface Table {
   marked(): number;
   /** Kommt der Zauber durch? Und der Siegversuch? */
   allows(c: Card): boolean; claim(by: Win, cast: Card[], lying: Card[]): boolean;
-  /** Anteil des Manas, den fremde Stax-Karten kosten. */
-  drag(): number;
+  /** Was fremde Stax-Karten in diesem Zug verbieten. */
+  locks(): Lock;
   prey(c: Card): number; removal(c: Card): void; sweeps(c: Card): number; sweep(c: Card): void;
   /** Steht ein Gegner kurz vor dem Sieg? */
   danger(): boolean;
@@ -109,6 +111,8 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   /** Billigste Karte aus der Hand, die passt und bezahlbar ist. */
   const cheapest = (i: number, mana: number, fits: (c: Card) => boolean) => {
     let best: Card | undefined, low = 99;
+    // Grand Abolisher und Teferi: Im eigenen Zug stört niemand.
+    if (i !== active && seats[active].chains().some((c) => c.lock?.hush)) return undefined;
     for (const c of seats[i].hand()) if (fits(c)) { const p = seats[i].price(c); if (p <= mana && p < low) { best = c; low = p; } }
     return best && { card: best, price: low };
   };
@@ -224,7 +228,20 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     },
     discard(k) { const r = rank(me), list = foes(me).sort((a, b) => r.get(b)! - r.get(a)!); for (let j = 0; j < k && list.length; j++) { seats[list[j % list.length]].discard(1); sights[list[j % list.length]] = null; } },
     graves: () => foes(me).reduce((x, i) => x + seats[i].graves(), 0),
-    drag: () => Math.min(0.65, foes(me).reduce((x, i) => x + seats[i].stax(), 0) * 0.13),
+    locks() {
+      const all: Lock = {};
+      let free = 1;
+      for (const i of foes(me)) for (const { lock, stax, moat } of seats[i].chains()) {
+        // Nicht gelesene Stax-Karten kosten pauschal etwas Mana, Angriffssteuern nur Angriffe.
+        free *= 1 - (lock ? lock.mana ?? 0 : stax && !moat ? 0.1 * STAX_POINTS[stax] : 0);
+        for (const k of ['tax', 'toll'] as const) if (lock?.[k]) all[k] = (all[k] ?? 0) + lock[k]!;
+        if (lock?.floor) all.floor = Math.max(all.floor ?? 0, lock.floor);
+        if (lock?.once) all.once = all.once === 1 ? 1 : lock.once;
+        for (const k of ['moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb'] as const) if (lock?.[k]) all[k] = 1;
+      }
+      if (free < 1) all.mana = Math.min(0.85, 1 - free);
+      return all;
+    },
     danger: () => foes(me).some((i) => {
       const x = look(i), late = seats[i].turn() >= 4;
       return x.shown === 0 || (late && (x.shown === 1 || (seats[i].combos() && x.hand >= 4))) || x.force >= seats[me].life();

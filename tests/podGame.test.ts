@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Signs, type Table } from '../src/analysis/podGame';
 import { prepare, type Prepared } from '../src/analysis/simulate';
-import type { Card } from '../src/types';
+import type { Card, Lock } from '../src/types';
 import { clockwise } from '../src/ui/PodReplay';
 import { botDecks, type BotFile } from '../src/data/bots';
 import { card, data } from './play';
@@ -17,7 +17,7 @@ function actor({ act, hold = [], ...more }: Actor = {}) {
     table.join({
       life: () => me.life, hurt: (n) => { me.life -= n; }, kill: () => { me.life = 0; }, won: () => false, how: () => 'damage', turn: () => me.turn, again: () => false,
       hand: () => me.hand, open: () => 9, mana: () => 0, price: (c) => c.mv, spend: (c) => { me.spent.push(c.name); me.hand.splice(me.hand.indexOf(c), 1); },
-      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, combos: () => false, stax: () => 0, signs: () => signs(), prey: () => null, stake: () => 0,
+      exposed: () => 1, creatures: () => 0, ready: () => 0, team: () => 0, force: () => 0, combos: () => false, chains: () => [], signs: () => signs(), prey: () => null, stake: () => 0,
       lose: (c) => { me.lost.push(c.name); }, trade: () => {}, wiped: () => {}, library: () => 60, graves: () => 0, mill: () => {}, discard: () => {}, ...more,
     });
     return { step: () => { me.turn++; act?.(table, me); return me.turn < 20; }, end: () => {} };
@@ -114,11 +114,16 @@ describe('Antworten', () => {
     play(actor({ act: (t, me) => { if (me.life === 40) t.removal(push); me.life = 39; } }), a, b);
     expect([a.me.lost, b.me.lost]).toEqual([[], [bomb.name]]);
   });
-  it('Stax bremst die anderen, nicht sich selbst', () => {
-    const seen: number[][] = [[], []];
-    play(actor({ stax: () => 2, act: (t) => seen[0].push(t.drag()) }), actor({ act: (t) => seen[1].push(t.drag()) }));
-    expect(seen[0][0]).toBe(0);
-    expect(seen[1][0]).toBeCloseTo(0.26);
+  it('Stax trifft die anderen mit seiner Wirkung, nicht sich selbst', () => {
+    const seen: Lock[][] = [[], []], chains = ['Winter Orb', 'Rule of Law', 'Thalia, Guardian of Thraben', 'Thorn of Amethyst', 'Drannith Magistrate', 'Ghostly Prison'].map(card);
+    play(actor({ chains: () => chains, act: (t) => seen[0].push(t.locks()) }), actor({ act: (t) => seen[1].push(t.locks()) }));
+    expect(seen[0][0]).toEqual({});
+    expect(seen[1][0]).toEqual({ mana: 0.5, once: 1, toll: 2, zone: 1 });
+  });
+  it('mit Grand Abolisher kann niemand antworten', () => {
+    const tries = (on: string[]) => { const ok: boolean[] = []; play(actor({ chains: () => on.map(card), act: (t) => ok.push(t.allows(bomb)) }), actor({ hold: [counter, counter, counter], open: () => 9 })); return ok[0]; };
+    expect(tries([])).toBe(false);
+    expect(tries(['Grand Abolisher'])).toBe(true);
   });
 });
 

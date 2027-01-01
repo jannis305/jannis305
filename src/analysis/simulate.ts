@@ -1,4 +1,4 @@
-import type { Card, Deck, Raise, Trigger } from '../types';
+import type { Card, Lock, Deck, Raise, Trigger } from '../types';
 import { STAX_POINTS } from './stax';
 import { free as gratis } from './cedh';
 import type { Prey, Table, Win } from './podGame';
@@ -187,7 +187,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   /** Lohnt es sich, Zauber im Graveyard zu merken? */
   const scribes = [...lib, ...deck.commanders].some((c) => c.now?.recite || c.trig?.some((t) => t.recite) || c.sinks?.some(([, , e]) => e.recite));
   const scribbled = (c: Card) => /Instant|Sorcery/.test(c.type) && !c.counter && !c.x && !c.now?.recite && c.flashback === undefined;
-  const risers = lib.filter((c) => c.rises), fading = lib.filter(fades);
+  const risers = lib.filter((c) => c.rises), fading = lib.filter(fades), chained = [...deck.commanders, ...lib].filter((c, i, all) => (c.stax || c.lock) && all.indexOf(c) === i);
+  /** Anteil der Länder, die Blood Moon trifft. */
+  const fancy = lib.filter((c) => c.land && !/Basic/.test(c.type)).length / Math.max(1, lib.filter((c) => c.land).length);
   const recasts = [...lib, ...deck.commanders].some((c) => c.recast);
   const stirring = deck.commanders.find((c) => c.stirs)?.stirs;
   const depth = pod || digs || buries || [...lib, ...deck.commanders].some((c) => c.bleed || c.topcast?.[1]) ? lib.length : 40;
@@ -270,7 +272,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     } };
     let gained = 0;
     /** Zusätzliche Karte über den normalen Zug hinaus. */
-    const extraCard = () => { gained++; drawCard(); };
+    /** Was fremde Stax-Karten in diesem Zug verbieten. */
+    let lock: Lock = {}, taxed = false, tied = false;
+    const extraCard = () => { if (!lock.draw) pickUp(); };
+    /** Karten, die nicht gezogen, sondern auf die Hand genommen werden: Necropotence, Ad Nauseam. */
+    const pickUp = () => { gained++; drawCard(); };
     /** Nimmt eine Karte aus der Hand oder, mit Muldrotha und Co., aus dem Graveyard. */
     const take = (c: Card) => {
       const at = hand.indexOf(c);
@@ -455,9 +461,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (how === 'half') { for (let i = Math.ceil((order.length - next) / 2); i > 0; i--) extraCard(); life = Math.floor(life / 2); }
       // Ein Rest an Leben bleibt, denn die Gegner greifen auch an.
       else if (how === 'seven') for (; life >= 17 && next < order.length; life -= 7) for (let i = 0; i < 7; i++) extraCard();
-      else if (how === 'reveal') while (next < order.length && life - (order[next].land ? 0 : order[next].mv) >= 8 && hand.length < 40) { if (!order[next].land) life -= order[next].mv; extraCard(); }
+      else if (how === 'reveal') while (next < order.length && life - (order[next].land ? 0 : order[next].mv) >= 8 && hand.length < 40) { if (!order[next].land) life -= order[next].mv; pickUp(); }
       // Necropotence und Co.: Combo-Decks graben weiter, bis die Combo beisammen ist, und behalten die besten sieben Karten.
-      else for (; life > 12 && next < order.length && (hand.length < 7 || (combos.length > 0 && hand.length < 30 && !complete())); life--) extraCard();
+      else for (; life > 12 && next < order.length && (hand.length < 7 || (combos.length > 0 && hand.length < 30 && !complete())); life--) pickUp();
       if (hand.length > from) say(`Pays life for ${plural(hand.length - from, 'card')}`);
       sated = true;
     };
@@ -488,6 +494,13 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     const prisms: Card[] = [];
     const gifts: [string, number][] = [];
     const cost = (c: Card): number => {
+      const x = dues(c);
+      return !taxed || c.land || x >= 99 ? x : Math.max(lock.floor ?? 0, x + (lock.tax ?? 0) + (/Creature/.test(c.type) ? 0 : lock.toll ?? 0));
+    };
+    /** Rule of Law und Co.: Nach dem ersten Zauber ist Schluss. Außerdem: keine Suche, kein Commander, nichts aus dem Graveyard. */
+    const banned = (c: Card) => Boolean((lock.once && storming > 0 && (lock.once === 1 || !/Creature/.test(c.type))) || (lock.seek && c.tutor && !/Creature/.test(c.type)) || (lock.draw && c.wheel) ||
+      (lock.zone && (cmdIds.has(c.id) || !hand.includes(c) || second.has(c))) || (lock.tomb && (second.has(c) || c.now?.recite || (c.raise && /Instant|Sorcery/.test(c.type)))) || (lock.rocks && c.ramp && /Artifact/.test(c.type) && !/Creature/.test(c.type)));
+    const dues = (c: Card): number => {
       if (c === onTop) return 0;
       const due = levy.size ? levy.get(c) ?? 0 : 0;
       if (gifts.length && !c.x && gifts.some(([t, mv]) => c.mv <= mv && (t ? c.type.includes(t) : !cmdIds.has(c.id)))) return 0;
@@ -1350,7 +1363,12 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const x = Math.min(pool, hand.reduce((s, c) => (!c.land && !c.counter && (flashy || c.flash || /Instant/.test(c.type)) && worthy.has(c) ? s + cost(c) : s), 0));
         if (x > 0) { mana += x; say(`Untaps on other turns: +${Math.round(x)} mana`); }
       }
-      if (table) mana = Math.max(0, Math.round(mana * (1 - table.drag())));
+      if (table) {
+        lock = table.locks(); tied = Object.keys(lock).length > 0; taxed = Boolean(lock.tax || lock.toll || lock.floor);
+        if (lock.rocks) for (const id of board) { const c = cardById.get(id); if (c && !c.land && /Artifact/.test(c.type) && !/Creature/.test(c.type)) mana -= dork(c); }
+        if (lock.dorks) mana -= dorkMana();
+        mana = Math.max(0, Math.round(mana * (1 - (lock.mana ?? 0)) * (lock.moon ? 1 - 0.5 * fancy : 1)));
+      }
       drops = 1 + acres;
       /** Spielt ein Land: von der Bibliothek, aus der Hand oder aus dem Graveyard. */
       const playLand = (): boolean => {
@@ -1645,6 +1663,12 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.burst) earn(c.burst);
       }
 
+      /** Verhindert eine fremde Stax-Karte diese Combo gerade? */
+      const sealed = (co: (typeof combos)[number]): boolean => {
+        const cards = co.ids.map((id) => cardById.get(id)!), left = cards.filter((c) => !board.has(c.id));
+        return Boolean((lock.once && (co.breach || left.length + co.needs.filter((n) => !n.some((c) => board.has(c.id))).length + storming > 1)) || (lock.zone && left.some((c) => cmdIds.has(c.id))) || (lock.tomb && co.breach) ||
+          (lock.rocks && cards.some((c) => /Artifact/.test(c.type) && !/Creature/.test(c.type))) || (lock.dorks && cards.some((c) => /Creature/.test(c.type) && (c.ramp || c.sinks || c.untaps))));
+      };
       /** Combo am Tisch: Manche gewinnen erst nächsten Zug, und die anderen dürfen antworten. */
       const goesOff = (co: (typeof combos)[number]): boolean => {
         const cards = co.ids.map((id) => cardById.get(id)!), cast = cards.filter((c) => !board.has(c.id));
@@ -1703,7 +1727,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const spade = (co: (typeof combos)[number], id: string) => co.breach && !reach(id) && buried.length + scrap > 3 && buried.some((c) => c.id === id);
         const reserve = meltable();
         /** Einmaliges Mana auf der Hand: Lotus Petal zahlt Dark Ritual. */
-        const fuel = () => hand.filter((c) => c.burst && !c.suspend).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
+        const fuel = () => (lock.once ? [] : hand).filter((c) => c.burst && !c.suspend).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
         const burst = fuel().reduce((s, c) => s + ((c.exile ? 0 : c.mv) <= mana + s ? c.burst! : 0), 0);
         const ignite = (price: number) => {
           for (const b of fuel()) {
@@ -1725,7 +1749,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           const spare = co.needs.flatMap((n) => { const got = n.some((c) => board.has(c.id)) ? [] : n.filter((c) => reach(c.id)); return got.length ? [got.reduce((a, b) => (cost(b) < cost(a) ? b : a)).id] : []; });
           if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra, ...spare], lack: [...away, ...extra], price: co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) }); }
           bestMissing = Math.min(bestMissing, missing);
-          if (missing || (table && foiled.has(co))) continue;
+          if (missing || (table && (foiled.has(co) || (tied && sealed(co))))) continue;
           // Zusatzteile wie „eine Persist-Kreatur“ müssen wirklich da sein. Was nicht prüfbar ist, klappt in zwei von drei Zügen.
           const parts = co.needs.map((n) => n.filter((c) => reach(c.id)).reduce((low, c) => Math.min(low, board.has(c.id) ? 0 : payable(c) ? cost(c) : 99), 99));
           const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) + parts.reduce((s, x) => s + x, 0);
@@ -1748,6 +1772,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
         /** Sucht das fehlende Combo-Teil, sonst die beste Karte, die der Text erlaubt. */
         const search = (tutor: Card) => {
+          if (lock.seek) return;
           const [kinds, max, min, sure, field] = tutor.hunt ?? ['', 99, 0, 0];
           const suits = (c: Card) => c.mv <= max && c.mv >= min && (!kinds || kinds.split('|').some((g) => g.split('+').every((k) => c.type.includes(k))));
           const get = (at: number) => { const [c] = order.splice(at, 1); if (field && sure && !c.land && !/Instant|Sorcery/.test(c.type)) { say(`Finds ${front(c)}`); via('put', () => enter(c)); } else hand.push(c); };
@@ -1790,10 +1815,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (!passes(c)) return null;
           return c.x ? solid(c, twofoldX(k)) : c;
         };
-        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
+        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && !(tied && banned(c)) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
         // Fehlt nur noch ein Combo-Teil, bleiben die Rituale für die Combo.
         const thrifty = (c: Card) => bestMissing <= 1 && !close.some((x) => x.ids.includes(c.id));
-        const castable = (c: Card) => cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
+        const castable = (c: Card) => !(tied && banned(c)) && cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
         const cmd = waiting.find(castable);
         // Ramp kommt zuerst, aber nicht, wenn dadurch der Commander einen Zug später kommt.
         const delays = (c: Card) => cmd !== undefined && mana - cost(c) + (/Artifact/.test(c.type) && !/Creature/.test(c.type) ? c.ramp ?? 0 : 0) < cost(cmd);
@@ -1853,7 +1878,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         }
         // Ein Ritual lohnt sich für Ad Nauseam, Necropotence und für den Tutor, der die Combo fertig macht, wenn sie danach bald bezahlbar ist.
         const plan = burst > 0 ? hand.filter((c) => !c.land && !held.has(c.id) && !c.burst && cost(c) > mana && cost(c) <= mana + burst && payable(c) &&
-          (c.bleed || (c.tutor && c.hunt?.[3] && bestMissing === 1 && close.some((x) => x.price <= sources + 1 + mana + burst - cost(c))))).sort((a, b) => Number(Boolean(b.bleed)) - Number(Boolean(a.bleed)) || cost(a) - cost(b))[0] : undefined;
+          (c.bleed || (c.tutor && !lock.seek && c.hunt?.[3] && bestMissing === 1 && close.some((x) => x.price <= sources + 1 + mana + burst - cost(c))))).sort((a, b) => Number(Boolean(b.bleed)) - Number(Boolean(a.bleed)) || cost(a) - cost(b))[0] : undefined;
         if (plan) {
           ignite(cost(plan));
           if (mana >= cost(plan)) { if (plan.bleed) { if (play(plan)) { bonus(plan); enter(plan); litter(plan); } } else ask(plan); continue; }
@@ -2273,7 +2298,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         creatures: () => team() + freshBodies.length + freshTokens,
         exposed: () => { let x = 1; if (moats) for (const id of board) x *= 1 - (cardById.get(id)?.moat ?? 0); return x; },
         ready: () => freshBodies.length + freshTokens, team,
-        force, combos: () => combos.length > 0, stax: () => stax,
+        force, combos: () => combos.length > 0, chains: () => (chained.length ? chained.filter((c) => board.has(c.id)) : chained),
         signs: () => ({
           force: Math.max(0, force()), hand: hand.length, mana: sources, engines, stax, walkers: walkers.length, creatures: Math.max(0, team() + freshBodies.length + freshTokens),
           board: [...bodies, ...freshBodies, ...still()].reduce((x, c) => x + fear(c, now), 0),

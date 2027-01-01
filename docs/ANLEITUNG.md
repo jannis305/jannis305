@@ -115,7 +115,8 @@ Im Reiter „Simulate“ spielen 2 bis 6 Decks gegeneinander, auf freien Plätze
 - `public/bots.json`: die Decks der Bots, 17 Durchschnittslisten von EDHREC je Bracket 2 bis 4 und cEDH-Listen, die die App selbst als cEDH erkennt. Neu bauen mit `npm run bots`.
 - `src/ui/PodReplay.tsx`: „Watch one game“ zeigt eine der 400 Partien Zug für Zug. Die Ereignisse entstehen nur, wenn `playPod` Namen bekommt, das Ergebnis bleibt gleich.
 - Nach Änderungen prüfen: gleiche Decks gewinnen gleich oft, stärkere Brackets öfter, höhere Brackets sind früher fertig (`tests/podGame.test.ts`).
-- Bekannte Schwächen: Stax-Decks gewinnen zu selten, schnelle Combo-Decks wohl auch. Absprachen, Bluffs und gestohlene Karten fehlen.
+- Stax (`lock`, gelesen von `readLock` in `stax.ts`): Jede Karte verbietet den Gegnern, was ihr Text sagt, z. B. mehr als einen Zauber pro Zug, Suchen, Kartenziehen, Mana aus Artefakten oder den Commander. Steuern machen Zauber teurer. Mit Grand Abolisher und Teferi kann im eigenen Zug niemand antworten. Wie viel Mana Winter Orb und Co. kosten, ist geschätzt. Der Nachteil für den Besitzer fehlt, weil solche Decks darum herum gebaut sind.
+- Bekannte Schwächen: Langsame Stax-Decks (Grand Arbiter, Yasharn) gewinnen wohl zu selten, schnelle Combo-Decks auch. Absprachen, Bluffs und gestohlene Karten fehlen.
 
 ## Bracket mit Sieg-Turn
 Das Bracket richtet sich zuerst nach den Karten (`RULES` in `src/rules/brackets.ts`). Danach spielt jedes Deck 240 Partien gegen drei Bots dieses Brackets (`src/analysis/pace.ts`). Gewinnt es zu oft vor dem Turn, den Wizards für das Bracket nennt (`EXPECTED_TURN`: 8, 7 und 5 für Bracket 2, 3 und 4), steigt es um eine Stufe und spielt dort noch einmal. Sinken kann es nie, und Punkte und cEDH-Erkennung ändern sich nicht.
