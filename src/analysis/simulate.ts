@@ -279,7 +279,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       hand.push(order[next++]);
       if (watched) seen();
     } };
-    let gained = 0;
+    let gained = 0, brims = 0;
     /** Zusätzliche Karte über den normalen Zug hinaus. */
     /** Was fremde Stax-Karten in diesem Zug verbieten. */
     let lock: Lock = {}, taxed = false, tied = false;
@@ -287,7 +287,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     let weary = 0, funds = 0;
     /** So viel vom eigenen Zug nimmt Stax: 0 = nichts, 1 = alles, was ohne ihn gegangen wäre. */
     let grip = 0;
-    const extraCard = () => { if (!lock.draw) pickUp(); };
+    const extraCard = () => { if (!lock.draw) for (let i = 0; i < 1 << Math.min(3, brims); i++) pickUp(); };
     /** Karten, die nicht gezogen, sondern auf die Hand genommen werden: Necropotence, Ad Nauseam. */
     const pickUp = () => { gained++; drawCard(); };
     /** Nimmt eine Karte aus der Hand oder, mit Muldrotha und Co., aus dem Graveyard. */
@@ -785,6 +785,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       sources -= dork(c);
       if (c.acres) acres -= c.acres;
       if (c.tops) tops--;
+      if (c.brims) brims--;
       lawful(c, -1);
       if (c.mirror) mirrors.splice(mirrors.indexOf(c), 1);
       if (c.horde) hordes--;
@@ -1046,7 +1047,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (t.heal && t.on !== 'gain') for (let i = 0; i < Math.min(n, 10); i++) heal(t.heal * k);
       if (t.reach) n *= Math.min(rivals, team());
       if (t.climb) { const up = (climbs.get(t) ?? 0) + 1; climbs.set(t, up); n *= up; }
-      for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < (t.climb ? 9 : 5); i++) { drawn++; extraCard(); }
+      for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < (t.climb || (t.cards ?? 0) > 3 ? 9 : 5); i++) { drawn++; extraCard(); }
       if (t.toss) toss(Math.min(99, t.toss * n));
       for (let i = (t.soil ?? 0) * n; i > 0 && scrap > 0; i--) unearth();
     };
@@ -1630,6 +1631,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.smelt) smelt = Math.max(smelt, c.smelt);
         if (c.probe && !probers.includes(c)) probers.push(c);
         if (c.clamp) clamps.push(c);
+        if (c.brims) brims++;
         if (c.fling && !flingers.includes(c)) flingers.push(c);
         if (c.topcast) toppers.push(c);
         if (c.lion) lions.push(c);
@@ -2584,7 +2586,7 @@ const MINE: Omit<Trigger, 'on' | 'of'>[] = [{}, { coins: 1, gold: 1 }, { per: 1,
 const UNDERCITY: Omit<Trigger, 'on' | 'of'>[] = [{ cards: 1 }, { power: 2 }, { per: 5, hit: 5 }, { cards: 1 }, { bodies: 1, power: 6 }];
 
 const front = (c: Card) => c.name.split(' // ')[0];
-const STEADY = ['clamp', 'relight', 'divine', 'ascends', 'venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
+const STEADY = ['brims', 'clamp', 'relight', 'divine', 'ascends', 'venom', 'echo', 'regrow', 'tops', 'rout', 'routs', 'stiff', 'march', 'mirror', 'horde', 'acres', 'sprout', 'outlet', 'again', 'anthem', 'amp', 'plus', 'least', 'haste', 'quick', 'twice',
   'doubleTokens', 'cheaper', 'lends', 'twin', 'flock', 'burn', 'loot', 'draw', 'power', 'grow', 'ramp', 'arms', 'stash', 'encore', 'ninja', 'ninjas', 'star', 'prism', 'flat', 'walk', 'cascade', 'grants', 'myriad', 'doubleX', 'maker', 'hoard', 'baker', 'pantry', 'quest', 'awaken', 'gratis', 'even', 'banner', 'sinks', 'spend', 'sale', 'raze', 'tithe', 'wins', 'revive', 'piles', 'toss', 'wheel', 'saga', 'chatter', 'stirs', 'forges', 'broods', 'unbury', 'recast', 'blitz', 'affin', 'storms', 'casualty', 'feast', 'evokes', 'rises', 'undying', 'eases', 'staff', 'mimic', 'prolific', 'keeps', 'smelt', 'topcast'] as const satisfies readonly (keyof Card)[];
 /** Mana, das eine Karte jeden Zug selbst macht. */
 const dork = (c: Card) => (c.flow || c.lays ? 0 : c.ramp ?? 0);
@@ -2660,7 +2662,7 @@ const dawns = (t: Trigger) => t.on === 'turn' && Boolean(t.early) && !t.rivals &
 const chokes = (c: Card) => c.lock?.wake !== undefined || c.lock?.lands !== undefined || c.lock?.rest !== undefined || (c.lock?.mana ?? 0) >= 0.5;
 /** Wert einer Karte ohne den Teil, der vom Zug abhängt. */
 const steady = (c: Card) =>
-  (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.probe ? 4 : 0) + (c.clamp ? 7 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
+  (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.probe ? 4 : 0) + (c.clamp ? 7 : 0) + (c.brims ? 8 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.food ?? 0) * 0.5 + (t.clue ?? 0) * 1.5 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.soil ?? 0) * 2 + (t.find ? 5 : 0) + (t.lay ?? 0) * 3 + (t.xp ?? 0) * 1.5 + (t.upkeep ? 3 : 0) + (t.copy ?? 0) * 4 + (t.regain ? 4 : 0) + (t.tempt ?? 0) * 2 + (t.venture ?? 0) * 2 + (t.rads ?? 0) + (t.recite ? 4 : 0) + Math.abs(t.hulk ?? 0) + (t.phase ? 6 : 0) + (t.plow ?? 0) * 2) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3 - Math.min(3, t.toss ?? 0) * 2, 0) +
   (c.saga ?? []).reduce((s, e) => s + (e ? Math.min(12, impact(e)) * 0.8 : 0), 0) + (c.chatter ? 6 : 0) + (c.stirs ? 10 : 0) + (c.forges ? 3 : 0) + (c.broods ? 6 : 0) + (c.offspring ? 2 : 0) + (c.unbury ? 4 + 3 * c.unbury.length : 0) + (c.recast ? 8 : 0) + (c.blitz ? 8 : 0) + (c.affin ? 6 : 0) + (c.storms ? 10 : 0) + (c.casualty ? 8 : 0) + (c.feast ? 3 : 0) + (c.eases ? 4 : 0) + (c.staff ? 4 : 0) + (c.mimic ? 4 : 0) + (c.prolific ? 4 : 0) + (c.keeps ? 2 : 0) + (c.evokes ? 8 : 0) + (c.rises ? 1 : 0) + (c.undying ? 1 : 0) +
   (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.maker ? 5 : 0) + (c.hoard ? 3 : 0) + (c.baker ? 4 : 0) + (c.pantry ? 3 : 0) + (c.quest ? 6 : 0) + (c.awaken ? 4 : 0) + (c.gratis ? (c.gratis[0] ? 14 : 40) : 0) + (c.even ? 8 : 0) + (c.banner ? 8 : 0) + (c.sinks ? 3 : 0) + (c.raze ? 2 : 0) + (c.wins ? 8 : 0) + (c.piles ? 4 : 0) + (c.revive !== undefined ? 6 : 0) + (c.spend ? 8 : 0) + (c.sale ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.taps || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;

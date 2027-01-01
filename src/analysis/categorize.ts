@@ -349,7 +349,13 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const clamp = /equipped creature gets \+\d+\/-1\b[^]*whenever equipped creature dies, draw (\w+) cards?[^]*(?:^|\n)equip \{(\d)\}/m.exec(text);
   if (clamp) { c.clamp = [Number(clamp[2]), clamp[1] === 'two' ? 2 : 1]; c.draw = 1.5; c.trig = c.trig?.filter((t) => !t.cards); if (!c.trig?.length) delete c.trig; }
   // Wer für Karten bezahlen muss oder nur einmal zieht, bekommt nicht zusätzlich jeden Zug eine.
-  const earned = !isLand && !isSpell && !c.clamp && (c.draw ?? 0) >= 1.5 && !c.trig?.some((t) => t.cards) && !c.now?.cards && !c.walk && !c.saga && c.outlet !== 'draw' ? readEarned(text) : null;
+  const alone = !isLand && !isSpell && !c.clamp && (c.draw ?? 0) >= 1.5 && !c.trig?.some((t) => t.cards) && !c.now?.cards && !c.walk && !c.saga;
+  // Asmodeus: Die sieben Karten kommen erst für ein weiteres {B} auf die Hand und kosten sieben Leben, also einmal pro Zug.
+  if (/if you would draw a card, exile the top card of your library face down instead/.test(text)) c.sinks = c.sinks?.map(([p, , e]) => [p + 1, 1, e]);
+  if (/(?:^|\n)if you would draw a card(?: except the first one you draw in each of your draw steps)?, draw two cards instead/.test(text)) { c.brims = 1; c.earns = 1; }
+  // Kinnan schaut nur gegen Mana nach, Greater Good zieht über das Opfern.
+  const earned = !alone || c.brims ? null : c.outlet === 'draw' ? { sinks: [], once: 0 }
+    : readEarned(text) ?? (c.sinks?.some(([, , e]) => e.peek || e.lucky) && !/(?:whenever|at the beginning)[^\n]*(?:draw|your hand|exile the top|reveal|may cast)/.test(text) ? { sinks: [], once: 0 } : null);
   if (earned) {
     c.earns = 1;
     if (earned.once && !c.x) c.now = { ...c.now, cards: earned.once };

@@ -269,4 +269,24 @@ describe('Karten nicht umsonst ziehen', () => {
     };
     expect(cards(50)).toBe(0);
   });
+  it('liest Karten, die zusätzliche Karten verdoppeln, und Auslöser mit vielen Karten', () => {
+    for (const n of ["Teferi's Ageless Insight", "Alhammarret's Archive", 'Thought Reflection']) expect(card(n).brims, n).toBe(1);
+    // Erst bei Max speed.
+    expect(card('Vnwxt, Verbose Host').brims).toBeUndefined();
+    expect(card('Jin-Gitaxias, Core Augur').trig).toEqual([{ on: 'turn', of: '', cards: 7 }]);
+    expect(card('Coveted Jewel').now).toMatchObject({ cards: 3 });
+    // Kinnan schaut nur gegen Mana nach, der Gegner von Kuroki zieht selbst.
+    for (const n of ['Kinnan, Bonder Prodigy', 'Loot, Exuberant Explorer', 'Coveted Jewel']) expect(card(n).earns, n).toBe(1);
+    expect(card('Kuroki, Thief of Talents').trig?.some((t) => t.cards)).toBe(false);
+  });
+  it('Alhammarret verdoppelt nur, was andere Karten ziehen', () => {
+    const cards = (...names: string[]) => {
+      const { start } = prepare({ name: 'x', combos: [], commanders: [card('Progenitus')], main: [{ card: card('Swamp'), qty: 50 }, { card: card('Dark Ritual'), qty: 10 }, ...names.map((n) => ({ card: card(n), qty: 20 }))] }, 4, 7);
+      let sum = 0;
+      for (let g = 0; g < 60; g++) { const game = start(g); for (let t = 0; t < 8; t++) game.step(); sum += game.end().cards; }
+      return sum;
+    };
+    expect(cards("Alhammarret's Archive", 'Darksteel Relic')).toBe(0);
+    expect(cards("Alhammarret's Archive", 'Phyrexian Arena')).toBeGreaterThan(cards('Darksteel Relic', 'Phyrexian Arena') * 1.3);
+  });
 });

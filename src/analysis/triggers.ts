@@ -240,7 +240,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if ((m = /(each opponent|that player|they|target (?:opponent|player)) gets? (\w+) poison counters?/.exec(e))) out.venom = num(m[2]) * (/each/.test(m[1]) ? 3 : 1);
   if (/\bproliferate\b/.test(e)) out.proliferate = /proliferate twice/.test(e) ? 2 : 1;
   if (/you may put that card from a graveyard onto the battlefield under your control|put that card onto the battlefield under your control/.test(e)) out.spoils = 1;
-  if ((m = /\bdraws? (a|an|one|two|three|ten|x|that many) (?:additional )?cards?/.exec(e)) && (dumped(e) ? !/pay \{/.test(e) : !/discard|unless|pay \{/.test(e))) out.cards = Math.min(m[1] === 'ten' ? 10 : 3, num(m[1]));
+  if ((m = /\bdraws? (a|an|one|two|three|four|five|six|seven|ten|x|that many) (?:additional )?cards?/.exec(e.replace(/if you have one or fewer cards in hand, draw \w+ cards\. otherwise, /, ''))) && !/opponent may draw|0 or less life/.test(e) && (dumped(e) ? !/pay \{/.test(e) : !/discard|unless|pay \{/.test(e))) out.cards = Math.min(m[1] === 'x' || m[1] === 'that many' ? 3 : 10, num(m[1]));
   if ((m = /exile the top (card|two|three|four|x) ?(?:cards )?of your library[^]*?you may (?:play|cast)/.exec(e))) out.cards = m[1] === 'card' ? 1 : Math.min(3, num(m[1]));
   const n = milled(e);
   if (n) out.mill = n;
@@ -436,7 +436,9 @@ export function readEarned(text: string): { sinks: NonNullable<Card['sinks']>; o
   let once = 0, found = false;
   for (const raw of text.replace(/"[^"]*"/g, '').split('\n')) {
     const line = raw.replace(/^[^:,{.]{2,30} — /, '');
-    const draws = /draws? (an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b(?: additional)?(?: cards?)?|(?:(?:into|to) your hand|you may (?:play|cast) (?:that|those|it|them|the|cards|one|any))/.exec(line);
+    const whens = /^(?:whenever|at the beginning)/.test(line) ? line.slice(line.indexOf(',') + 1) : line;
+    if (/^whenever [^,]*an opponent controls attack/.test(line) && /that player draws/.test(line)) continue;
+    const draws = /draws? (?:half )?(an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b(?: additional)?(?: cards?)?|(?:(?:into|to) your hand|you may (?:play|cast) (?:that|those|it|them|the|cards|one|any))/.exec(whens);
     if (!draws) continue;
     const act = /^([^:.]*(?:\{|sacrifice|discard|pay|remove|tap )[^:.]*): (.*)/.exec(line);
     if (act) {
@@ -456,7 +458,7 @@ export function readEarned(text: string): { sinks: NonNullable<Card['sinks']>; o
       sinks.push([price(paid.replace(/\{[tqe]\}/g, '')), /\{t\}|\{q\}/.test(paid) || /only once each turn/.test(does) || (!/\{[\dwubrgcx]/.test(paid) && !/pay \d+ life/.test(paid)) ? 1 : 0, { cards: land ? many(n[1]) - 1 : n && !/\{e\}/.test(paid) ? many(n[1]) : 1, ...(eats ? { sac: 1 as const } : {}), ...(back ? { toss: back } : {}) }]);
     } else if (/^when [^,]*(?:enters|cast this spell|dies|leaves)/.test(line) && !/whenever|at the beginning/.test(line)) {
       found = true;
-      const n = /draws? (an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b/.exec(line);
+      const n = /draws? (?:half )?(an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b/.exec(line);
       if (/^when [^,]*(?:enters|cast this spell)/.test(line) && !/opponent draws/.test(line)) once += !n || /discard any number of cards, then draw that many/.test(line) ? 1 : many(n[1]);
     } else return null;
   }
@@ -926,7 +928,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   // Artefakte, Food, Clues oder Treasures für eine Wirkung opfern.
   for (const m of isSpell ? [] : text.matchAll(/(?:^|\n)((?:\{[\dwubrg]\})*)(?:, )?(\{t\})?(?:, )?sacrifice (an?|another|two|three|four|five) (nontoken |noncreature )?(artifact|food|clue|treasure)s?: (?!add )([^\n]*(?:\n•[^\n]*)*)/g)) {
     // Bei „choose one“ zählt die stärkste Wahl.
-    const e = /^choose one/.test(m[6]) ? m[6].split('\n•').slice(1).map((x) => effect(x.trim())).sort((a, b) => strongest(b) - strongest(a))[0] : effect(m[6]);
+    const e = /^choose one/.test(m[6]) ? m[6].split('\n•').slice(1).map((x) => effect(x.trim())).sort((a, b) => strongest(b) - strongest(a))[/at random/.test(m[6]) ? 1 : 0] : effect(m[6]);
     if (/take an extra turn/.test(m[6])) e.turns = 1;
     if (e.hit || e.cards || e.bodies || e.power || e.each || e.regain || e.turns) (out.sinks ??= []).push([price(m[1]), m[2] ? 1 : 0, { ...e, eats: [cap(m[5]), num(m[3]) || 1] }]);
     if (m[4] === 'nontoken ') out.sinks?.at(-1)?.[2].eats?.push(1);

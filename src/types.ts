@@ -256,6 +256,8 @@ export interface Card {
   hunt?: [string, number, number, 0 | 1, 1?];
   /** Sucht jeden Zug, z. B. Razaketh, Captain Sisay, Fiend Artisan: [Mana ohne X, 1 = tappt, 1 = opfert eine Kreatur oder 2 = wirft eine ab (Survival of the Fittest), 1 = direkt ins Spiel, Typen wie bei `hunt`, höchster Manawert, −1 = X]. */
   probe?: [number, 0 | 1, 0 | 1 | 2, 0 | 1, string, number];
+  /** Jede zusätzliche Karte kommt doppelt (Teferi's Ageless Insight). */
+  brims?: 1;
   /** Zieht nicht von selbst: Die Karten kosten Mana oder Opfer, oder es gibt sie nur einmal. */
   earns?: 1;
   /** Skullclamp: [Equip-Kosten, Karten], wenn eine Kreatur mit Toughness 1 damit stirbt. */
