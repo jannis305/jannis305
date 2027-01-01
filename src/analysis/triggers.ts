@@ -89,6 +89,7 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   m = /create (a number of|that many|\w+) (?:tapped )?(?:and attacking )?(\d+|x)\/(?:\d+|x)/.exec(e);
   if (m) { out.bodies = Math.min(4, num(m[1])); out.power = out.bodies * Math.min(6, m[2] === 'x' ? 2 : Number(m[2])); }
   if (m) { const kin = kinOf(e); if (kin) out.kin = kin; }
+  if ((m = /\bamass (?:\w+ )?(\d+|x)/.exec(e))) out.power = (out.power ?? 0) + (m[1] === 'x' ? 3 : Math.min(6, Number(m[1])));
   m = /put (a|an|one|two|three|x|that many) \+1\/\+1 counters? on (each|all)?/.exec(e);
   if (m) { if (m[2]) out.each = Math.min(3, num(m[1])); else out.power = (out.power ?? 0) + Math.min(4, num(m[1])); }
   if ((m = /creatures you control get \+(\d+|x)\/\+(?:\d+|x)([^.]*)/.exec(e))) {
@@ -194,6 +195,17 @@ function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
 function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
   const line = (re: RegExp) => re.exec(text);
+  const extra = isSpell && !/\bgift\b|you lose the game|if this spell|if you win|gets more votes|any player may|this one if /.test(text) ? line(/(?:^|[\n.,] ?)(?:then )?(?:target player |you )?takes? (an|two|three) extra turns? after this one/) : null;
+  if (extra) out.encore = num(extra[1]);
+  const ninja = line(/(?:^|\n)(?:commander )?ninjutsu ((?:\{[^}]+\})+)/), ninjas = line(/each creature card in your hand has ninjutsu ((?:\{[^}]+\})+)/);
+  if (ninja) out.ninja = price(ninja[1]);
+  if (ninjas) out.ninjas = price(ninjas[1]);
+  const wakes = line(/untap (?:all|each) ([\w ]*?)(?: you control)? during each other player's untap step/);
+  if (wakes) out.wakes = /permanent/.test(wakes[1]) ? 'all' : /artifact/.test(wakes[1]) ? 'Artifact' : /creature/.test(wakes[1]) ? 'Creature' : undefined;
+  else if (line(/at the beginning of your end step, untap all lands you control/)) out.wakes = 'Land';
+  if (!out.wakes) delete out.wakes;
+  if (line(/(?:^|\n)you may cast (?:noncreature |creature )?spells as though they had flash/)) out.flash = 2;
+  else if (line(/(?:^|\n|, )flash(?:$|\n|,)/)) out.flash = 1;
   const kind = (s: string) => s.replace(/historic permanent/, 'artifact').split(' ').map(singular).filter((k) => /^(Artifact|Enchantment|Creature|Land|Aura|Equipment|Token|Plains|Island|Swamp|Mountain|Forest)$/.test(k)).pop();
   if (!isSpell) {
     if (line(/(?:^|\n|, )defender\b/)) out.wall = 1;

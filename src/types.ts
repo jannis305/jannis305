@@ -215,6 +215,15 @@ export interface Card {
   horde?: 1;
   /** Kostet weniger: je Permanent einer Art, 'power' = Gesamtstärke, 'strong' = größte Stärke, 'convoke'. */
   lighter?: string;
+  /** Extrazüge, die der Zauber dir selbst gibt. */
+  encore?: number;
+  /** Ninjutsu-Kosten. Bei `ninjas` für alle Kreaturen auf deiner Hand (Satoru Umezawa). */
+  ninja?: number;
+  ninjas?: number;
+  /** Enttappt das im Zug jedes Gegners: alles, Kreaturen oder Artefakte (Seedborn Muse). 'Land' einmal pro Runde (Wilderness Reclamation). */
+  wakes?: 'all' | 'Creature' | 'Artifact' | 'Land';
+  /** Hat Flash. 2 = gibt allen deinen Zaubern Flash. */
+  flash?: 1 | 2;
   /** Verdoppelt die eigenen Token einmal (Second Harvest). */
   harvest?: 1;
   /** Zauber auf eine eigene Kreatur, z. B. Crimson Wisps. 2 = gibt Haste. */

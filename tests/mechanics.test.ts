@@ -145,6 +145,36 @@ describe('Regeln für das ganze Team', () => {
   });
 });
 
+describe('Extrazüge, Ninjutsu, Amass und Enttappen', () => {
+  it('liest die Karten', () => {
+    expect(card('Time Stretch').encore).toBe(2);
+    for (const n of ['Final Fortune', 'Perch Protection', 'Plea for Power', 'Seedtime', 'Time Sieve']) expect(card(n).encore).toBeUndefined();
+    expect(card('Yuriko, the Tiger\'s Shadow').ninja).toBe(2);
+    expect(card('Satoru Umezawa').ninjas).toBe(4);
+    expect(card('Seedborn Muse').wakes).toBe('all');
+    expect(card('Unwinding Clock').wakes).toBe('Artifact');
+    expect(card('Wilderness Reclamation').wakes).toBe('Land');
+    expect(card('Vedalken Orrery').flash).toBe(2);
+    expect(card('Faithless Looting').flash).toBeUndefined();
+    expect(card('Dreadhorde Invasion').trig?.[0]).toMatchObject({ on: 'turn', power: 1 });
+    expect(card('Lazotep Plating')).toMatchObject({ bodies: 1, power: 1, kin: 'Army' });
+  });
+  const beats = (cmd: string, list: Entry[], other: Entry[]) => expect(run(cmd, list).typical).toBeLessThan(run(cmd, other).typical);
+  it('spielt einen weiteren Zug, ohne dass die Runde weitergeht', () => {
+    const base: Entry[] = [['Island', 45], ['Mind Stone', 10], ['Wind Drake', 24]];
+    beats('Isamaru, Hound of Konda', [...base, ['Time Warp', 20]], [...base, ['Final Fortune', 20]]);
+    const { example } = run('Isamaru, Hound of Konda', [...base, ['Time Warp', 20]]);
+    expect(events({ example } as never)).toMatch(/Extra turn/);
+  });
+  it('bringt Ninjas billiger und angreifend ins Spiel', () => {
+    const list: Entry[] = [['Swamp', 40], ['Ornithopter', 20], ['Fallen Shinobi', 39]];
+    expect(events(run('Isamaru, Hound of Konda', list))).toMatch(/Ninjutsu: Fallen Shinobi/);
+  });
+  it('tappt mit Seedborn Muse auch in fremden Zügen', () => {
+    beats('Krenko, Mob Boss', [['Mountain', 60], ['Seedborn Muse', 39]], [['Mountain', 60], ['Colossal Dreadmaw', 39]]);
+  });
+});
+
 describe('Beste und schwächste Karten', () => {
   it('findet die Karte, die das Deck trägt, und lässt Antworten weg', () => {
     const { cards } = JSON.parse(readFileSync('public/cards.json', 'utf8')) as { cards: Card[] };

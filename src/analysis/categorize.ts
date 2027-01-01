@@ -181,6 +181,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     else if (!isCreature) c.power = Math.min(12, made);
     else c.power = (c.power ?? 0) + Math.min(6, made);
   } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
+  const army = /(?:^|\n|[.,:] )amass (?:\w+ )?(\d+|x)/.exec(text);
+  if (army && !token && !repeats) { c.bodies = 1; c.power = (c.power ?? 0) + (army[1] === 'x' ? 3 : Number(army[1])); c.kin = 'Army'; }
   else if (repeats && /each opponent loses/.test(text)) c.grow = 1.5;
 
   // Eintrittsfähigkeiten
