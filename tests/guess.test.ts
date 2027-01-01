@@ -90,10 +90,11 @@ describe('Geschätztes Deck speichern und teilen', () => {
     expect(s.decks[0].guess).toEqual(guess);
     expect(s.decks[1].guess).toEqual({ bracket: 0, base: 0, decks: 0, auto: 0, seen: ['Sol Ring'] });
     expect(cleanGuess('x')).toBeUndefined();
+    expect(cleanGuess({ ...guess, games: 3 })).toEqual({ ...guess, games: 3 });
   });
   it('wandert im Link mit und verschwindet mit der echten Liste', async () => {
     const r = resolveSaved(deck, data.index);
-    const back = await readShared(await shareDecks([{ ...deck, player: 'Ben', resolved: r }], data.index), data.index);
+    const back = await readShared(await shareDecks([{ ...deck, guess: { ...guess, games: 4 }, player: 'Ben', resolved: r }], data.index), data.index);
     if (back?.kind !== 'decks') throw new Error('kein Deck');
     expect(back.decks[0].guess).toEqual(guess);
     const s = putDeck(cleanState({}), { ...deck }, 'Ben');

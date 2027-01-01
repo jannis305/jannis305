@@ -140,8 +140,8 @@ function Result({ stats, rows }: { stats: PodStats; rows: Row[] }) {
   );
 }
 
-export function SimulatePage({ counter, views, players, table, onTable, index, combos, run, onStart, onCancel, onAdd }: {
-  counter: ReactNode; views: DeckView[]; players: Player[]; table: SimTable; onTable: (t: SimTable) => void;
+export function SimulatePage({ counter, views, players, table, onTable, index, combos, run, onStart, onCancel, onAdd, onGuess }: {
+  counter: ReactNode; views: DeckView[]; players: Player[]; table: SimTable; onTable: (t: SimTable) => void; /** Ein Deck ohne Liste soll auf den ersten freien Platz. */ onGuess: () => void;
   index: CardIndex | null; combos: ComboIndex | null;
   run: PodRun | null; onStart: (key: string, seats: () => Promise<PodEntry[]>) => void; onCancel: () => void; onAdd: () => void;
 }) {
@@ -214,6 +214,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
               </select>
             </label></li>
           ))}</ol>
+          {bots > 0 && <p className="row nolist"><span>Someone without a deck list?</span><button onClick={onGuess}>Estimate their deck</button></p>}
           <Stepper label="Players" value={seats.length} min={POD.min} max={POD.max} step={1} onChange={resize} />
           {bots > 0 && (
             <label className="field"><span>{bots > 1 ? 'The bots play' : 'The bot plays'}</span>

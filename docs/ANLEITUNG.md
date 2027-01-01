@@ -200,13 +200,14 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 - Auf dem iPhone öffnet ein Link immer Safari, und die App auf dem Home-Bildschirm hat dort einen eigenen Speicher. Deshalb gibt es im Hinweis „Copy link“: Den Link fügt man in der App unter „Add deck“ ein. Das geht auf jedem Gerät.
 
 ## Deck ohne Liste schätzen
-Kennst du von einem Mitspieler nur den Commander und ungefähr das Bracket, schätzt die App sein Deck: unter „Add deck“ mit „Estimate without a list“ oder auf der Pod-Seite mit „Estimate their deck“. Das Deck spielt danach überall mit (Pod, Simulate, Lebenspunkte-Zähler, Games) und trägt ein „≈“ vor der Punktzahl.
+Kennst du von einem Mitspieler nur den Commander und ungefähr das Bracket, schätzt die App sein Deck: unter „Add deck“ mit „Estimate without a list“ oder mit „Estimate their deck“ auf den Seiten Pod und Simulate und bei Gästen im Lebenspunkte-Zähler. Danach sitzt das Deck gleich am richtigen Platz. Das Deck spielt danach überall mit (Pod, Simulate, Lebenspunkte-Zähler, Games) und trägt ein „≈“ vor der Punktzahl.
 
 - **Grundlage:** die Durchschnittsliste von EDHREC für diesen Commander, möglichst aus Decks des angegebenen Brackets. Die App lädt sie direkt von dort, dabei geht nur der Name des Commanders raus. Fehlt die passende Liste, nimmt sie die nächstbeste und sagt das.
 - **Genauer machen** (alles freiwillig, später über „Add what you know“): Spielweise, üblicher Sieg-Turn, gesehene Karten. Jede gesehene Karte ersetzt die ähnlichste Karte der typischen Liste, Länder ersetzen Basics.
 - **Bracket:** Es gilt deine Angabe. Nur der Commander und gesehene Karten können es erhöhen, z. B. Blood Moon.
 - **Punkte:** Starke typische Listen sind besser gebaut als echte Decks, deshalb zieht die App dort etwas ab. Je Turn, den das Deck früher oder später gewinnt als die Liste, kommen zwei Punkte dazu oder weg (`shiftOf`).
 - **Genauigkeit:** gemessen an 126 echten Decks mit Bracket-Angabe von Archidekt (Januar 2027). Die Hälfte der Schätzungen liegt höchstens 5 Punkte daneben, vier von fünf höchstens 11. Eingetragene Partien verbessern sie weiter, siehe „Echte Partien“.
+- **Nach einer Partie** fragt die App bei geschätzten Decks nach neu gesehenen Karten („Add cards“ oder „Nothing new“) und nennt beim Sieg-Turn den Schnitt aus euren Partien.
 - **Echte Liste:** „Enter the real list“ ersetzt die Schätzung, die Partien bleiben beim Deck.
 - Code: `src/analysis/guess.ts`, `src/data/edhrec.ts`, `src/ui/GuessPage.tsx`.
 

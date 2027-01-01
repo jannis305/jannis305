@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Player } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { GUEST, LIMITS, nameOf, newLife, ROUNDS, startClock, type LifeGame, type NewSeat } from '../life/lifeGame';
@@ -9,10 +9,12 @@ const guest = (n: number): NewSeat => ({ id: GUEST + crypto.randomUUID(), deck: 
 const PAIR = [{ id: '', name: 'First commander' }, { id: '', name: 'Second commander' }];
 
 /** Wer sitzt wo? Die Decks aus dem Pod sitzen schon, Gäste brauchen kein gespeichertes Deck. */
-export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
+export function LifeSetup({ views, pod, players, size, joined, onGuess, onStart, onCancel }: {
   views: DeckView[]; pod: string[]; players: Player[];
   /** So viele Plätze gibt es am Anfang, wenn noch kein Pod gewählt ist. */
   size: number;
+  /** Ein gerade geschätztes Deck und der Platz des Gastes, den es ersetzt. */
+  joined?: { id: string; seat: string } | null; onGuess: (seat: string, person: string) => void;
   onStart: (g: LifeGame) => void; onCancel: () => void;
 }) {
   const owner = (v: DeckView) => players.find((p) => p.id === v.saved.playerId)?.name ?? '';
@@ -24,6 +26,10 @@ export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
     const own = views.filter((v) => pod.includes(v.saved.id)).map(seatOf);
     return own.length >= 2 ? own : [...own, ...Array.from({ length: size - own.length }, (_, i) => guest(i + 1))];
   });
+  useEffect(() => {
+    const v = joined && views.find((x) => x.saved.id === joined.id);
+    if (v) setSeats((all) => all.map((s) => (s.id === joined.seat ? seatOf(v) : s)));
+  }, [joined, views]);
   const [life, setLife] = useState(40);
   const [first, setFirst] = useState('');
   const [round, setRound] = useState(0);
@@ -58,6 +64,7 @@ export function LifeSetup({ views, pod, players, size, onStart, onCancel }: {
                 <span className="who">
                   <input aria-label={`Name of seat ${i + 1}`} value={s.deck} maxLength={30} onFocus={(e) => e.target.select()} onChange={(e) => change(s.id, { deck: e.target.value })} />
                   <label className="check"><input type="checkbox" checked={s.commanders.length > 1} onChange={(e) => change(s.id, { commanders: e.target.checked ? PAIR : PAIR.slice(0, 1).map((c) => ({ ...c, name: 'Commander' })) })} />Two commanders</label>
+                  <button className="link" onClick={() => onGuess(s.id, /^Guest \d+$/.test(s.deck) ? '' : s.deck.trim())}>Estimate their deck</button>
                 </span>
               ) : (
                 <span className="who"><strong>{label}</strong><small>{[s.player && s.deck, s.commanders.length > 1 && 'two commanders'].filter(Boolean).join(', ')}</small></span>

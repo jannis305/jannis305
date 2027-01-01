@@ -17,6 +17,8 @@ export interface Guess {
   decks: number;
   /** Die Korrektur aus `shiftOf`. Steht im Deck eine andere, hat sie jemand von Hand gesetzt. */
   auto: number;
+  /** So viele Partien des Decks waren bei der letzten Schätzung eingetragen. Nach weiteren fragt die App nach neuen Karten. */
+  games?: number;
 }
 
 /** Die Brackets, wie EDHREC sie in Adressen nennt. */
@@ -104,9 +106,9 @@ export function guessBracket({ bracket, seen }: Pick<Guess, 'bracket' | 'seen'>,
 export function cleanGuess(x: unknown): Guess | undefined {
   if (typeof x !== 'object' || x === null) return undefined;
   const g = x as Record<string, unknown>, int = (v: unknown, min: number, max: number) => (Number.isInteger(v) && Number(v) >= min && Number(v) <= max ? Number(v) : undefined);
-  const t = g.theme as { slug?: unknown; name?: unknown } | undefined, turn = int(g.turn, 1, 20);
+  const t = g.theme as { slug?: unknown; name?: unknown } | undefined, turn = int(g.turn, 1, 20), games = int(g.games, 1, 1e5);
   return {
-    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}),
+    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}), ...(games ? { games } : {}),
     ...(t && typeof t.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(t.slug) && typeof t.name === 'string' ? { theme: { slug: t.slug, name: t.name.slice(0, 60) } } : {}),
     seen: Array.isArray(g.seen) ? g.seen.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 150)).slice(0, MAX_SEEN) : [],
   };

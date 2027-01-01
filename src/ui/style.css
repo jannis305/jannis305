@@ -413,7 +413,9 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .page > .row { margin: .75rem 0 0; }
 .page > .row [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: #1c1608; font-weight: 700; }
 .page > details { margin-top: .5rem; }
+.sitting .link { justify-self: start; padding-left: 0; }
 .nolist { align-items: center; }
+.seencards p { margin: 0 0 .6rem; }
 .after { margin-bottom: 1.2rem; }
 .estimate { border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; }
 .estimate h2, .estimate p:last-of-type { margin-top: 0; }

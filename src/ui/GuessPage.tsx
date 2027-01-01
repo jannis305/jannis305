@@ -42,8 +42,12 @@ const TURNS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 type Result = { text: string; guess: Guess; analysis: Analysis } | { problem: 'offline' | 'missing' };
 
 /** Ein Deck ohne Liste: Commander und Bracket genügen, alles Weitere macht die Schätzung genauer. */
-export function GuessPage({ index, deck, players, playerId, count, art: showArt, onTest, onSave, onCancel, onDirty }: {
+export function GuessPage({ index, deck, players, playerId, person = '', games, count, art: showArt, onTest, onSave, onCancel, onDirty }: {
   index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
+  /** Name vom Platz am Tisch, für den geschätzt wird. */
+  person?: string;
+  /** Was die eingetragenen Partien über das Deck sagen. */
+  games?: { games: number; turn: number | null };
   onTest: (text: string, commanders: string[], guess: Pick<Guess, 'bracket' | 'seen'>) => Promise<Analysis>;
   onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
@@ -53,7 +57,7 @@ export function GuessPage({ index, deck, players, playerId, count, art: showArt,
   const [theme, setTheme] = useState(old?.theme);
   const [turn, setTurn] = useState(old?.turn);
   const [seen, setSeen] = useState<Card[]>(() => (old?.seen ?? []).flatMap((n) => index.find(n) ?? []));
-  const [player, setPlayer] = useState(owner);
+  const [player, setPlayer] = useState(owner || person);
   const [name, setName] = useState(deck?.name ?? '');
   const [typical, setTypical] = useState<Typical | null>(null);
   const [result, setResult] = useState<(Result & { key: string }) | null>(null);
@@ -85,7 +89,7 @@ export function GuessPage({ index, deck, players, playerId, count, art: showArt,
       const analysis = await onTest(text, names, { bracket, seen: seen.map((c) => c.name) });
       done({ text, analysis, guess: {
         bracket, base: found.base, ...(found.theme && { theme: found.theme }), ...(turn !== undefined && { turn }), seen: seen.map((c) => c.name),
-        decks: found.page.decks[found.base] ?? 0, auto: shiftOf(analysis.raw, analysis.sim.win[1], { bracket, turn }),
+        decks: found.page.decks[found.base] ?? 0, ...(games?.games ? { games: games.games } : {}), auto: shiftOf(analysis.raw, analysis.sim.win[1], { bracket, turn }),
       } });
     })().catch(() => done({ problem: 'offline' })), 250);
     return () => { live = false; clearTimeout(timer); };
@@ -155,6 +159,7 @@ export function GuessPage({ index, deck, players, playerId, count, art: showArt,
                   <option value="">Not sure</option>
                   {TURNS.map((t) => <option key={t} value={t}>{t === TURNS[0] ? `Turn ${t} or earlier` : t === TURNS.at(-1) ? `Turn ${t} or later` : `Around Turn ${t}`}</option>)}
                 </select>
+                {games && games.turn !== null && <small>In your logged games it won on Turn {Math.round(games.turn)}{games.games > 1 && ' on average'}.</small>}
               </label>
               {seen.length < MAX_SEEN && <Search label="Cards you have seen in it" note="Each one replaces a similar card in the typical deck." placeholder="Card name" find={searchCards} onPick={(c) => setSeen([...seen, c])} />}
               {seen.length > 0 && <div className="row seen" role="group" aria-label="Cards you have seen">{seen.map((c) => <button key={c.id} aria-label={`Remove ${c.name}`} onClick={() => setSeen(seen.filter((x) => x !== c))}>{c.name} <span aria-hidden="true">×</span></button>)}</div>}

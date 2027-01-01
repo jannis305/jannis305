@@ -7,6 +7,7 @@ import type { DeckView } from '../data/useAnalyses';
 import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
 import { Meter } from './parts';
+import { SeenCards } from './SeenCards';
 import { CedhMeta } from './Tournaments';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
@@ -28,11 +29,11 @@ function useLoggedPods(games: Game[], views: DeckView[]) {
 }
 
 /** Echte Partien: Bilanz je Deck und alle Einträge. */
-export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod, onAdjust }: {
+export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, onOpen, onPod, onAdjust, onRefine, onSkip }: {
   counter: ReactNode; games: Game[]; views: DeckView[]; art: boolean;
   /** Bis zu diesem Punkteabstand gelten Decks als gleich stark. */
   gap: number;
-  onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void; onAdjust: (id: string, adjust: number) => void;
+  onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void; onAdjust: (id: string, adjust: number) => void; onRefine: (id: string) => void; onSkip: (id: string, games: number) => void;
 }) {
   const [asking, setAsking] = useState('');
   const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
@@ -60,6 +61,7 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
         </div>
       ) : (
         <>
+          <SeenCards views={views} games={games} onRefine={onRefine} onSkip={onSkip} />
           {odd.length > 0 && (
             <section>
               <h2>Ratings to check</h2>
@@ -94,7 +96,7 @@ export function GamesPage({ counter, games, views, art: showArt, gap, onRemove, 
               <li key={v.saved.id}>
                 <button className={works.length ? 'pictured' : undefined} onClick={() => onOpen(v.saved.id)}>
                   {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
-                  <span><strong>{v.saved.name}</strong>
+                  <span><strong>{v.saved.name}</strong>{v.saved.guess && <small>Estimated</small>}
                     <small>{r.turn !== null && `Wins on T${r.turn.toFixed(1).replace('.0', '')} on average`}{r.turn !== null && v.analysis && `, ${winRange(v.analysis)} in tests`}{r.turn === null && (r.wins ? 'Winning turns unknown' : 'No wins yet')}</small>
                     {sim && <small>Real {percent(sim.real)}, simulated {percent(sim.simulated)}{sim.games < r.games && ` (${sim.games} games)`}</small>}</span>
                   <b>{r.wins} of {r.games}</b>

@@ -149,7 +149,7 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
 
       <Standing points={points} tuned={countChanges(settings, DEFAULTS) > 0} />
 
-      {before && old && <LastChange key={JSON.stringify([before, saved.text, a.sim.players, settings])} old={old} now={resolved} analysis={a}
+      {before && old && !guess && <LastChange key={JSON.stringify([before, saved.text, a.sim.players, settings])} old={old} now={resolved} analysis={a}
         onTry={() => onTry(before.text, before.commanders)} onRestore={() => onPatch(before)} />}
 
       <section>

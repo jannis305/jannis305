@@ -9,6 +9,7 @@ import { AXES, AXIS_LABELS, POD, type Settings } from '../analysis/weights';
 import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/turns';
 import { LogGame } from './LogGame';
+import { SeenCards } from './SeenCards';
 import { BeforeYouPlay } from './BeforeYouPlay';
 import { PodTable, WinLanes } from './PodTable';
 import { useArt } from './art';
@@ -89,11 +90,12 @@ function FairPods({ players, options, settings, start, onUse }: {
   );
 }
 
-export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onGuess, onLog, onSimulate }: {
+export function PodPage({ counter, art, views, pod, players, settings, size, onSize, onPod, onOpen, onAdd, onGuess, onLog, onSimulate, games, onRefine, onSkip }: {
   counter: ReactNode; art: boolean; views: DeckView[]; pod: string[]; players: Player[]; settings: Settings;
   /** Spieler am Tisch, für die Testpartien. */
   size: number; onSize: (n: number) => void;
   onPod: (ids: string[]) => void; onOpen: (id: string) => void; onAdd: () => void; onGuess: () => void; onLog: (g: Game) => void; onSimulate: () => void;
+  games: Game[]; onRefine: (id: string) => void; onSkip: (id: string, games: number) => void;
 }) {
   const chosen = views.filter((v) => pod.includes(v.saved.id));
   const ready = chosen.filter((v) => v.analysis);
@@ -199,6 +201,7 @@ export function PodPage({ counter, art, views, pod, players, settings, size, onS
       {chosen.length >= 2 && (
         <LogGame key={pod.join()} extra={image} onSave={onLog} seats={chosen.map((v) => ({ deckId: v.saved.id, deck: v.saved.name, player: owner(v) }))} />
       )}
+      <SeenCards views={chosen} games={games} onRefine={onRefine} onSkip={onSkip} />
       {result && (
         <>
           <section><h2>Who wins when</h2><WinLanes decks={ready} /></section>

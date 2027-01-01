@@ -63,7 +63,8 @@ export async function shareDecks(decks: Outgoing[], index: CardIndex): Promise<s
     const h: Head = [name, r.commanders.length, list.length, adjust, note, player ?? '',
       list.flatMap((x, i) => (x.qty === 1 ? [] : [i, x.qty])), list.flatMap((x, i) => (book.get(codeOf(x.card.name)) === x.card.name ? [] : [i, x.card.name])),
       r.unknown.map((u) => `${u.qty} ${u.name}`)];
-    if (guess) h[9] = guess;
+    // Die Zahl der Partien gilt nur auf dem eigenen Gerät.
+    if (guess) h[9] = { ...guess, games: undefined };
     return h;
   });
   const head = await pack(heads), out = new Uint8Array(2 + head.length + codes.length * 3);
