@@ -173,7 +173,7 @@ describe('Graveyard', () => {
 
 describe('Nethroi-Liste aus der Runde', () => {
   it('liest Mill-Motoren, Protean Hulk und Karten mit Land-Rückseite', () => {
-    expect(card('Hermit Druid').trig).toEqual([{ on: 'turn', of: '', tap: 1, mill: -1, cards: 1 }]);
+    expect(card('Hermit Druid').sinks).toEqual([[1, 1, { mill: -1, cards: 1 }]]);
     expect(card('Mesmeric Orb').trig?.[0].mill).toBe(-2);
     expect(card('Out of the Tombs').trig?.[0]).toMatchObject({ mill: 2, more: 2 });
     expect(card('Doom Whisperer').mill).toBe(6);

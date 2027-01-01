@@ -12,7 +12,7 @@ const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creat
 
 
 /** Wann löst es aus? `types`: bekannte Kreaturentypen in Kleinschreibung. */
-function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other'> | null {
+function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals' | 'fight' | 'war' | 'once' | 'copies' | 'nth' | 'src' | 'heavy' | 'min' | 'strong' | 'weak' | 'other' | 'zone'> | null {
   const draw = /^you draw (?:a card|your (?:first or )?(second|third|fourth|fifth) card)/.exec(c);
   if (draw) return { on: 'draw', of: '', ...(draw[1] ? { nth: 2 + ['second', 'third', 'fourth', 'fifth'].indexOf(draw[1]) } : {}) };
   // Heroic: 'self' nur für Zauber auf diese Kreatur, sonst für jede eigene.
@@ -26,9 +26,9 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   const often = /second|third|except the first|during your turn/.test(c) ? 0.25 : /mana value|instant or sorcery/.test(c) ? 0.5 : /casts (a|an|their first) (noncreature|creature|artifact|enchantment|instant)/.test(c) ? 0.5 : 1;
   if (/(opponent|player)('s)? (draws|casts|taps a land)|(each|an) (opponent|player)'s (upkeep|draw step|end step)|each upkeep/.test(c)) return { on: 'turn', of: '', rivals: 3 * often };
   if (/enters? under an opponent|opponents? controls? enters?/.test(c)) return { on: 'turn', of: '', rivals: 1.5 };
-  if (/opponents?\b[^,]*\bloses? [^,]*life|opponent loses|source you control[^,]*deals? [^,]*damage to an? (opponent|player)|opponents? (is|are) dealt (noncombat )?damage/.test(c)) {
+  if (/opponents?\b[^,]*\bloses? [^,]*life|opponent loses|source you control[^,]*deals? [^,]*damage to an? (opponent|player|permanent or player)|opponents? (is|are) dealt (noncombat )?damage/.test(c)) {
     if (/first time/.test(c)) return { on: 'turn', of: '' };
-    return { on: 'ping', of: /exactly 1 life/.test(c) ? 'exact' : /noncombat/.test(c) ? 'burn' : '' };
+    return { on: 'ping', of: /exactly 1 (?:life|damage)/.test(c) ? 'exact' : /noncombat/.test(c) ? 'burn' : '' };
   }
   if (/(?:opponent|player)s? (?:discards?|sacrifices?)/.test(c) && !/^you|creature you control/.test(c)) return { on: 'strip', of: '' };
   if (/^(an|each|one or more|your)? ?opponents?\b|opponent (casts|draws|controls|discards|sacrifices)|enchanted player|you're dealt|(?<!attacks or )becomes the target/.test(c) && !/damage to an? (player|opponent)|damage to one or more/.test(c)) return null;
@@ -50,8 +50,8 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   m = /(?:another |a |an |other )(?:nontoken )?(\w+)?(?: creature)?s?(?: or \w+)? (?:you control )?enters?/.exec(c);
   if (m && /you control|creature/.test(c) && !c.includes(`${own} enters`)) return { on: 'etb', of: m[1] && !/creature|permanent|nontoken|other|token/.test(m[1]) ? singular(m[1]) : '', ...other };
   if (/one or more [^.]*(attack|deal combat damage)|you attack/.test(c)) return { on: 'turn', of: '', ...war };
-  m = /\b(?:a|another|an) (?:(\w+) )?(?:creature |token )?you control (?:attacks|deals combat damage)/.exec(c);
-  if (m) return { on: 'attacker', of: m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '', ...war };
+  m = /\b(?:a|another|an) (?:([\w-]+) )?(?:creature |token )?you control (?:attacks|deals combat damage)/.exec(c);
+  if (m) return { on: 'attacker', of: m[1]?.startsWith('non-') ? `!${cap(m[1].slice(4))}` : m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '', ...war };
   if (/attacks|deals combat damage|deals damage to a/.test(c)) return { on: 'turn', of: '', ...war, ...(/enters|equipped|enchanted/.test(c) ? {} : { fight: 1 as const }) };
   if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '', ...other };
   if (/^another (?:nontoken )?(?!artifact|enchantment|land|permanent|token)[a-z]+ you control dies/.test(c)) return { on: 'dies', of: '', other: 1 };
@@ -150,7 +150,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   let m = /each opponent loses (\w+(?: much)?) life/.exec(e) ?? /(\w+(?: much)?) damage to each (?:opponent|player)/.exec(e);
   if (m && /loses/.test(m[0])) out.drain = 1;
   if (m) { out.per = Math.min(4, num(m[1])); out.hit = 3 * out.per; }
-  else if ((m = /(?:target (?:opponent|player)|that player|they) loses? (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player)|that player|them)/.exec(e))) out.hit = out.per = Math.min(5, num(m[1]));
+  else if ((m = /(?:target (?:opponent|player)|that player|they) loses? (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player)|that player|that permanent or player|them)/.exec(e))) out.hit = out.per = Math.min(5, num(m[1]));
   else if (/each opponent loses life equal to|damage to each opponent equal to|deals that much damage to each opponent/.test(e)) { out.hit = 6; out.per = 2; }
   m = /create (a number of|that many|\w+) (?:tapped )?(?:and attacking )?(\d+|x)\/(?:\d+|x)/.exec(e);
   if (m) { out.bodies = Math.min(m[1] === 'ten' ? 10 : 4, num(m[1])); out.power = out.bodies * Math.min(6, m[2] === 'x' ? 2 : Number(m[2])); }
@@ -176,7 +176,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   const back = raised(e);
   if (back) out.raise = back;
   if ((m = /search your library for (?:an?|up to one) ([^.]*?)cards?(?: with mana value (\d+) or less)?[^.]*?(?:put (?:it|that card|them)|, put it) onto the battlefield/.exec(e)) && !/land|plains|island|swamp|mountain|forest/.test(m[1])) {
-    out.seek = [(m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|nonland|permanent|legendary)$/.test(x)).map(cap).join('|'), Number(m[2] ?? 99)];
+    out.seek = [(m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|nonland|permanent|legendary)$/.test(x)).map(cap).join('|') || (/^legendary/.test(m[1]) ? 'Legendary' : ''), Number(m[2] ?? (/mana value less than [^.]*power/.test(m[0]) ? 4 : 99))];
   }
   const mills = /(each opponent|each player|target (?:opponent|player)|that player|defending player|they) mills? (half|\w+)/.exec(e);
   if (/mills? cards equal to your life total/.test(e)) out.rout = [40, /each/.test(e) ? 1 : 0];
@@ -191,6 +191,14 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (!/food token or a treasure/.test(e) && (m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?food tokens?/.exec(e))) out.food = Math.min(5, num(m[1]));
   if ((m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?clue tokens?|\binvestigate(?:( twice)|(?= for each| x times)|)/.exec(e))) out.clue = m[1] ? Math.min(5, num(m[1])) : m[2] ? 2 : 1;
   if (/put that card into your hand/.test(e)) out.cards = 1;
+  if (/each [\w ]*creature you control explores/.test(e)) out.explore = -1;
+  else if (/\bexplores\b/.test(e)) out.explore = 1;
+  if ((m = /(?:look at|reveal) the top (\w+) cards of your library[^]*? (put|reveal) (a|an|one|any number of|up to \w+|all|each) ([\w\- ]*?)cards?(?: with (?:total )?mana value (\d+) or less)?[^]*?onto the battlefield/.exec(e)) && !/\bland /.test(m[4]) && m[1] !== 'x') {
+    const kinds = m[4].split(' or ').map((g) => (g.match(/[a-z\-]+/g) ?? []).filter((w) => !/^(and|permanent|nonland|legendary)$/.test(w)).map((w) => (w.startsWith('non-') ? '!' + cap(w.slice(4)) : cap(w))).join('+')).join('|');
+    out.peek = [num(m[1]), kinds, Number(m[5] ?? (/mana value x or less/.test(m[0]) ? 4 : 99)), /any number|all|each/.test(m[3]) ? 9 : num(m[3].replace('up to ', ''))];
+  }
+  const undead = /token that's a copy of it, except it's an? (\d+)\/\d+/.exec(e);
+  if (undead) { out.bodies = 1; out.power = Number(undead[1]); }
   if (/\bpopulate\b/.test(e)) out.dupe = ['Token', 0, 1, 1];
   else if ((m = /create (an?|x|two|three) (?:tapped )?(?:and attacking )?tokens?(?: tapped and attacking)? (?:that's|that are) (?:a )?cop(?:y|ies) of (?:up to one )?([^,."]*)([^]*)/.exec(e)) && !/opponent|\binstead\b|artifact token|creature card/.test(m[2]) && !/for each creature token you control/.test(e)) {
     const what = /token you control/.test(m[2]) ? 'Token' : /^(?:an)?(?:other )?target [\w ]*(?:creature|permanent|elemental|elf|villain)|^(?:that|equipped|enchanted) creature/.test(m[2]) ? 'Creature' : /^this creature/.test(m[2]) ? 'self' : null;
@@ -198,7 +206,8 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
     if (what) out.dupe = [what, brief ? 1 : /\bhaste\b/.test(m[3]) || /attacking/.test(m[0].slice(0, 60)) ? 2 : 0, Math.min(3, num(m[1])), /(?:isn't|not) legendary/.test(m[3]) ? 1 : 0];
   }
   if ((m = /\bdiscover (\d+)/.exec(e))) out.find = Number(m[1]);
-  if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
+  if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e)) && /sacrifice (?:it|the creature|that creature) at the beginning of the next end step/.test(e)) out.brief = 1;
+  if (m) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
   return out;
 }
 
@@ -370,7 +379,7 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
     const stiff = line(/it gets \+x\/\+x until end of turn, where x is the difference between its power and toughness/) ?? line(/(?:^|\n|turn, )each creature(?: you control)?( with defender)?(?: with toughness greater than its power)? assigns combat damage equal to its toughness/);
     if (stiff) out.stiff = stiff[1] ? 2 : 1;
     if (line(/(?:^|\n|and )(?:creatures you control )?can attack as though (?:it|they) didn't have defender/)) out.march = 1;
-    const copy = line(/whenever (?:another|an?|one or more(?: other)?) (nontoken )?(\w+)(?: creatures?)?(?: you control)? (?:of the chosen type )?enters?[^,\n]*, (?:if [^,\n]*, )?(?:you may pay ((?:\{[^}]+\})+)\. if you do, )?create a (?:tapped )?token that's a copy of (?:it|that creature)([^\n]*)/);
+    const copy = line(/whenever (?:another|an?|one or more(?: other)?) (nontoken )?(\w+)(?: creatures?)?(?: you control)? (?:of the chosen type )?enters?[^,\n]*, (?:if [^,\n]*, )?(?:you may pay ((?:\{[^}]+\})+)\. if you do, )?create a (?:tapped )?token that's a copy of (?:it|that \w+)([^\n]*)/);
     if (copy && !/once each turn|opponent/.test(copy[0])) out.mirror = [/chosen type/.test(copy[0]) ? 'tribe' : /creature/.test(copy[2]) ? '' : cap(copy[2]), copy[3] ? price(copy[3]) : 0, /(?:exile|sacrifice) (?:it|that token|them)[^.]* at/.test(copy[4]) ? 1 : 0];
     else if (line(/whenever you cast a spell of the chosen type, copy (?:that spell|it)/)) out.mirror = ['tribe', 0, 0];
     if (line(/as long as this card is in your graveyard and you control an? \w+, creatures you control have haste/)) out.haunts = 1;
@@ -459,7 +468,7 @@ function limit(text: string): Pick<Trigger, 'min' | 'none'> | null {
 }
 
 export function readTeam(given: string, name: string, isSpell: boolean): Partial<Card> {
-  const text = modal(given);
+  const text = modal(given).replace(/(?:if|as long as) [^,.\n]* is in the command zone or on the battlefield, /g, '');
   const out: Partial<Card> = {};
   const own = name.toLowerCase().split(' // ')[0].split(',')[0];
   const trig: Trigger[] = [];
@@ -502,6 +511,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
       else if (/put x \+1\/\+1 counters on/.test(m[2])) Object.assign(what, { power: 1, by: 'x' });
     }
     // Kopien der eintretenden Kreatur macht schon `mirror`, von sterbenden bleibt nur ein kleiner Rest.
+    if (when && /^eminence/.test(line)) when.zone = 1;
     if (what.dupe && (/dies/.test(m[1]) || (when?.on === 'etb' && /copy of that creature/.test(m[2])) || when?.rivals)) { delete what.dupe; if (Object.keys(what).join() === 'fee') delete what.fee; }
     const charge = when && /creatures? you control attacks?$/.test(m[1]) && /^(?:it|they) gets? \+(\d)\/\+\d until end of turn(?! for each)/.exec(m[2]);
     if (charge) { trig.push({ on: 'turn', of: '', war: 1, flare: Number(charge[1]) }); continue; }
@@ -548,14 +558,24 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const annihilator = /(?:^|\n|, )annihilator (\d)/.exec(text);
   if (annihilator) trig.push({ on: 'turn', of: '', war: 1, fight: 1, strip: Number(annihilator[1]) / 3 });
   // Tippen für Token, Schaden oder Karten, z. B. Krenko.
-  const tap = isSpell ? null : /(?:^|\n)(?:\{[\dwubrg]\}, )?\{t\}: ([^\n]*)/.exec(text);
+  const tap = isSpell ? null : /(?:^|\n)\{t\}: ((?![^\n]*exiled with)[^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
-  delete tapped.dupe;
   if (tapped.coins && /^(?:choose|add)/.test(tap![1])) delete tapped.coins;
-  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped });
-  const copies = isSpell ? null : /(?:^|\n)(?:((?:\{[^}t]+\})+), )?\{t\}(?:, discard a card)?: ([^\n]*copy of[^\n]*)/.exec(text);
-  const copied = copies && effect(copies[2]).dupe;
-  if (copied) trig.push({ on: 'turn', of: '', tap: 1, dupe: copied, ...(copies[1] ? { fee: price(copies[1]) } : {}) });
+  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout || tapped.dupe)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped });
+  // Fähigkeiten für Mana, z. B. Maskwood Nexus oder Kinnan. Andere Kosten machen sie unzuverlässig.
+  if (!isSpell) for (const m of text.replace(/"[^"]*"/g, '').matchAll(/(?:^|\n)((?:\{[\dwubrgc](?:\/[wubrgp])?\})+)(, \{t\})?(, discard a card)?: ([^\n]*)/g)) {
+    if (/opponent gains control|level \d|activate only if|exiled with/.test(m[4]) || (/target creature|this creature/.test(m[4]) && /until end of turn/.test(m[4]) && !/copy/.test(m[4]))) continue;
+    const e = effect(m[4]);
+    delete e.flare; delete e.heal;
+    if (/^add|^(?:choose|each player adds)/.test(m[4])) delete e.coins;
+    if (m[3] && !e.dupe) continue;
+    if (Object.keys(e).some((k) => !/^(per|drain|by|share|gold|kin|power)$/.test(k)) || (e.power && !/target/.test(m[4]))) (out.sinks ??= []).push([price(m[1]), m[2] || /only once each turn/.test(m[4]) ? 1 : 0, e]);
+  }
+  const spend = /(?:^|\n)sacrifice (\w+) treasures: search your library for an? ([^.]*?) card, put (?:that card|it) onto the battlefield/.exec(text);
+  if (spend) out.spend = [num(spend[1]), spend[2].split(/ or /).map(cap).join('|')];
+  const miracle = /each (\w+) card in your hand has miracle\. its miracle cost is equal to its mana cost reduced by \{(\d)\}/.exec(text);
+  if (miracle) out.sale = [cap(miracle[1]), Number(miracle[2]), 0, 0.6];
+  else if (/the first instant or sorcery spell you cast each turn costs \{u\} less to cast for each/.test(text)) out.sale = ['Instant|Sorcery', 1, 1, 1];
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
@@ -667,10 +687,10 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   }
   if (/additional combat phase/.test(text) && !isSpell && /whenever|at the beginning/.test(text)) out.twice = 1;
   if (/(?:twice that many|that many plus one)[^.]*(?:tokens?|counters?)|for each token you control (?:of the chosen type )?that entered this turn, create a token that's a copy/.test(text) && !isSpell) out.doubleTokens = 1;
-  const less = isSpell ? null : /(?:^|\n)(?:([\w ,]+?) )?spells (?:you cast )?(of the chosen type )?cost ((?:\{[\dwubrgx]\})+)[^.\n]*?less to cast([^.\n]*)/.exec(text);
+  const less = isSpell ? null : /(?:^|\n)(?:eminence — )?(?:([\w ,]+?) )?spells (?:you cast )?(of the chosen type )?cost ((?:\{[\dwubrgx]\})+)[^.\n]*?less to cast([^.\n]*)/.exec(text);
   if (less && !/that target|if /.test(less[4]) && !/other than yours|as long as/.test(less[1] ?? '')) {
     const what = less[2] ? [/choose a creature type/.test(text) ? 'tribe' : 'kind']
-      : (less[1] ?? '').replace(/^during your turn,/, '').replace(/ spells\b| you cast\b/g, '').split(/,? (?:and|or) |, /).map((x) => x.trim()).filter((x) => x && x !== 'all');
+      : (less[1] ?? '').replace(/^during your turn,|^other /, '').replace(/ spells\b| you cast\b/g, '').split(/,? (?:and|or) |, /).map((x) => x.trim()).filter((x) => x && x !== 'all');
     out.cheaper = [/for each/.test(less[4]) || less[3] === '{x}' ? 2 : Number(/\d/.exec(less[3])?.[0] ?? Math.min(2, less[3].length / 3)), what];
   }
   // Manaquellen, die mit dem Board wachsen, z. B. Priest of Titania.
@@ -697,8 +717,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (isSpell && /^untap all creatures you control/.test(text)) out.untaps = 1;
   const twin = /(\w+) you control have "whenever this creature becomes tapped[^"]*untap it and put a \+1\/\+1 counter on it/.exec(text);
   if (twin) out.twin = singular(twin[1]);
-  const crew = /\{t\}, tap (\w+) untapped (\w+) you control: each opponent loses (\d+) life/.exec(text);
-  if (crew) out.crew = [COUNT.indexOf(crew[1]) > 0 ? COUNT.indexOf(crew[1]) : 5, singular(crew[2]), Number(crew[3])];
+  const crew = /(?:\{t\}, |(?:^|\n))tap (\w+) untapped (\w+) you control: (?:each opponent|(target player)) loses (\d+) life/.exec(text);
+  if (crew) out.crew = [COUNT.indexOf(crew[1]) > 0 ? COUNT.indexOf(crew[1]) : 5, singular(crew[2]), Number(crew[4]) / (crew[3] ? 3 : 1)];
+  if (/(?:^|\n)eminence/.test(text)) out.zone = 1;
   // Mana ins Team stecken, z. B. Ezuri, Renegade Leader.
   const pump = isSpell ? null : /(?:^|\n)((?:\{[\dwubrg]\})+): (?:until end of turn, )?(?:each )?(?:other )?(?:(?:\w+ )?creatures?|\w+) you control (?:gets?|has base power and toughness) (?:\+(x|\d+)\/\+(?:x|\d+)|(\d+)\/\d+)([^\n]*)/.exec(text);
   if (pump && pump[2] !== '0' && (pump[2] !== 'x' || /greatest power/.test(pump[4]))) {

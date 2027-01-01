@@ -79,6 +79,14 @@ export interface Trigger {
   heavy?: number;
   /** Token-Kopien: wovon (beste Kreatur, bester Token, sie selbst), 0 = bleibt, 1 = nur diesen Zug mit Haste, 2 = bleibt und hat Haste, wie viele, 1 = auch von Legenden. */
   dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
+  /** Sieht so viele Karten der Bibliothek an und legt passende ins Spiel: Art ('Creature+!Human'), Manawert, Anzahl. */
+  peek?: [number, string, number, number];
+  /** Die Karte aus der Hand greift sofort an und wird danach geopfert (Sneak Attack). */
+  brief?: 1;
+  /** Erkundet: 1 = eine Kreatur, -1 = jede eigene. */
+  explore?: 1 | -1;
+  /** Gilt schon aus der Command Zone (Eminence). */
+  zone?: 1;
   /** Nur Kreaturen mit mindestens (`strong`) oder höchstens (`weak`) so viel Stärke. */
   strong?: number;
   weak?: number;
@@ -272,6 +280,14 @@ export interface Card {
   now?: Omit<Trigger, 'on' | 'of'>;
   /** Farbiges Mana dieser Farben fällt weg: 1 = nur beim gewählten Kreaturentyp und je Farbe eins (Morophon), 0 = ganz (K'rrik). */
   prism?: [string, 0 | 1];
+  /** Fähigkeiten für Mana: Kosten, 1 = nur einmal pro Zug, Wirkung. */
+  sinks?: [number, 0 | 1, Omit<Trigger, 'on' | 'of'>][];
+  /** Opfert so viele Treasures und holt dafür eine Karte dieser Art ins Spiel (Magda). */
+  spend?: [number, string];
+  /** Der erste Zauber dieser Art im Zug kostet so viel weniger, mit Zuwachs pro Zug und Chance, dass es klappt (Eluge, Aminatou). */
+  sale?: [string, number, number, number];
+  /** Rabatt und Kopien gelten schon aus der Command Zone (The Ur-Dragon, Inalla). */
+  zone?: 1;
   /** Zauber dieser Art bis zu diesem Manawert kosten nichts (Omniscience, Dracogenesis). */
   gratis?: [string, number];
   /** Das ganze Team bekommt diesen Zug Infect (Triumph of the Hordes). */

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { simulate } from '../src/analysis/simulate';
+import { simulate, tidy } from '../src/analysis/simulate';
 import { cardImpact } from '../src/analysis/cardImpact';
 import { readable } from '../src/analysis/score';
 import type { Card } from '../src/types';
@@ -289,7 +289,7 @@ describe('Zauber, die mehr tun als auf der Karte steht', () => {
   });
   it('deckt mit Cascade Gratis-Zauber auf', () => {
     const list: Entry[] = [['Forest', 50], ['Llanowar Elves', 20], ['Gigantosaurus', 29]];
-    expect(events(run('Maelstrom Wanderer', list, 100))).toMatch(/Free from Maelstrom Wanderer: \w+[^]*Free from Maelstrom Wanderer/);
+    expect(events(run('Maelstrom Wanderer', list, 100))).toMatch(/Free from Maelstrom Wanderer: \w+[^]*(Free from Maelstrom Wanderer|\(2 times\))/);
     faster('Maelstrom Wanderer', ['cascade'], list);
   });
   it('kopiert mit Storm und spielt Flashback ein zweites Mal', () => {
@@ -489,5 +489,36 @@ describe('Geteilte Karten und Kopien', () => {
     const list = (key: Entry): Entry[] => [['Forest', 45], ['Ancient Bronze Dragon', 25], key];
     const turns = (dupe: boolean) => run('Marwyn, the Nurturer', list([{ ...card('Extravagant Replication'), pips: '', mv: 3, ...(!dupe && { trig: undefined }) }, 29])).typical;
     expect(turns(true)).toBeLessThan(turns(false));
+  });
+});
+
+describe('Fähigkeiten für Mana', () => {
+  it('liest Kosten und Wirkung', () => {
+    expect(card('Maskwood Nexus').sinks![0]).toMatchObject([3, 1, { bodies: 1, power: 2 }]);
+    expect(card('Kinnan, Bonder Prodigy').sinks![0]).toMatchObject([7, 0, { peek: [5, '!Human+Creature', 99, 1] }]);
+    expect(card('Sisay, Weatherlight Captain').sinks![0]).toMatchObject([5, 0, { seek: ['Legendary', 4] }]);
+    expect(card('Sneak Attack').sinks![0]).toMatchObject([1, 0, { brief: 1, put: [] }]);
+    expect(card('Magda, Brazen Outlaw').spend).toEqual([5, 'Artifact|Dragon']);
+    // Nur unter einer Bedingung oder mit Nachteil: nicht verlässlich.
+    expect(card('Endless Atlas').sinks).toBeUndefined();
+    expect(card('Stiltzkin, Moogle Merchant').sinks).toBeUndefined();
+  });
+  it('liest Eminence, Erkunden und den ersten Zauber im Zug', () => {
+    expect(card('Edgar Markov')).toMatchObject({ zone: 1 });
+    expect(card('Edgar Markov').trig!.map((t) => t.zone)).toEqual([1, undefined]);
+    expect(card('The Ur-Dragon')).toMatchObject({ zone: 1, cheaper: [1, ['dragon']] });
+    expect(card('Hakbal of the Surging Soul').trig![0]).toMatchObject({ explore: -1 });
+    expect(card('Winota, Joiner of Forces').trig![0]).toMatchObject({ on: 'attacker', of: '!Human', peek: [6, 'Human+Creature', 99, 1] });
+    expect(card('Aminatou, Veil Piercer').sale?.slice(0, 2)).toEqual(['Enchantment', 4]);
+  });
+  it('gewinnt damit früher', () => {
+    const list: Entry[] = [['Mountain', 40], ['Plains', 10], ['Grizzly Bears', 20], ['Gigantosaurus', 29]];
+    faster('Kinnan, Bonder Prodigy', ['sinks'], list);
+    faster('Edgar Markov', ['zone', 'trig'], [['Swamp', 40], ['Vampire Nighthawk', 59]]);
+  });
+  it('fasst nur gleiche Sätze hintereinander zusammen', () => {
+    expect(tidy(['Land: Forest', 'Land: Forest', 'Takes about 1 permanents from opponents', 'Cast A', 'Cast A', 'Cast B', 'Takes about 2 permanents from opponents', 'Cast A']))
+      .toEqual(['Land: Forest', 'Land: Forest', 'Takes about 3 permanents from opponents', 'Cast A (2 times)', 'Cast B', 'Cast A']);
+    expect(tidy(['Takes about 1 permanents from opponents'])).toEqual(['Takes about 1 permanent from opponents']);
   });
 });
