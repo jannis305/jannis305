@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deckText } from '../src/import/deckText';
 import { parseDecklist } from '../src/import/parseDecklist';
 import { CardIndex, deckName, resolveDeck } from '../src/import/resolve';
 import type { Card } from '../src/types';
@@ -53,6 +54,17 @@ describe('resolveDeck', () => {
     const r = run('1 Etali, Primal Storm\n1 Goblin Guide\n\n1 Krenko, Mob Boss');
     expect(r.commanders[0].name).toBe('Krenko, Mob Boss');
     expect(r.guessed).toBe(true);
+  });
+  it('kopiert die Liste so, dass sie sich unverändert wieder einlesen lässt', () => {
+    const r = run('Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring (C21) 263 *F*\n4 Goblin Guide\n1 Delver of Secrets\n2 Gibt Es Nicht');
+    const text = deckText(r);
+    expect(text).toMatch(/^Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring\n4 Goblin Guide\n1 Delver of Secrets \/\/ [^\n]+\n2 Gibt Es Nicht$/);
+    const again = run(text);
+    expect(again.commanders).toEqual(r.commanders);
+    expect(again.guessed).toBe(false);
+    expect(again.cards.map((c) => [c.card.name, c.qty]).sort()).toEqual(r.cards.map((c) => [c.card.name, c.qty]).sort());
+    expect(again.unknown.map((u) => [u.name, u.qty])).toEqual([['Gibt Es Nicht', 2]]);
+    expect(deckText(run('1 Sol Ring'))).toBe('1 Sol Ring');
   });
   it('schlägt einen Decknamen mit beiden Partnern vor', () => {
     const name = (...names: string[]) => deckName(names.map((n) => ({ name: n })));

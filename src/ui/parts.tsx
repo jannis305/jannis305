@@ -138,6 +138,26 @@ export function ImageButton({ label, name, draw }: { label: string; name: string
   return <button disabled={msg === 'Drawing…'} onClick={() => void share()}>{msg || label}</button>;
 }
 
+/** Kopiert Text in die Zwischenablage. Geht das nicht, steht er zum Markieren da. */
+export function CopyButton({ label, text }: { label: string; text: string }) {
+  const [msg, setMsg] = useState('');
+  const [manual, setManual] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setManual(false);
+      setMsg('Copied');
+      setTimeout(() => setMsg(''), 2500);
+    } catch { setManual(true); }
+  };
+  return (
+    <>
+      <button onClick={() => void copy()}>{msg || label}</button>
+      {manual && <textarea readOnly rows={6} value={text} aria-label="Text to copy" onFocus={(e) => e.target.select()} />}
+    </>
+  );
+}
+
 /** Teilt über das Handy-Menü, sonst über die Zwischenablage. */
 export function ShareButton({ label, title, link }: { label: string; title: string; link: () => Promise<string> }) {
   const [msg, setMsg] = useState('');

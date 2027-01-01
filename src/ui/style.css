@@ -190,7 +190,8 @@ summary h2 small { margin-left: .6rem; font-family: 'Alegreya Sans', sans-serif;
 section:has(> details:not([open])) + section:has(> details) { margin-top: -1.25rem; }
 details:not(.axis) > summary::after { content: ''; width: .5rem; height: .5rem; margin-left: .6rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
 details:not(.axis)[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.decklist { columns: 18rem 2; column-gap: 2rem; }
+.decklist { columns: 18rem 2; column-gap: 2rem; margin-top: .75rem; }
+button + textarea[readonly] { margin-top: .75rem; }
 .decklist > div { break-inside: avoid-column; margin-bottom: 1rem; }
 .decklist h3 { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 .25rem; }
 .decklist h3 .sym { color: var(--accent); font-size: 1.1rem; }

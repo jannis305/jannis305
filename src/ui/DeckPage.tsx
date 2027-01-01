@@ -157,7 +157,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} stuck={a.sim.stuck} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
-      <CardList commanders={resolved.commanders} list={resolved.cards} />
+      <CardList resolved={resolved} />
 
       <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
 

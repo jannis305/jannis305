@@ -1,10 +1,13 @@
-import type { Card, DeckCard } from '../types';
+import type { DeckCard } from '../types';
+import type { Resolved } from '../import/resolve';
 import { byType, typeLabel } from '../data/manaCost';
-import { CardNames, Cost } from './parts';
+import { deckText } from '../import/deckText';
+import { CardNames, CopyButton, Cost } from './parts';
 
 /** Die ganze Liste nach Kartentypen, mit Manakosten. */
-export function CardList({ commanders, list }: { commanders: Card[]; list: DeckCard[] }) {
-  const rest = list.filter((x) => !commanders.includes(x.card));
+export function CardList({ resolved }: { resolved: Resolved }) {
+  const { commanders, cards } = resolved;
+  const rest = cards.filter((x) => !commanders.includes(x.card));
   const row = ({ card, qty }: DeckCard) => (
     <li key={card.id}><span className="qty">{qty}</span><span><CardNames names={[card.name]} label={card.name.split(' // ')[0]} /></span><Cost card={card} /></li>
   );
@@ -12,6 +15,7 @@ export function CardList({ commanders, list }: { commanders: Card[]; list: DeckC
     <section>
       <details>
         <summary><h2>Decklist</h2></summary>
+        <CopyButton label="Copy decklist" text={deckText(resolved)} />
         <div className="decklist">
           {commanders.length > 0 && <div><h3><i className="sym sym-bracket" aria-hidden="true" />{commanders.length > 1 ? 'Commanders' : 'Commander'}</h3><ul>{commanders.map((card) => row({ card, qty: 1 }))}</ul></div>}
           {byType(rest).map((g) => (
