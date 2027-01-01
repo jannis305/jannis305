@@ -6,7 +6,7 @@ import type { DeckView } from '../data/useAnalyses';
 import { RULES_DATE, RULES_URL } from '../rules/brackets';
 import { shareProfile } from '../settings/share';
 import { Backup } from './Backup';
-import { ShareButton, Stepper } from './parts';
+import { Ask, ShareButton, Stepper } from './parts';
 
 const factor = (x: number) => (x === 0 ? 'off' : `${x.toFixed(1)}×`);
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
@@ -45,10 +45,12 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
   const next = preview && (changes ? preview.rate?.(s) : null) || preview?.analysis;
   const after = preview && adjusted(next!.raw, preview.saved.adjust);
 
+  const [resetting, setResetting] = useState(false);
   return (
     <>
       <header className="top"><h1>Settings</h1>
-        <button disabled={!countChanges(s, DEFAULTS)} onClick={() => set(structuredClone(DEFAULTS))}>Reset to defaults</button></header>
+        <button disabled={!countChanges(s, DEFAULTS)} onClick={() => setResetting(true)}>Reset to defaults</button></header>
+      {resetting && <Ask title="Reset your weights and limits?" yes="Reset" no="Keep mine" onNo={() => setResetting(false)} onYes={() => { setResetting(false); set(structuredClone(DEFAULTS)); }} />}
 
       {preview && (
         <div className="preview">

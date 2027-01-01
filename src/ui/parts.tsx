@@ -103,6 +103,18 @@ function CardView({ name, onClose }: { name: string; onClose: () => void }) {
   );
 }
 
+/** Rückfrage, bevor etwas verloren geht. „Zurück“ und Escape heißen Nein. */
+export function Ask({ title, yes, no, onYes, onNo }: { title: string; yes: string; no: string; onYes: () => void; onNo: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog ref={box} className="ask" aria-label={title} onClose={onNo}>
+      <h2>{title}</h2>
+      <div className="row"><button autoFocus onClick={onNo}>{no}</button><button onClick={onYes}>{yes}</button></div>
+    </dialog>
+  );
+}
+
 /** Kartennamen, die sich antippen lassen. */
 export function CardNames({ names, sep = ' · ', label }: { names: string[]; sep?: string; label?: string }) {
   const [open, setOpen] = useState<string | null>(null);

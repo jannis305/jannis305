@@ -30,7 +30,7 @@ function PaceNote({ bracket: { min, cards, pace } }: { bracket: BracketResult })
   if (!pace) return <p className="quiet">Based on the cards. The app also checks how early the deck wins.</p>;
   const last = pace.steps.at(-1)!, percent = (x: number) => `${Math.round(x * 100)}%`;
   const games = (s: Pace['steps'][number]) => `${percent(s.share)} of games against Bracket ${s.bracket} decks`;
-  if (min === cards) return <p>Its speed fits: It wins before Turn {EXPECTED_TURN[last.bracket]} in only {games(last)}.</p>;
+  if (min === cards) return <p>Its speed fits: It {last.share < 0.005 ? 'almost never wins' : 'wins'} before Turn {EXPECTED_TURN[last.bracket]}{last.share < 0.005 ? ` against Bracket ${last.bracket} decks` : ` in only ${games(last)}`}.</p>;
   const early = pace.steps.filter((s) => s.share >= EARLY_LIMIT[s.bracket]);
   return (
     <>
@@ -46,8 +46,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onSuggest, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view, { before } = saved;
@@ -65,7 +65,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       <p>{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</p>
     </div>
   );
-  const back = <button className="back" onClick={onBack}>All decks</button>;
+  const back = <button className="back" onClick={onBack}>‹ {from}</button>;
   if (!a) return <>{back}<article className="mtg" style={frame(colors)}><div className="frame">{title}{art}<div className="plate type"><Playing>Playtesting deck…</Playing></div></div></article></>;
 
   const points = adjusted(a.raw, saved.adjust);

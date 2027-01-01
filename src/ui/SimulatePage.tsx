@@ -12,6 +12,7 @@ import type { CardIndex } from '../import/resolve';
 import type { Card } from '../types';
 import { identity } from './magic';
 import { Playing, Stepper } from './parts';
+import { useLayer } from './back';
 import { PodReplay, type Watched } from './PodReplay';
 import { TurnColumns } from './WinChart';
 
@@ -166,6 +167,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   };
   // Zum Ansehen reicht eine Partie, die rechnet das Gerät sofort. Es ist eine der Partien aus dem Ergebnis.
   const shown = useRef<{ key: string; table: ReturnType<typeof podTable> } | null>(null);
+  useLayer(watched !== null, () => setWatched(null));
   const watch = async () => {
     setFailed(false);
     try {

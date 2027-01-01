@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { deckName, type CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
@@ -11,14 +11,17 @@ const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel }: {
+export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel, onDirty }: {
   index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
-  onSave: (d: SavedDeck, player: string) => void; onCancel: () => void;
+  onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState(deck?.name ?? '');
-  const [player, setPlayer] = useState(players.find((p) => p.id === playerId)?.name ?? '');
+  const owner = players.find((p) => p.id === playerId)?.name ?? '';
+  const [player, setPlayer] = useState(owner);
   const [text, setText] = useState(deck?.text ?? '');
   const [chosen, setChosen] = useState<string[]>(deck?.commanders ?? []);
+  const changed = text.trim() !== (deck?.text ?? '').trim() || (deck !== null && (name !== deck.name || player !== owner || chosen.join() !== deck.commanders.join()));
+  useEffect(() => { onDirty(changed); return () => onDirty(false); });
   const r = useMemo(() => resolveSaved({ text, commanders: chosen }, index), [text, chosen, index]);
   const total = r.cards.reduce((s, c) => s + c.qty, 0);
   const lands = r.cards.reduce((s, c) => s + (c.card.land ? c.qty : 0), 0);

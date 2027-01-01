@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Card } from '../types';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
@@ -17,7 +17,8 @@ import { loadLife, saveLife, type LifeGame } from '../life/lifeGame';
 import { PodPage } from './PodPage';
 import { SimulatePage, simTable, type SimTable } from './SimulatePage';
 import { SettingsPage } from './SettingsPage';
-import { Symbol } from './parts';
+import { useLayer, useScroll } from './back';
+import { Ask, Symbol } from './parts';
 
 type Tab = 'decks' | 'pod' | 'simulate' | 'games' | 'settings';
 const TABS: [Tab, string][] = [['decks', 'Decks'], ['pod', 'Pod'], ['simulate', 'Simulate'], ['games', 'Games'], ['settings', 'Settings']];
@@ -52,7 +53,17 @@ export function App() {
   // Bittet den Browser, die Decks nicht bei Platzmangel zu löschen.
   const some = state.decks.length > 0;
   useEffect(() => { if (some) void navigator.storage?.persist?.().catch(() => {}); }, [some]);
-  useEffect(() => { window.scrollTo(0, 0); }, [tab, open, editing, seating]);
+  // Ungespeicherte Änderungen gehen nicht ohne Rückfrage verloren.
+  const dirty = useRef(false);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  const leave = (go: () => void) => { if (dirty.current) setLeaving({ go }); else go(); };
+  const playing = Boolean(life?.open);
+  useLayer(tab !== 'decks', () => setTab('decks'));
+  useLayer(open !== null, () => setOpen(null));
+  useLayer(seating, () => setSeating(false));
+  useLayer(editing !== null, () => leave(() => setEditing(null)));
+  useLayer(playing, () => setLife((g) => g && { ...g, open: false }));
+  useScroll([tab, open, seating, Boolean(editing), playing].join(), [tab !== 'decks', open, seating, editing, playing].filter(Boolean).length);
   useEffect(() => { saveLife(life); }, [life]);
 
   useEffect(() => {
@@ -60,7 +71,7 @@ export function App() {
       readShared(location.hash)
         .then((s) => { if (s) setIncoming(s); })
         .catch(() => setError('The shared link is incomplete or damaged.'))
-        .finally(() => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); });
+        .finally(() => { if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); });
     };
     read();
     window.addEventListener('hashchange', read);
@@ -113,27 +124,27 @@ export function App() {
   const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
   if (editing && index) {
-    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art}
-      onCancel={() => setEditing(null)}
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }}
+      onCancel={() => leave(() => setEditing(null))}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (seating) {
     page = <LifeSetup views={views} pod={state.pod} players={state.players} size={state.podSize} onCancel={() => setSeating(false)} onStart={(g) => { setLife(g); setSeating(false); }} />;
+  } else if (view && index && combos) {
+    page = <DeckPage view={view} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} from={tab === 'decks' ? 'All decks' : TABS.find(([key]) => key === tab)![1]} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
+      onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'games') {
-    page = <GamesPage counter={counter} art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
+    page = <GamesPage counter={counter} art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={setOpen}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
   } else if (tab === 'simulate') {
     page = <SimulatePage counter={counter} views={views} players={state.players} table={table ?? simTable(state.pod, state.podSize)} onTable={setTable}
       index={index} combos={combos} run={sim.run} onStart={(key, seats) => void sim.start(key, seats)} onCancel={sim.cancel} onAdd={() => setEditing({ deck: null })} />;
   } else if (tab === 'pod') {
     page = <PodPage counter={counter} art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}
-      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={(id) => { setTab('decks'); setOpen(id); }} onAdd={() => setEditing({ deck: null })}
+      onPod={(pod) => setState((s) => ({ ...s, pod: cleanPod(pod, s.decks) }))} onOpen={setOpen} onAdd={() => setEditing({ deck: null })}
       onSimulate={() => { setTable(simTable(state.pod, state.podSize)); setTab('simulate'); }}
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
-  } else if (view && index && combos) {
-    page = <DeckPage view={view} index={index} onTry={(text, commanders) => tryList({ ...view.saved, ...(commanders && { commanders }) }, text, index, combos, state.settings, state.podSize)} onImpact={() => impactOf(view, combos, state.podSize)} onSuggest={() => suggestFor(view, index, combos, state.podSize)} art={state.art} onArt={() => setState((s) => ({ ...s, art: true }))} games={state.games} player={state.players.find((p) => p.id === view.saved.playerId)?.name} settings={state.settings} onBack={() => setOpen(null)} onEdit={() => setEditing({ deck: view.saved, playerId: view.saved.playerId })}
-      onPatch={(p) => patchDeck(view.saved.id, p)} onDelete={() => remove(view.saved.id)} />;
   } else {
     page = <DeckList gap={state.settings.ok} filter={filter} onFilter={setFilter} views={views} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} art={state.art} onOpen={setOpen}
       onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer} />;
@@ -160,9 +171,10 @@ export function App() {
       <nav aria-label="Sections">
         {TABS.map(([key, label]) => (
           <button key={key} aria-current={tab === key && !editing ? 'page' : undefined}
-            onClick={() => { setTab(key); setOpen(null); setEditing(null); setSeating(false); }}><Symbol name={key} />{label}</button>
+            onClick={() => leave(() => { setTab(key); setOpen(null); setEditing(null); setSeating(false); })}><Symbol name={key} />{label}</button>
         ))}
       </nav>
+      {leaving && <Ask title="Discard your changes?" yes="Discard" no="Keep editing" onNo={() => setLeaving(null)} onYes={() => { dirty.current = false; setLeaving(null); leaving.go(); }} />}
     </div>
   );
 }
