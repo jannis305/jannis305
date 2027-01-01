@@ -1,3 +1,5 @@
+import type { Impact, Impacts } from '../analysis/cardImpact';
+import type { PodStats } from '../analysis/podGame';
 import type { SimResult } from '../analysis/simulate';
 import type { Pace } from '../rules/brackets';
 
@@ -64,11 +66,22 @@ const isPace = (x: unknown) => Array.isArray(x) ? x.every(number) : Boolean(x &&
 
 export const sims = new Results<SimResult>('deckvergleich-sims-v1', 200, isSim);
 export const paces = new Results<Pace | number[]>('deckvergleich-pace-v2', 300, isPace);
+const isImpacts = (x: unknown): x is Impact[] => Array.isArray(x) && x.every((i: Impact | null) => i && typeof i.name === 'string' && number(i.turns));
+const isTest = (x: unknown) => isImpacts(x) || Boolean(x && isImpacts((x as Impacts).best) && isImpacts((x as Impacts).weakest));
+const isTable = (x: unknown) => {
+  const s = x as PodStats | null;
+  return Boolean(s && number(s.games) && number(s.none) && Array.isArray(s.ends) && Array.isArray(s.seats) && s.seats.every((p) => p && p.how && [p.turns, p.out, p.locked, p.jails].every(Array.isArray)));
+};
+/** „Best and weakest cards“ und „Cards to try“. */
+export const cardTests = new Results<Impacts | Impact[]>('deckvergleich-cards-v1', 60, isTest);
+/** Partien am Tisch aus „Simulate“. */
+export const tables = new Results<PodStats>('deckvergleich-tables-v1', 40, isTable);
+const ALL = [sims, paces, cardTests, tables];
 /** Löscht alle gespeicherten Ergebnisse, damit die Decks Platz haben. */
-export const dropResults = () => { sims.drop(); paces.drop(); };
+export const dropResults = () => { for (const r of ALL) r.drop(); };
 // Beim Schließen sofort sichern, sonst fehlt das zuletzt Gerechnete.
 if (typeof document === 'object') {
-  const keep = () => { sims.flush(); paces.flush(); };
+  const keep = () => { for (const r of ALL) r.flush(); };
   addEventListener('pagehide', keep);
   document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
   // Der frühere Zwischenspeicher galt nur bis zum nächsten Update.

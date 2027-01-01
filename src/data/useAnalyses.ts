@@ -11,10 +11,12 @@ import { minBracket, type Pace } from '../rules/brackets';
 import { knownPace, listKey, paceOf } from './background';
 import type { ComboIndex } from './combos';
 import type { SavedDeck } from './store';
-import { paces as savedPaces, sims as saved, type Known } from './results';
+import { cardTests, paces as savedPaces, sims as saved, type Known } from './results';
 import { compute } from './worker';
 
 export interface DeckView { saved: SavedDeck; resolved: Resolved; deck: Deck; analysis: Analysis | null;
+  /** Schlüssel der Liste, siehe `listKey`. */
+  list: string;
   /** Die Testpartien stammen aus einer älteren Version der App. */
   old: boolean;
   /** Bewertet mit anderen Einstellungen, für die Vorschau. */
@@ -40,17 +42,28 @@ export async function tryList(saved: SavedDeck, text: string, index: CardIndex, 
   return analyze(deck, settings, await runSim(deck, players));
 }
 
+const impactKey = (view: DeckView, players: number) => `impact:${players}|${view.list}`, tryKey = (view: DeckView, players: number) => `try:${players}|${view.list}`;
+/** Was die App über die Karten dieses Decks schon herausgefunden hat. */
+export const knownTests = (view: DeckView, players: number) => ({
+  impact: cardTests.get(impactKey(view, players)) as Known<Impacts> | undefined, toTry: cardTests.get(tryKey(view, players)) as Known<Impact[]> | undefined,
+});
+
 /** Misst, welche Karten das Deck schneller machen. */
-export const impactOf = (view: DeckView, combos: ComboIndex, players: number) =>
-  ask<Impacts>({ deck: deckOf(view.saved.name, view.resolved, combos), players, impact: true });
+export async function impactOf(view: DeckView, combos: ComboIndex, players: number): Promise<Impacts> {
+  const x = await ask<Impacts>({ deck: deckOf(view.saved.name, view.resolved, combos), players, impact: true });
+  cardTests.set(impactKey(view, players), x);
+  return x;
+}
 
 /** Üblicher Siegturn mit dieser Starthand, ohne Angabe mit einer neuen. */
 export const testHand = (view: DeckView, players: number, hand: string[] = []) => ask<number>({ deck: view.deck, players, hand });
 
 /** Sucht Karten, die das Deck schneller machen. */
-export function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex, players: number): Promise<Impact[]> {
+export async function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex, players: number): Promise<Impact[]> {
   const deck = deckOf(view.saved.name, view.resolved, combos);
-  return ask<Impact[]>({ deck, players, pool: candidates(deck, index.cards) });
+  const x = await ask<Impact[]>({ deck, players, pool: candidates(deck, index.cards) });
+  cardTests.set(tryKey(view, players), x);
+  return x;
 }
 
 /** Was gerade neu gerechnet wird, für die Anzeige. */
@@ -118,7 +131,7 @@ export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos:
   const views = useMemo(() => prepared.map((p): DeckView => {
     const sim = sims[p.key] ?? saved.get(p.key);
     const pace = p.from >= 5 ? undefined : paces[p.list] ?? knownPace(p.list, p.from);
-    return { saved: p.saved, resolved: p.resolved, deck: p.deck, old: Boolean(sim?.old || pace?.old), analysis: sim ? analyze(p.deck, settings, sim.value, pace?.value) : null,
+    return { saved: p.saved, resolved: p.resolved, deck: p.deck, list: p.list, old: Boolean(sim?.old || pace?.old), analysis: sim ? analyze(p.deck, settings, sim.value, pace?.value) : null,
       rate: sim && ((s: Settings) => analyze(p.deck, s, sim.value, pace?.value)) };
   }), [prepared, sims, settings, paces]);
   return { views, refreshing, refresh };

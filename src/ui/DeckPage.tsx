@@ -5,7 +5,7 @@ import { adjusted, graded } from '../analysis/score';
 import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } from '../analysis/weights';
 import { BRACKET_NAMES, EARLY_LIMIT, EXPECTED_TURN, type BracketResult, type Pace } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
-import { resolveSaved, type DeckView } from '../data/useAnalyses';
+import { resolveSaved, type DeckView, type knownTests } from '../data/useAnalyses';
 import { shareDeck } from '../settings/share';
 import { credit, Picture, useArt } from './art';
 import { drawCard } from './cardImage';
@@ -47,8 +47,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onHand, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onHand: (hand?: string[]) => Promise<number>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, tests, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onHand, onSuggest, from, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; tests: ReturnType<typeof knownTests>; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; from: string; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onHand: (hand?: string[]) => Promise<number>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view, { before } = saved;
@@ -162,9 +162,9 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
 
       <OpeningHand key={`hand ${saved.id} ${a.sim.players} ${saved.text}`} deck={view.deck} onTest={onHand} />
 
-      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
+      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} known={tests.impact} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
 
-      <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
+      <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} known={tests.toTry} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
 
       <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 

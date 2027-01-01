@@ -7,7 +7,7 @@ import { BOT_LEVELS, botDecks, loadBots, tableLevel, type BotLevel } from '../da
 import type { ComboIndex } from '../data/combos';
 import type { Player } from '../data/store';
 import { deckOf, type DeckView } from '../data/useAnalyses';
-import { POD_GAMES, type PodRun } from '../data/usePodSim';
+import { knownTable, POD_GAMES, type PodRun } from '../data/usePodSim';
 import type { CardIndex } from '../import/resolve';
 import type { Card } from '../types';
 import { identity } from './magic';
@@ -153,8 +153,8 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   // Bracket 5 heißt „alles erlaubt“, etwa schon wegen Winter Orb. cEDH-Bots bekommt trotzdem nur, wer wirklich cEDH spielt.
   const fitting = tableLevel(own.flatMap((v) => (v.analysis ? [v.analysis.cedh.level === 'yes' ? 5 : Math.min(4, Math.max(graded(v.analysis, v.saved.adjust).playsLike, v.analysis.bracket.min))] : [])));
   const level = table.level || fitting;
-  const key = [bots ? level : '', ...seats.map((v) => (v ? `${v.saved.id}:${v.saved.commanders.join('+')}:${v.saved.text}` : ''))].join('|');
-  const current = run?.key === key ? run : null;
+  const key = [bots ? level : '', ...seats.map((v) => v?.list ?? '')].join('|');
+  const current = run?.key === key ? run : own.length ? knownTable(key) : null;
   const owner = (v: DeckView) => players.find((p) => p.id === v.saved.playerId)?.name ?? '';
   const change = (i: number, id: string) => onTable({ ...table, seats: table.seats.map((x, k) => (k === i ? id : x)) });
   const resize = (n: number) => onTable({ ...table, seats: Array.from({ length: n }, (_, i) => table.seats[i] ?? '') });
@@ -230,11 +230,12 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
             <div className="row running">
               <Playing>Playing game {Math.min(POD_GAMES, current.done + 1)} of {POD_GAMES}…</Playing><button onClick={onCancel}>Cancel</button>
             </div>
-          ) : !current?.stats && (
+          ) : (!current?.stats || current.old) && (
             <button className="primary wide" disabled={!playable || !ready} onClick={() => onStart(key, entries)}>
-              {own.length && !ready && !empty.length ? 'Playtesting decks…' : 'Start simulation'}
+              {own.length && !ready && !empty.length ? 'Playtesting decks…' : current?.old ? 'Simulate again' : 'Start simulation'}
             </button>
           )}
+          {current?.old && <p className="quiet">This result is from before the last app update.</p>}
           <button className="wide" disabled={!playable} onClick={() => void watch()}>Watch one game</button>
           {(current?.failed || failed) && <p className="banner bad" role="alert">{bots ? "The bots' decks could not be loaded. Check your connection and try again." : 'The simulation stopped. Please try again.'}</p>}
           {current?.stats && <Result stats={current.stats} rows={rows(current.stats)} />}

@@ -151,6 +151,7 @@ Auf der Games-Seite steht ab drei eingetragenen Partien die simulierte Siegquote
 Beim Öffnen rechnet die App nichts neu. Mit zwölf Decks stehen alle Punkte nach etwa 0,45 Sekunden da, vorher waren es 5 (Chromium, Prozessor auf ein Viertel gedrosselt).
 - `src/data/results.ts`: speichert die Testpartien je Deckliste und Pod-Größe auf dem Gerät, `deckvergleich-sims-v1` für die Punkte und `deckvergleich-pace-v2` für Bracket und Tischpartien. Zwölf Decks brauchen rund 20 KB. Ist der Speicher voll, fallen diese Ergebnisse weg, die Decks bleiben.
 - Gerechnet wird nur, wenn eine Liste neu oder geändert ist oder sich die Pod-Größe ändert.
+- Auch „Simulate“ (`deckvergleich-tables-v1`), „Best and weakest cards“ und „Cards to try“ (`deckvergleich-cards-v1`) stehen nach dem Schließen der App noch da. Nach einem Update bieten sie an, neu zu rechnen.
 - Nach einem Update mit anderen Karten oder Regeln bleiben die alten Ergebnisse stehen, und die Deckliste weist darauf hin. „Refresh“ spielt alle Testpartien neu und nennt Decks, deren Punkte sich ändern. Ohne Update kommt dasselbe heraus, denn die Partien sind bei gleicher Liste immer gleich gemischt.
 - `src/data/worker.ts`: verteilt die Decks auf bis zu vier Worker, ein Prozessorkern bleibt für die Oberfläche frei. Worauf jemand wartet (Kartentausch, Starthand), kommt vor den übrigen Decks.
 - `cards.json` hat eine Karte je Zeile, Basic Lands und beliebte Karten zuerst. `CardIndex` liest nur so weit, bis alle Karten der Decks gefunden sind, und packt nur diese aus. Jeder Name gehört dort nur einer Karte.
