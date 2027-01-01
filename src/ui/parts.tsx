@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AxisKey } from '../analysis/weights';
+import { costSymbols } from '../data/manaCost';
+import type { Card } from '../types';
 
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -17,6 +19,24 @@ export function Pips({ colors }: { colors: string }) {
   return (
     <span className="pips" role="img" aria-label={[...colors].map((c) => COLOR_NAMES[c]).join(', ')}>
       {[...colors].map((c) => <i key={c} className={`pip pip-${c.toLowerCase()} sym sym-${c.toLowerCase()}`} />)}
+    </span>
+  );
+}
+
+const spoken = (x: string) => x.split('/').map((p) => COLOR_NAMES[p]?.toLowerCase() ?? (p === 'P' ? 'Phyrexian' : p === 'S' ? 'snow' : p)).join(' or ');
+
+/** Die Manakosten einer Karte, gezeichnet wie auf der Karte. */
+export function Cost({ card }: { card: Card }) {
+  const symbols = costSymbols(card);
+  if (!symbols.length) return null;
+  return (
+    <span className="pips manacost" role="img" aria-label={`Costs ${symbols.map(spoken).join(', ')}`}>
+      {symbols.map((x, i) => {
+        const [a, b] = x.split('/').map((p) => p.toLowerCase());
+        const glyph = (p: string) => (/^[wubrgcps]$/.test(p) ? <i className={`sym sym-${p}`} /> : <b>{p.toUpperCase()}</b>);
+        if (b === 'p') return <span key={i} className={`pip pip-${a}`}>{glyph('p')}</span>;
+        return b ? <span key={i} className={`pip half half-${a} to-${b}`}>{glyph(a)}{glyph(b)}</span> : <span key={i} className={`pip pip-${/^[wubrg]$/.test(a) ? a : 'c'}`}>{glyph(a)}</span>;
+      })}
     </span>
   );
 }
@@ -75,13 +95,13 @@ function CardView({ name, onClose }: { name: string; onClose: () => void }) {
 }
 
 /** Kartennamen, die sich antippen lassen. */
-export function CardNames({ names, sep = ' · ' }: { names: string[]; sep?: string }) {
+export function CardNames({ names, sep = ' · ', label }: { names: string[]; sep?: string; label?: string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
       {names.map((n, i) => (
         // Das Trennzeichen steht im Knopf, sonst rutscht es beim Umbruch an den Anfang der nächsten Zeile.
-        <span key={n}><button type="button" className="cardname" onClick={() => setOpen(n)}><span>{n}</span>{i < names.length - 1 && <i aria-hidden="true">{sep.trimEnd().replace(' ', '\u00a0')}</i>}</button>{' '}</span>
+        <span key={n}><button type="button" className="cardname" onClick={() => setOpen(n)}><span>{label ?? n}</span>{i < names.length - 1 && <i aria-hidden="true">{sep.trimEnd().replace(' ', '\u00a0')}</i>}</button>{' '}</span>
       ))}
       {open !== null && <CardView name={open} onClose={() => setOpen(null)} />}
     </>

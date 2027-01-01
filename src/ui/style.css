@@ -86,6 +86,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .sym-decks::before { content: '\e9cb'; } .sym-pod::before { content: '\e987'; } .sym-games::before { content: '\e936'; } .sym-settings::before { content: '\e9be'; }
 .sym-tempo::before { content: '\e953'; } .sym-consistency::before { content: '\e622'; } .sym-cards::before { content: '\e9ca'; }
 .sym-wins::before { content: '\e903'; } .sym-interaction::before { content: '\e621'; } .sym-power::before { content: '\ea77'; }
+.sym-p::before { content: '\e618'; } .sym-s::before { content: '\e619'; }
+.sym-t-creature::before { content: '\e61f'; } .sym-t-planeswalker::before { content: '\e628'; } .sym-t-battle::before { content: '\e9d1'; } .sym-t-sorcery::before { content: '\e624'; }
+.sym-t-instant::before { content: '\e621'; } .sym-t-artifact::before { content: '\e61e'; } .sym-t-enchantment::before { content: '\e620'; } .sym-t-land::before { content: '\e622'; }
 .sym-stax::before { content: '\ea5e'; } .sym-bracket::before { content: '\e9c6'; }
 .pips { display: inline-flex; gap: 3px; flex: none; }
 .pip { width: 1.3em; height: 1.3em; line-height: 1.3em; border-radius: 50%; color: #14100c; box-shadow: -1px 1.5px 0 #14100c; }
@@ -97,6 +100,17 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .frame { display: block; padding: 5px; border-radius: 7px; background: var(--frame); }
 .plate { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: .6rem; min-height: 2.1rem; padding: .1rem .7rem; border-radius: 9px / 50%; background: var(--plate); box-shadow: 0 0 0 1px #0b0a0a, inset 0 1px 0 #ffffffb0, inset 0 -2px 0 #00000026; }
 .plate h1, .plate h2, .plate strong { min-width: 0; font-family: var(--title); font-weight: 600; font-size: 1.45rem; line-height: 1.1; overflow-wrap: anywhere; }
+.manacost { gap: 2px; }
+.manacost .pip { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; line-height: 1; font-size: .875rem; box-shadow: -1px 1px 0 #0009; }
+.manacost .pip > .sym { font-size: .92em; }
+.manacost .pip > b { font-size: .95em; line-height: 1; }
+.half { --a: #ccc2c0; --b: #ccc2c0; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); }
+.half > * { grid-area: 1 / 1; }
+.manacost .pip.half > * { font-size: .52em; }
+.manacost .pip > .sym-p { font-size: 1.15em; }
+.half > :first-child { transform: translate(-42%, -42%); } .half > :last-child { transform: translate(42%, 42%); }
+.half-w { --a: #fffbd5; } .half-u { --a: #aae0fa; } .half-b { --a: #cbc2bf; } .half-r { --a: #f9aa8f; } .half-g { --a: #9bd3ae; }
+.to-w { --b: #fffbd5; } .to-u { --b: #aae0fa; } .to-b { --b: #cbc2bf; } .to-r { --b: #f9aa8f; } .to-g { --b: #9bd3ae; }
 .plate .pips { font-size: .95rem; }
 .plate.type { min-height: 1.75rem; line-height: 1.2; }
 .rarity-2 { color: #5f7078; } .rarity-3 { color: #94690a; } .rarity-4, .rarity-5 { color: #b53a10; }
@@ -167,6 +181,24 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 details summary h2 { margin: 0; color: var(--ink); }
 details:not(.axis) > summary::after { content: ''; width: .5rem; height: .5rem; margin-left: .6rem; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
 details:not(.axis)[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.decklist { columns: 18rem 2; column-gap: 2rem; }
+.decklist > div { break-inside: avoid-column; margin-bottom: 1rem; }
+.decklist h3 { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 .25rem; }
+.decklist h3 .sym { color: var(--accent); font-size: 1.1rem; }
+.decklist ul { list-style: none; margin: 0; padding: 0; }
+.decklist li { display: grid; grid-template-columns: 1.4rem 1fr auto; align-items: center; gap: .3rem; min-height: 2.1rem; border-top: 1px solid var(--line); line-height: 1.25; }
+.decklist .cardname { padding: .45rem 0; }
+.decklist .cardname span { text-decoration: none; }
+.qty { color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }
+.turns { list-style: none; margin: 0; padding: 0; }
+.turns > li { position: relative; display: grid; grid-template-columns: 2rem 1fr; gap: .75rem; padding-bottom: 1rem; }
+.turns > li:not(:last-child)::before { content: ''; position: absolute; left: calc(1rem - 1px); top: 2rem; bottom: 0; width: 2px; background: var(--line); }
+.turnmark { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #ccc2c0; color: #14100c; box-shadow: -1px 2px 0 #14100c; font-weight: 700; font-variant-numeric: lining-nums; }
+.turns ul { list-style: none; margin: 0; padding: .2rem 0 0; }
+.turns p { margin: .2rem 0 0; }
+.turns .dealt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; font-size: .9rem; color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }
+.turnmark.won { background: var(--gold); }
+.dealt .meter { height: .35rem; }
 .readout { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 .columns { display: flex; margin: 0 0 .5rem; }
 .columns button { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: .8125rem; color: var(--quiet); font-variant-numeric: lining-nums tabular-nums; }

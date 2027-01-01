@@ -1,4 +1,5 @@
 import type { Card, GcKind } from '../types';
+import { usualCost } from '../data/manaCost';
 import { readSpells, readStar, readTeam, readWalk } from './triggers';
 import { staxLevel } from './stax';
 
@@ -98,6 +99,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     type: frontType,
     ci: (raw.color_identity ?? []).join(''),
   };
+  const printed = cost.split(' // ')[0];
+  if (!isLand && printed !== usualCost(mv, c.pips)) c.cost = printed;
   if (faces.length && raw.name.includes(' // ')) c.alt = faces.map((f) => f.name);
   const power = Number(raw.power ?? front?.power);
   if (isCreature) c.power = Number.isFinite(power) ? power : 2;

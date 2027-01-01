@@ -17,6 +17,8 @@ import { CardImpact } from './CardImpact';
 import type { Impacts } from '../analysis/cardImpact';
 import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
+import { CardList } from './CardList';
+import { TestGame } from './TestGame';
 
 const strengthText = (x: number | null) =>
   x === null ? 'There is no strength data for this commander.'
@@ -109,9 +111,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
         {a.scaling.length > 0 && <p>Stronger with more players: <CardNames names={a.scaling} sep=", " /></p>}
         <details>
           <summary>A typical test game</summary>
-          <ol className="plain">
-            {a.sim.example.map((t) => <li key={t.turn}><strong>Turn {t.turn}</strong><br />{t.events.join('. ') || 'Nothing'}</li>)}
-          </ol>
+          <TestGame turns={a.sim.example} />
         </details>
         <details>
           <summary>How this deck was tested</summary>
@@ -128,6 +128,8 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
       </section>
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
+
+      <CardList commanders={resolved.commanders} list={resolved.cards} />
 
       <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ id })} />
 

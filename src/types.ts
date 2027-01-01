@@ -132,6 +132,8 @@ export interface Card {
   mv: number;
   /** Farbige Manasymbole, z. B. "UU". */
   pips: string;
+  /** Gedruckte Kosten, nur wenn sie sich nicht aus `mv` und `pips` ergeben (X, Hybrid, Phyrexian, ohne Kosten). */
+  cost?: string;
   type: string;
   /** Farbidentität, z. B. "WU". */
   ci: string;

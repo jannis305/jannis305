@@ -48,7 +48,8 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 ## Aussehen
 Ein Deck sieht aus wie eine Magic-Karte: Rahmen in den Farben des Commanders, Punkte als Power/Toughness-Box.
 - `src/ui/magic.ts`: Farben und ihre gedruckte Reihenfolge, Rahmenverläufe.
-- `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (5 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen. In Grenze und Alegreya Sans sind gleich hohe Ziffern (`lnum`) fest eingestellt, weil das Deckbild (`src/ui/cardImage.ts`) sie sonst nicht nutzen kann.
+- `src/data/manaCost.ts`: Manakosten als Symbole und die Deckliste nach Kartentypen. In `cards.json` steht `cost` nur, wenn sich die gedruckten Kosten nicht aus `mv` und `pips` ergeben (X, Hybrid, Phyrexian, ohne Kosten).
+- `src/ui/fonts/`: Schriften und Symbole, Lizenzen in `LICENSES.txt`. `symbols.woff2` enthält nur die benutzten Zeichen der Schrift „Mana“ (7 statt 187 KB). Für ein neues Zeichen mit `pyftsubset mana.ttf --unicodes=… --flavor=woff2` neu erzeugen und in `style.css` eintragen. In Grenze und Alegreya Sans sind gleich hohe Ziffern (`lnum`) fest eingestellt, weil das Deckbild (`src/ui/cardImage.ts`) sie sonst nicht nutzen kann.
 - Keine Schriften, Logos oder Bilder von Wizards verwenden. Der Hinweis auf die Fan Content Policy steht unten in den Settings und muss bleiben.
 
 ## Spieler und Deckwechsel

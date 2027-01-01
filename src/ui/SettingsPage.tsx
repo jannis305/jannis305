@@ -37,6 +37,7 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
   /** Regler gelten sofort. Nur die obersten Beträge, Zurücksetzen und Profile fragen nach. */
   const setNow = (p: Partial<Settings>) => { onChange({ settings: { ...live, ...p } }); setDraft((d) => d && { ...d, ...p }); };
   const share = normalizeAxes(s.axes);
+  const tuned = FINES.filter((k) => s.fine[k] !== 1);
   const ready = views.filter((v) => v.analysis);
   const preview = ready.find((v) => v.saved.id === previewId) ?? ready[0];
   const profileName = name.trim();
@@ -81,9 +82,12 @@ export function SettingsPage({ state, views, dataDate, onChange }: {
       </section>
 
       <section>
-        <h2>Fine-tuning</h2>
-        {FINES.map((k) => <Slider key={k} label={FINE_LABELS[k]} shown={factor(s.fine[k])} value={s.fine[k]} max={2} step={0.1}
-          onChange={(x) => setNow({ fine: { ...s.fine, [k]: x } })} />)}
+        <details>
+          <summary><h2>Fine-tuning</h2></summary>
+          <p className="quiet">{tuned.length ? `Changed: ${tuned.map((k) => `${FINE_LABELS[k]} ${factor(s.fine[k])}`).join(', ')}` : 'How much single card groups count, such as removal or tutors.'}</p>
+          {FINES.map((k) => <Slider key={k} label={FINE_LABELS[k]} shown={factor(s.fine[k])} value={s.fine[k]} max={2} step={0.1}
+            onChange={(x) => setNow({ fine: { ...s.fine, [k]: x } })} />)}
+        </details>
       </section>
 
       <section>

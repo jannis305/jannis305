@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Mana } from '../analysis/score';
 import type { DeckCard } from '../types';
-import { Pips } from './parts';
+import { CardNames, Pips } from './parts';
 
 const NAMES: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 const cards = (n: number) => `${n} ${n === 1 ? 'card' : 'cards'}`;
@@ -24,7 +24,7 @@ export function ManaSection({ mana, avgMv, list }: { mana: Mana; avgMv: number; 
           </button>
         ))}
       </div>
-      <p className="quiet">{names.length ? names.join(' · ') : 'Mana curve without lands. Tap a column for its cards.'}</p>
+      <p className="quiet">{names.length ? <CardNames names={names} /> : 'Mana curve without lands. Tap a column for its cards.'}</p>
 
       {mana.colors.length > 0 && (
         <ul className="sources">
