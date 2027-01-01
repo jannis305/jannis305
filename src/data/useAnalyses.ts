@@ -32,6 +32,12 @@ export function resolveSaved(d: Pick<SavedDeck, 'text' | 'commanders'>, index: C
   return chosen.length ? { ...r, commanders: chosen, guessed: false } : r;
 }
 
+/** Stehen in beiden dieselben Karten? */
+export function sameList(a: Pick<SavedDeck, 'text' | 'commanders'>, b: Pick<SavedDeck, 'text' | 'commanders'>, index: CardIndex): boolean {
+  const [x, y] = [a, b].map((d) => { const r = resolveSaved(d, index); return listKey({ name: '', commanders: r.commanders, main: r.cards, combos: [] }); });
+  return x === y;
+}
+
 export const deckOf = (name: string, r: Resolved, combos: ComboIndex): Deck => ({
   name, commanders: r.commanders, main: r.cards, combos: combos.find(r.cards.map((c) => c.card), r.commanders),
 });

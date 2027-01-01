@@ -83,6 +83,8 @@ export class CardIndex {
     const i = this.byName.get(k) ?? this.byName.get(k.split(' / ')[0]);
     return i === undefined ? undefined : this.at(i);
   }
+  /** Alle Hauptnamen. */
+  names(): Iterable<string> { this.line(''); return this.printed.keys(); }
   /** Karten, deren Hauptname einen Rang unter 9 bekommt, in der Reihenfolge der Datei. */
   search(rank: (name: string) => number): [number, Card][] {
     this.line('');

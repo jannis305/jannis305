@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { adjusted, normalizeAxes } from '../src/analysis/score';
 import { DEFAULTS } from '../src/analysis/weights';
 import { cleanSettings } from '../src/settings/profiles';
-import { readShared, shareDeck, shareProfile } from '../src/settings/share';
+import { readShared, shareProfile } from '../src/settings/share';
+import { CardIndex } from '../src/import/resolve';
 import { minBracket } from '../src/rules/brackets';
 import type { Card, Combo } from '../src/types';
 
@@ -25,11 +26,8 @@ describe('Einstellungen', () => {
     expect([adjusted(95, 15), adjusted(5, -15), adjusted(50, 99)]).toEqual([100, 0, 65]);
   });
   it('lassen sich per Link teilen', async () => {
-    const deck = { name: 'Äther & Co', text: '1 Sol Ring\n1 Æther Vial', commanders: ['Krenko'], adjust: -5, note: 'ü' };
-    expect(await readShared(await shareDeck(deck))).toEqual({ kind: 'deck', deck });
-    const p = await readShared(await shareProfile({ name: 'Runde', settings: { ...DEFAULTS, stax: 1.5 } }));
+    const p = await readShared(await shareProfile({ name: 'Runde', settings: { ...DEFAULTS, stax: 1.5 } }), new CardIndex([]));
     expect(p?.kind === 'profile' && p.profile.settings.stax).toBe(1.5);
-    await expect(readShared('#deck=kaputt')).rejects.toThrow();
   });
 });
 

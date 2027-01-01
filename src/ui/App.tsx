@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardIndex } from '../import/resolve';
 import { ComboIndex, type ComboFile } from '../data/combos';
-import { change, cleanPod, load, save, withPlayer, type SavedDeck, type State } from '../data/store';
-import { POD } from '../analysis/weights';
-import { impactOf, knownTests, suggestFor, testHand, tryList, useAnalyses } from '../data/useAnalyses';
+import { change, cleanPod, load, putDeck, save, sortShared, takeShared, type SavedDeck, type State } from '../data/store';
+import { impactOf, knownTests, sameList, suggestFor, testHand, tryList, useAnalyses } from '../data/useAnalyses';
 import { usePodSim } from '../data/usePodSim';
 import { readShared, type Shared } from '../settings/share';
 import { DeckEditor } from './DeckEditor';
 import { DeckPage } from './DeckPage';
 import { DeckList } from './DeckList';
 import { GamesPage } from './GamesPage';
+import { Incoming } from './Incoming';
 import { LifeSetup } from './LifeSetup';
 import { LifeTable } from './LifeTable';
 import { loadLife, saveLife, type LifeGame } from '../life/lifeGame';
@@ -31,7 +31,7 @@ export function App() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ deck: SavedDeck | null; playerId?: string } | null>(null);
-  const [incoming, setIncoming] = useState<Shared | null>(null);
+  const [incoming, setIncoming] = useState<(Shared & { hash: string }) | null>(null);
   const [storageFull, setStorageFull] = useState(false);
   // Eine laufende Partie geht nach dem Neuladen genau dort weiter.
   const [life, setLife] = useState<LifeGame | null>(loadLife);
@@ -64,32 +64,30 @@ export function App() {
   useScroll([tab, open, seating, Boolean(editing), playing].join(), [tab !== 'decks', open, seating, editing, playing].filter(Boolean).length);
   useEffect(() => { saveLife(life); }, [life]);
 
+  /** Liest einen geteilten Link und fragt, ob er übernommen werden soll. Sagt, ob das ging. */
+  const receive = useCallback(async (hash: string) => {
+    try {
+      const s = index && await readShared(hash, index);
+      if (s) { setIncoming({ ...s, hash }); setError(''); scrollTo(0, 0); }
+      return Boolean(s);
+    } catch { setError('The shared link is incomplete or damaged.'); return false; }
+  }, [index]);
   useEffect(() => {
+    if (!index) return;
     const read = () => {
-      readShared(location.hash)
-        .then((s) => { if (s) setIncoming(s); })
-        .catch(() => setError('The shared link is incomplete or damaged.'))
-        .finally(() => { if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); });
+      void receive(location.hash);
+      if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
     };
     read();
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
-  }, []);
+  }, [index, receive]);
 
   const patchDeck = useCallback((id: string, patch: Partial<SavedDeck>) =>
     setState((s) => ({ ...s, decks: s.decks.map((d) => (d.id === id ? change(d, patch) : d)) })), []);
   const { views, refreshing, refresh } = useAnalyses(state.decks, index, combos, state.settings, state.podSize);
 
-  /** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
-  const store = (d: SavedDeck, player: string) => setState((s) => {
-    const { players, id: playerId } = withPlayer(s.players, player);
-    const deck = { ...d, playerId };
-    const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? change(x, deck) : x)) : [...s.decks, deck];
-    // Neue Decks setzen sich nur dazu, wenn der Spieler noch keines gewählt hat.
-    const seated = playerId && s.pod.some((id) => id !== d.id && s.decks.find((x) => x.id === id)?.playerId === playerId);
-    const pod = s.pod.includes(d.id) || seated || s.pod.length >= POD.max ? s.pod : [...s.pod, d.id];
-    return { ...s, players, decks, pod: cleanPod(pod, decks) };
-  });
+  const store = (d: SavedDeck, player: string) => setState((s) => putDeck(s, d, player));
   const renamePlayer = (id: string, name: string) => setState((s) => ({ ...s, players: s.players.map((p) => (p.id === id ? { ...p, name } : p)) }));
   const removePlayer = (id: string) => setState((s) => ({
     ...s, players: s.players.filter((p) => p.id !== id),
@@ -99,13 +97,14 @@ export function App() {
     setState((s) => ({ ...s, decks: s.decks.filter((d) => d.id !== id), pod: s.pod.filter((x) => x !== id) }));
     setOpen(null);
   };
+  const arrivals = useMemo(() => (incoming?.kind === 'decks' && index ? sortShared(state, incoming.decks, (a, b) => sameList(a, b, index)) : []), [incoming, index, state]);
   const accept = () => {
-    if (incoming?.kind === 'deck') {
-      const id = crypto.randomUUID();
-      const { player = '', ...deck } = incoming.deck;
-      store({ id, ...deck }, player);
+    if (incoming?.kind === 'decks') {
+      const taken = arrivals.map((a) => ({ ...a, id: a.have?.id ?? crypto.randomUUID() }));
+      setState((s) => takeShared(s, taken));
       setTab('decks');
-      setOpen(id);
+      setFilter('');
+      setOpen(taken.length === 1 ? taken[0].id : null);
     } else if (incoming?.kind === 'profile') {
       const p = incoming.profile;
       setState((s) => ({ ...s, settings: p.settings, profiles: [...s.profiles.filter((x) => x.name !== p.name), p] }));
@@ -122,7 +121,7 @@ export function App() {
   const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
   if (editing && index) {
-    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }}
+    page = <DeckEditor index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }} onLink={(hash) => void receive(hash).then((ok) => { if (ok) setEditing(null); })}
       onCancel={() => leave(() => setEditing(null))}
       onSave={(d, player) => { store(d, player); setEditing(null); setTab('decks'); setOpen(d.id); }} />;
   } else if (seating) {
@@ -145,7 +144,8 @@ export function App() {
       onLog={(g) => setState((s) => ({ ...s, games: [...s.games, g] }))} />;
   } else {
     page = <DeckList gap={state.settings.ok} filter={filter} onFilter={setFilter} views={views} refreshing={refreshing} onRefresh={refresh} players={state.players} ready={Boolean(index)} hasDecks={state.decks.length > 0} art={state.art} onOpen={setOpen}
-      onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer} />;
+      onAdd={(playerId) => setEditing({ deck: null, playerId })} onRename={renamePlayer} onRemovePlayer={removePlayer}
+      index={index} />;
   }
 
   return (
@@ -153,17 +153,7 @@ export function App() {
       <main>
         {error && <p className="banner bad" role="alert">{error}</p>}
         {storageFull && <p className="banner bad" role="alert">Your browser is not saving anything. Your decks will be gone once you close this page.</p>}
-        {incoming && (
-          <div className="banner" role="alert">
-            <p>{incoming.kind === 'deck'
-              ? `Add shared deck “${incoming.deck.name}”${incoming.deck.player ? ` by ${incoming.deck.player}` : ''} to your decks?`
-              : `Use shared preset “${incoming.profile.name}”? It replaces your current weights.`}</p>
-            <div className="row">
-              <button className="primary" onClick={accept}>{incoming.kind === 'deck' ? 'Add' : 'Use'}</button>
-              <button onClick={() => setIncoming(null)}>Discard</button>
-            </div>
-          </div>
-        )}
+        {incoming && (incoming.kind === 'profile' || arrivals.length > 0) && <Incoming shared={incoming} link={location.origin + location.pathname + incoming.hash} arrivals={arrivals} onAccept={accept} onDiscard={() => setIncoming(null)} />}
         {page}
       </main>
       <nav aria-label="Sections">

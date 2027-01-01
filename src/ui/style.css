@@ -414,9 +414,13 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .page > .row [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: #1c1608; font-weight: 700; }
 .page > details { margin-top: .5rem; }
 .ask { width: min(22rem, calc(100vw - 2rem)); padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--card); color: var(--ink); }
+.sharing { margin: 0 0 1rem; }
 .ask::backdrop { background: #000b; }
 .ask h2 { margin: 0 0 1rem; }
 .ask .row { justify-content: flex-end; }
+.qr { width: min(30rem, calc(100vw - 1rem)); padding: 1rem; }
+.qr h2 { overflow-wrap: anywhere; }
+.qr svg { display: block; width: 100%; height: auto; max-height: calc(100dvh - 13rem); border-radius: .4rem; }
 .menu { width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border-radius: .9rem; }
 .menu::backdrop { background: #000b; }
 .menu > button, .choices > button { width: 100%; }

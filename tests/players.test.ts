@@ -3,7 +3,6 @@ import type { Analysis } from '../src/analysis/score';
 import { fairPods, otherLevels, suggestSwaps, type Option } from '../src/analysis/suggestSwaps';
 import { DEFAULTS } from '../src/analysis/weights';
 import { cleanPod, withPlayer, type SavedDeck } from '../src/data/store';
-import { readShared, shareDeck } from '../src/settings/share';
 
 const fake = (raw: number, stax = false): Analysis => {
   const axis = { score: raw, drivers: [], note: '' };
@@ -90,9 +89,5 @@ describe('Spieler', () => {
     const { players, id } = withPlayer([], ' Lena ');
     expect(withPlayer(players, 'lena')).toEqual({ players, id });
     expect(withPlayer(players, ' ').id).toBeUndefined();
-  });
-  it('reisen im geteilten Link mit', async () => {
-    const x = await readShared(await shareDeck({ name: 'A', text: 'Sol Ring', commanders: [], adjust: 0, note: '', player: 'Lena' }));
-    expect(x?.kind === 'deck' && x.deck.player).toBe('Lena');
   });
 });

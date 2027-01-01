@@ -4,7 +4,10 @@ import type { Player } from '../data/store';
 import type { DeckView, Refresh } from '../data/useAnalyses';
 import { frame, identity, winRange } from './magic';
 import { credit, Picture, useArt, type Artwork } from './art';
-import { Pips, Playing } from './parts';
+import { Pips, Playing, ShareButton } from './parts';
+import { QrButton } from './QrCode';
+import { shareDecks } from '../settings/share';
+import type { CardIndex } from '../import/resolve';
 
 function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artwork>; onOpen: (id: string) => void }) {
   return (
@@ -65,19 +68,20 @@ function Ranking({ views, players, art, gap, onOpen }: { views: DeckView[]; play
   );
 }
 
-function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRemove }: {
+function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRemove, index }: {
   player: Player; views: DeckView[]; art: Map<string, Artwork>; taken: (name: string) => boolean; onOpen: (id: string) => void;
-  onAdd: () => void; onRename: (name: string) => void; onRemove: () => void;
+  onAdd: () => void; onRename: (name: string) => void; onRemove: () => void; index: CardIndex | null;
 }) {
   const [edit, setEdit] = useState(false);
   const [name, setName] = useState(player.name);
   const clean = name.trim();
+  const outgoing = () => views.map((v) => ({ ...v.saved, player: player.name, resolved: v.resolved }));
   return (
     <section className="player">
       <div className="top">
         <h2>{player.name}</h2>
         <span className="row">
-          <button aria-expanded={edit} onClick={() => { setEdit(!edit); setName(player.name); }}>{edit ? 'Close' : 'Edit'}</button>
+          <button aria-expanded={edit} onClick={() => { setEdit(!edit); setName(player.name); }}>{edit ? 'Close' : 'More'}</button>
           <button aria-label={`Add deck for ${player.name}`} onClick={onAdd}>Add deck</button>
         </span>
       </div>
@@ -88,6 +92,12 @@ function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRem
           <button type="button" className="danger" onClick={onRemove}>Remove player</button>
           <small>{taken(clean) ? 'This name already exists.' : 'Removing a player keeps their decks.'}</small>
         </form>
+      )}
+      {edit && index && views.length > 0 && (
+        <div className="row sharing">
+          <ShareButton label={views.length > 1 ? `Share all ${views.length} decks` : 'Share deck'} title={`Decks by ${player.name}`} link={() => shareDecks(outgoing(), index)} />
+          <QrButton decks={outgoing} index={index} />
+        </div>
       )}
       {views.length ? <Rows views={views} art={art} onOpen={onOpen} /> : <p className="quiet">No decks yet.</p>}
     </section>
@@ -115,13 +125,13 @@ function useRefresh(views: DeckView[], refreshing: Refresh | null, onRefresh: ()
   return { says, button: <button disabled={Boolean(refreshing) || !views.some((v) => v.analysis)} onClick={() => void go()}>{refreshing ? 'Refreshing…' : 'Refresh'}</button> };
 }
 
-export function DeckList({ filter, onFilter, gap, views, refreshing, onRefresh, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
+export function DeckList({ filter, onFilter, gap, views, refreshing, onRefresh, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer, index }: {
   /** Spieler-ID, 'none' für Decks ohne Spieler, 'rank' für die Rangliste oder '' für alle. */
   filter: string; onFilter: (f: string) => void;
   /** Ab diesem Abstand passen zwei Decks nicht mehr gut zusammen. */
   gap: number;
   views: DeckView[]; refreshing: Refresh | null; onRefresh: () => Promise<void>; players: Player[]; ready: boolean; hasDecks: boolean; art: boolean; onOpen: (id: string) => void;
-  onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void;
+  onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void; index: CardIndex | null;
 }) {
   const art = useArt(showArt, views.flatMap((v) => v.resolved.commanders));
   const refresh = useRefresh(views, refreshing, onRefresh);
@@ -165,7 +175,7 @@ export function DeckList({ filter, onFilter, gap, views, refreshing, onRefresh, 
       {ready && active !== 'rank' && players.filter((p) => !active || p.id === active).map((p) => (
         <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)} art={art}
           taken={(n) => players.some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())}
-          onOpen={onOpen} onAdd={() => onAdd(p.id)} onRename={(n) => onRename(p.id, n)} onRemove={() => onRemovePlayer(p.id)} />
+          onOpen={onOpen} onAdd={() => onAdd(p.id)} onRename={(n) => onRename(p.id, n)} onRemove={() => onRemovePlayer(p.id)} index={index} />
       ))}
       {loose.length > 0 && (!active || active === 'none') && (
         <section className="player">

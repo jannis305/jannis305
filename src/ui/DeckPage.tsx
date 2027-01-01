@@ -6,7 +6,8 @@ import { AXES, AXIS_LABELS, countChanges, DEFAULTS, MAX_ADJUST, type Settings } 
 import { BRACKET_NAMES, EARLY_LIMIT, EXPECTED_TURN, type BracketResult, type Pace } from '../rules/brackets';
 import type { SavedDeck } from '../data/store';
 import { resolveSaved, type DeckView, type knownTests } from '../data/useAnalyses';
-import { shareDeck } from '../settings/share';
+import { QrButton } from './QrCode';
+import { shareDecks } from '../settings/share';
 import { credit, Picture, useArt } from './art';
 import { drawCard } from './cardImage';
 import { frame, identity } from './magic';
@@ -233,7 +234,8 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
 
       <div className="row">
         <button onClick={onEdit}>Edit list</button>
-        <ShareButton label="Share deck" title={saved.name} link={() => shareDeck({ ...saved, player })} />
+        <ShareButton label="Share deck" title={saved.name} link={() => shareDecks([{ ...saved, player, resolved }], index)} />
+        <QrButton decks={() => [{ ...saved, player, resolved }]} index={index} />
         <ImageButton label="Share as image" name={saved.name} draw={image} />
         {confirm
           ? <><button className="danger" onClick={onDelete}>Delete for good</button><button onClick={() => setConfirm(false)}>Keep</button></>

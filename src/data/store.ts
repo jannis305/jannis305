@@ -2,6 +2,7 @@ import { cleanGames, type Game } from '../analysis/gameLog';
 import { MAX_ADJUST, POD, type Settings } from '../analysis/weights';
 import { dropResults } from './results';
 import { cleanSettings, type Profile } from '../settings/profiles';
+import type { SharedDeck } from '../settings/share';
 
 export interface Player { id: string; name: string }
 export interface SavedDeck {
@@ -87,3 +88,29 @@ export function change(d: SavedDeck, patch: Partial<SavedDeck>): SavedDeck {
   const same = next.text.trim() === d.text.trim() && next.commanders.join('|') === d.commanders.join('|');
   return same ? next : { ...next, before: { text: d.text, commanders: d.commanders } };
 }
+
+/** Speichert ein Deck beim genannten Spieler. Neue Spieler werden angelegt. */
+export function putDeck(s: State, d: SavedDeck, player: string): State {
+  const { players, id: playerId } = withPlayer(s.players, player);
+  const deck = { ...d, playerId };
+  const decks = s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? change(x, deck) : x)) : [...s.decks, deck];
+  // Neue Decks setzen sich nur dazu, wenn der Spieler noch keines gewählt hat.
+  const seated = playerId && s.pod.some((id) => id !== d.id && s.decks.find((x) => x.id === id)?.playerId === playerId);
+  const pod = s.pod.includes(d.id) || seated || s.pod.length >= POD.max ? s.pod : [...s.pod, d.id];
+  return { ...s, players, decks, pod: cleanPod(pod, decks) };
+}
+
+/** Was mit einem geteilten Deck passiert: neu anlegen, die Liste eines vorhandenen erneuern oder nichts. */
+export interface Arrival { deck: SharedDeck; have?: SavedDeck; kind: 'new' | 'changed' | 'same' }
+/** Dasselbe Deck erkennt die App an Spieler und Namen, ein umbenanntes an der Liste. */
+export function sortShared(s: State, decks: SharedDeck[], same: (a: SavedDeck, b: SharedDeck) => boolean): Arrival[] {
+  const low = (x = '') => x.trim().toLowerCase();
+  return decks.map((deck) => {
+    const own = s.decks.filter((d) => low(s.players.find((p) => p.id === d.playerId)?.name) === low(deck.player));
+    const have = own.find((d) => low(d.name) === low(deck.name)) ?? own.find((d) => same(d, deck));
+    return { deck, have, kind: !have ? 'new' : same(have, deck) ? 'same' : 'changed' };
+  });
+}
+/** Übernimmt geteilte Decks. Korrektur und Notiz an vorhandenen Decks bleiben die eigenen. */
+export const takeShared = (s: State, arrivals: (Arrival & { id: string })[]): State => arrivals.reduce((now, { deck: { player = '', ...deck }, have, kind, id }) =>
+  (kind === 'same' ? now : putDeck(now, have ? { ...have, text: deck.text, commanders: deck.commanders } : { id, ...deck }, player)), s);

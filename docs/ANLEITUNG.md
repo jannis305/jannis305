@@ -188,6 +188,14 @@ Aus, bis es jemand auf der Deckseite oder in den Einstellungen einschaltet (`art
 
 „Share as image“ zeichnet das Deck als Karte (PNG) und öffnet auf dem Handy das Teilen-Menü, am Computer wird es gespeichert. Unterstrichene Kartennamen zeigen beim Antippen das Kartenbild. Es kommt erst dann von Scryfall und braucht Internet.
 
+## Decks teilen
+„Share deck“ und „QR code“ stehen auf der Deckseite, für alle Decks eines Spielers in der Deckliste unter „More“. Das andere Handy fragt nach, bevor etwas gespeichert wird: Neue Decks kommen dazu, bei vorhandenen (gleicher Spieler und Name, oder gleiche Karten) wird nur die Liste erneuert, eigene Korrektur und Notiz bleiben. Die vorige Liste lässt sich auf der Deckseite zurückholen.
+
+- Ein Deck braucht rund 450 Zeichen: Der Link enthält je Karte eine Kennung aus drei Byte, die nur vom Kartennamen abhängt (`src/settings/share.ts`). Alte Links (`#deck=`) gehen weiter.
+- Alles steckt im Teil hinter dem `#`. Der geht nicht an den Server.
+- Passen die Decks nicht in einen QR-Code, zeigt die App mehrere nacheinander (`src/ui/QrCode.tsx`, Bibliothek `uqr`, MIT).
+- Auf dem iPhone öffnet ein Link immer Safari, und die App auf dem Home-Bildschirm hat dort einen eigenen Speicher. Deshalb gibt es im Hinweis „Copy link“: Den Link fügt man in der App unter „Add deck“ ein. Das geht auf jedem Gerät.
+
 ## Ausgewogene Runde finden
 Auf der Pod-Seite unter „Find a fair pod“ wählst du, wer mitspielt. Die App nimmt je Spieler ein gespeichertes Deck und zeigt bis zu drei Runden auf verschiedenen Niveaus. Code: `fairPods` in `src/analysis/suggestSwaps.ts`.
 

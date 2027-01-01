@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { deckName, type CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
+import { sharedPart } from '../settings/share';
 import { Picture, useArt } from './art';
 import { frame, identity } from './magic';
 import { Pips } from './parts';
@@ -11,9 +12,11 @@ const EXAMPLE = `1 Atraxa, Praetors' Voice (2X2) 190
 Arcane Signet
 …`;
 
-export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel, onDirty }: {
+export function DeckEditor({ index, deck, players, playerId, count, art: showArt, onSave, onCancel, onDirty, onLink }: {
   index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
   onSave: (d: SavedDeck, player: string) => void; onCancel: () => void; onDirty: (dirty: boolean) => void;
+  /** Jemand hat statt einer Liste einen geteilten Link eingefügt. */
+  onLink: (hash: string) => void;
 }) {
   const [name, setName] = useState(deck?.name ?? '');
   const owner = players.find((p) => p.id === playerId)?.name ?? '';
@@ -25,6 +28,10 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
   const r = useMemo(() => resolveSaved({ text, commanders: chosen }, index), [text, chosen, index]);
   const total = r.cards.reduce((s, c) => s + c.qty, 0);
   const lands = r.cards.reduce((s, c) => s + (c.card.land ? c.qty : 0), 0);
+  const link = sharedPart(text);
+  const follow = useRef(onLink);
+  useEffect(() => { follow.current = onLink; });
+  useEffect(() => { if (link) follow.current(link); }, [link]);
   const isLink = /^\s*https?:\/\/\S+\s*$/.test(text);
   const banned = r.cards.filter((c) => c.card.banned).map((c) => c.card.name);
   const [first, second] = r.commanders;
@@ -47,10 +54,10 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
         </div>
         {noPaste && <p className="hint" role="status">Nothing to paste, or the browser doesn't allow it. Hold the field below and choose “Paste”.</p>}
         <textarea id="list" value={text} rows={8} spellCheck={false} placeholder={EXAMPLE} onChange={(e) => { setText(e.target.value); setNoPaste(false); }} />
-        <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too.</small>
+        <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too. So do links shared from this app.</small>
       </div>
 
-      {isLink && <p className="banner">Links can't be loaded yet. Please copy the list from the export and paste it here.</p>}
+      {isLink && <p className="banner">This link can't be loaded. Please copy the list from the export and paste it here.</p>}
       {total > 0 && (
         <section>
           {first && (
