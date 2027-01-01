@@ -23,6 +23,13 @@ export function Pips({ colors }: { colors: string }) {
   );
 }
 
+/** Ladeanzeige: Die fünf Manasymbole leuchten der Reihe nach auf. */
+export const Playing = ({ children }: { children: React.ReactNode }) => (
+  <span className="playing" role="status">
+    <span className="pips" aria-hidden="true">{[...'wubrg'].map((c) => <i key={c} className={`pip pip-${c} sym sym-${c}`} />)}</span>{children}
+  </span>
+);
+
 const spoken = (x: string) => x.split('/').map((p) => COLOR_NAMES[p]?.toLowerCase() ?? (p === 'P' ? 'Phyrexian' : p === 'S' ? 'snow' : p)).join(' or ');
 
 /** Die Manakosten einer Karte, gezeichnet wie auf der Karte. */

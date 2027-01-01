@@ -9,7 +9,8 @@ import type { DeckView } from '../data/useAnalyses';
 import { LAST_TURN, winTurns } from '../analysis/simulate';
 import { LogGame } from './LogGame';
 import { PodTable, WinLanes } from './PodTable';
-import { CardNames, Stepper, Symbol } from './parts';
+import { TONES } from './magic';
+import { CardNames, Playing, Stepper, Symbol } from './parts';
 
 const VERDICT: Record<Verdict, [string, string]> = {
   ok: ['Good match', 'These decks are about equally strong.'],
@@ -95,6 +96,8 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
     if (seats.length < 2 || seats.length !== chosen.length) return { result: null, swaps: [], levels: {} as ReturnType<typeof otherLevels> };
     return { result: comparePod(seats, settings), swaps: suggestSwaps(seats, options, settings), levels: otherLevels(seats, options, settings) };
   }, [options, pod, settings, chosen.length]);
+  // Die Tabelle zeigt die Decks in derselben Reihenfolge wie der Tisch.
+  const seats = result ? result.ranking.map((r) => ready[r.index]) : [];
   const loose = views.filter((v) => !v.saved.playerId);
   const withDecks = players.map((p) => ({ p, decks: views.filter((v) => v.saved.playerId === p.id) })).filter((x) => x.decks.length);
   const tested = players.filter((p) => options.some((o) => o.playerId === p.id));
@@ -149,13 +152,18 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
           start={tested.filter((p) => chosen.some((v) => v.saved.playerId === p.id)).map((p) => p.id)} />
       )}
       {views.length > 0 && chosen.length < 2 && <p className="quiet">Choose at least two decks.</p>}
-      {chosen.length >= 2 && !result && <p className="quiet">Playtesting decks…</p>}
+      {chosen.length >= 2 && !result && <p className="quiet"><Playing>Playtesting decks…</Playing></p>}
       {result && (
         <>
           <PodTable result={result} decks={ready} art={art} onOpen={onOpen} owner={(v) => players.find((p) => p.id === v.saved.playerId)?.name ?? ''} />
-          <section className={`verdict ${result.verdict}`} aria-live="polite">
-            <h2>{VERDICT[result.verdict][0]}</h2>
-            <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
+          <section className="mtg verdict" style={TONES[result.verdict]} aria-live="polite">
+            <div className="frame">
+              <div className="plate"><h2>{VERDICT[result.verdict][0]}</h2></div>
+              <div className="text">
+                <p>{VERDICT[result.verdict][1]} The strongest and weakest are {result.spread} points apart.</p>
+                {result.notes.length > 0 && <ul>{result.notes.map((n) => <li key={n.text}>{n.text}</li>)}</ul>}
+              </div>
+            </div>
           </section>
 
         </>
@@ -165,12 +173,6 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
       )}
       {result && (
         <>
-          {result.notes.length > 0 && (
-            <section><h2>What to watch for</h2>
-              <ul className="notes">{result.notes.map((n) => <li key={n.text} className={n.level}>{n.text}</li>)}</ul>
-            </section>
-          )}
-
           <section><h2>Who wins when</h2><WinLanes decks={ready} /></section>
 
           {(swaps.length > 0 || levels.weaker || levels.stronger) && (
@@ -186,26 +188,26 @@ export function PodPage({ art, views, pod, players, settings, size, onSize, onPo
           )}
 
           {result.suggestions.length > 0 && (
-            <section><h2>Or change the list</h2>{result.suggestions.map((s) => <div key={s.lead}><p>{s.lead}</p>{s.names.length > 0 && <><p><CardNames names={s.names} /></p><p className="quiet">{s.tail}</p></>}</div>)}</section>
+            <section><h2>{swaps.length || levels.weaker || levels.stronger ? 'Or change the list' : 'Change the list'}</h2>{result.suggestions.map((s) => <div key={s.lead}><p>{s.lead}</p>{s.names.length > 0 && <><p><CardNames names={s.names} /></p><p className="quiet">{s.tail}</p></>}</div>)}</section>
           )}
 
           <section>
             <h2>Side by side</h2>
-            <div className="scroll"><table className={ready.length > 4 ? 'many' : ''}>
-              <thead><tr><td />{ready.map((v) => <th key={v.saved.id} scope="col"><span>{v.saved.name}</span></th>)}</tr></thead>
+            <div className="scroll"><table className={seats.length > 4 ? 'many' : ''}>
+              <thead><tr><td />{seats.map((v) => <th key={v.saved.id} scope="col"><span>{v.saved.name}</span></th>)}</tr></thead>
               <tbody>
                 {AXES.map((k) => {
-                  const best = Math.max(...ready.map((v) => v.analysis!.axes[k].score));
-                  return <tr key={k}><th scope="row"><Symbol name={k} />{AXIS_LABELS[k]}</th>{ready.map((v) => {
+                  const best = Math.max(...seats.map((v) => v.analysis!.axes[k].score));
+                  return <tr key={k}><th scope="row"><Symbol name={k} />{AXIS_LABELS[k]}</th>{seats.map((v) => {
                     const s = v.analysis!.axes[k].score;
-                    return <td key={v.saved.id} className={s === best && ready.some((x) => x.analysis!.axes[k].score < best) ? 'best' : ''}>{s}</td>;
+                    return <td key={v.saved.id} className={s === best && seats.some((x) => x.analysis!.axes[k].score < best) ? 'best' : ''}>{s}</td>;
                   })}</tr>;
                 })}
-                <tr><th scope="row"><Symbol name="stax" />Stax</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
-                <tr><th scope="row">Solo win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
-                <tr><th scope="row">Earliest win</th>{ready.map((v) => <td key={v.saved.id}>T{turn(winTurns(v.analysis!.sim.wonBy)[0]?.turn ?? LAST_TURN)}</td>)}</tr>
-                <tr><th scope="row">Answers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
-                <tr><th scope="row">Game Changers</th>{ready.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
+                <tr><th scope="row"><Symbol name="stax" />Stax</th>{seats.map((v) => <td key={v.saved.id}>{v.analysis!.stax.score}</td>)}</tr>
+                <tr><th scope="row">Solo win</th>{seats.map((v) => <td key={v.saved.id}>T{turn(v.analysis!.sim.win[1])}</td>)}</tr>
+                <tr><th scope="row">Earliest win</th>{seats.map((v) => <td key={v.saved.id}>T{turn(winTurns(v.analysis!.sim.wonBy)[0]?.turn ?? LAST_TURN)}</td>)}</tr>
+                <tr><th scope="row">Answers</th>{seats.map((v) => <td key={v.saved.id}>{v.analysis!.counts.removal + v.analysis!.counts.wipes + v.analysis!.counts.counters}</td>)}</tr>
+                <tr><th scope="row">Game Changers</th>{seats.map((v) => <td key={v.saved.id}>{v.analysis!.counts.gameChangers}</td>)}</tr>
               </tbody>
             </table></div>
           </section>

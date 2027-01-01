@@ -9,7 +9,7 @@ import { shareDeck } from '../settings/share';
 import { credit, Picture, useArt } from './art';
 import { drawCard } from './cardImage';
 import { frame, identity } from './magic';
-import { CardNames, ImageButton, Meter, Pips, ShareButton, signed, Symbol } from './parts';
+import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symbol } from './parts';
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { SwapTest } from './SwapTest';
@@ -45,7 +45,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
     </div>
   );
   const back = <button className="back" onClick={onBack}>All decks</button>;
-  if (!a) return <>{back}<article className="mtg" style={frame(colors)}><div className="frame">{title}{art}<div className="plate type">Playtesting deck…</div></div></article></>;
+  if (!a) return <>{back}<article className="mtg" style={frame(colors)}><div className="frame">{title}{art}<div className="plate type"><Playing>Playtesting deck…</Playing></div></div></article></>;
 
   const points = adjusted(a.raw, saved.adjust);
   const min = a.bracket.min;
@@ -109,7 +109,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
         <WinChart wonBy={a.sim.wonBy} />
         {real.games > 0 && <p><strong>Real games: {real.wins} of {real.games} won</strong>{real.turn !== null && `, on Turn ${real.turn.toFixed(1).replace('.0', '')} on average`}</p>}
         {a.sim.burnShare >= 0.05 && <p>Burn: {Math.round(a.sim.burnShare * 100)}% of all damage</p>}
-        {a.scaling.length > 0 && <p>Stronger with more players: <CardNames names={a.scaling} sep=", " /></p>}
+        {a.scaling.length > 0 && <p>Stronger with more players: <CardNames names={a.scaling} /></p>}
         <details>
           <summary>A typical test game</summary>
           <TestGame turns={a.sim.example} />
@@ -123,7 +123,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
             <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent, and cards that win the game by themselves count too. You can change the pod size under Pod.</li>
             <li>“Usually wins” covers the middle half of all games. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}.</li>
             <li>Not covered: blockers, removal and other opposition, and some unusual card effects. For cards that punish opponents, each one is assumed to draw a card and cast a spell or attack every turn.</li>
-            {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: <CardNames names={a.unread} sep=", " /></li>}
+            {a.unread.length > 0 && <li>{a.unread.length} {a.unread.length === 1 ? 'card has an effect' : 'cards have effects'} the app can't read. Creatures among them only count as attackers: <CardNames names={a.unread} /></li>}
           </ul>
         </details>
       </section>

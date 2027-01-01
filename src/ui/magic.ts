@@ -37,6 +37,12 @@ function blend(colors: string, layer: number, angle: number): string {
 export const plateColor = (colors: string) => (colors.length === 1 ? FRAMES[colors][1] : GOLD);
 
 export interface FrameStyle extends React.CSSProperties { '--frame': string; '--plate': string; '--box': string }
+/** Rahmen für das Urteil im Pod: grün, gold oder rot. */
+export const TONES: Record<'ok' | 'near' | 'far', FrameStyle> = {
+  ok: { '--frame': FRAMES.G[0], '--plate': FRAMES.G[1], '--box': FRAMES.G[2] },
+  near: { '--frame': '#c29a3c', '--plate': GOLD, '--box': '#f7f0d9' },
+  far: { '--frame': FRAMES.R[0], '--plate': FRAMES.R[1], '--box': FRAMES.R[2] },
+};
 export const frame = (colors: string, angle = 100): FrameStyle => ({
   '--frame': blend(colors, 0, angle), '--plate': plateColor(colors), '--box': blend(colors, 2, angle),
 });

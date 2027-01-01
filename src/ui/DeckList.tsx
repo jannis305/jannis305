@@ -4,7 +4,7 @@ import type { Player } from '../data/store';
 import type { DeckView } from '../data/useAnalyses';
 import { frame, identity, winRange } from './magic';
 import { credit, Picture, useArt, type Artwork } from './art';
-import { Pips } from './parts';
+import { Pips, Playing } from './parts';
 
 function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artwork>; onOpen: (id: string) => void }) {
   return (
@@ -19,7 +19,7 @@ function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artw
                 <span className="plate"><strong>{saved.name}</strong><Pips colors={colors} /></span>
                 {works.length > 0 && <span className="art"><Picture works={works} /></span>}
                 <span className="strip">{resolved.commanders.map((c) => c.name).join(' / ') || 'No commander'}</span>
-                <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.stax.plan ? ' · Stax' : ''}</span> : <span>Playtesting…</span>}</span>
+                <span className="plate type">{a ? <span><b>Bracket {graded(a, saved.adjust).fine}</b> — wins {winRange(a)}{a.stax.plan ? ' · Stax' : ''}</span> : <Playing>Playtesting…</Playing>}</span>
               </span>
               <span className="pt">{a ? adjusted(a.raw, saved.adjust) : '…'}</span>
             </button>

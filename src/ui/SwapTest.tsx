@@ -6,6 +6,7 @@ import type { DeckView } from '../data/useAnalyses';
 import type { CardIndex } from '../import/resolve';
 import { findCards, swapInText, type CardSwap } from '../import/swapInText';
 import { identity } from './magic';
+import { Playing } from './parts';
 
 const MAX_SWAPS = 15;
 
@@ -79,7 +80,7 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
               <button onClick={() => setSwaps([])}>Discard</button>
             </div>
           </div>
-        ) : <p className="quiet" aria-live="polite">Playtesting the new list…</p>)}
+        ) : <p className="quiet"><Playing>Playtesting the new list…</Playing></p>)}
         {swaps.length < MAX_SWAPS && (
           <>
             <label className="field"><span>Take out</span>
