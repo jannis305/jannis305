@@ -16,7 +16,7 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'now';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'token' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams. */
@@ -71,6 +71,10 @@ export interface Trigger {
   share?: number;
   /** Ein einziger Token, dessen Stärke die Menge ist. */
   tall?: 1;
+  /** Gilt erst ab so vielen Permanents dieser Art (Field of the Dead, Valakut). */
+  min?: [number, string];
+  /** Die Münzen sind Schatz-Token, kein bloßes Mana. */
+  gold?: 1;
   /** Discover: ein Gratis-Zauber aus der eigenen Bibliothek bis zu diesem Manawert. */
   find?: number;
   /** Kosten, die beim Auslösen gezahlt werden können („you may pay {1}“). */
@@ -157,6 +161,10 @@ export interface Card {
   counter?: number;
   wipe?: number;
   protect?: number;
+  /** Länder in Massen: 1 = alle aus dem eigenen Graveyard, 2 = alle im Spiel gegen neue tauschen (Scapeshift). */
+  relands?: 1 | 2;
+  /** Zahlt so viel Leben für einen ausgeschalteten Gegner (Aetherflux Reservoir). */
+  nuke?: number;
   /** Enttappt so viele eigene Länder beim Ausspielen, z. B. Frantic Search. 99 = alle. */
   rewind?: number;
   /** So oft Cascade. */

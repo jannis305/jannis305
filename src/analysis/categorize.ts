@@ -231,6 +231,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   Object.assign(c, readTeam(text, raw.name, isSpell), isLand ? {} : readSpells(text, isSpell));
   if (c.bolster && c.bolster[2] < 0) c.bolster[2] = c.mv;
   if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
+  // Ab 30 oder 40 Leben stärker: In Commander gilt das von Anfang an.
+  const hale = /as long as you have (\d+) or more life, [^.\n]*?(creatures you control get|gets) \+(\d+)\/\+\d+/.exec(text);
+  if (hale && Number(hale[1]) <= 40) { if (hale[2] === 'gets') { if (isCreature) c.power = (c.power ?? 0) + Number(hale[3]); } else c.anthem ??= Number(hale[3]); }
+  if (c.relands) { delete c.lays; c.ramp = 1; c.flow = 1; }
   // Mana aus Kreaturen und reine Farbkorrektur sind kein eigenes Ramp.
   if (!isLand && (c.lends || /(?:^|\n)(?:other )?(?:lands|permanents) you control have "\{t\}: add one mana/.test(text)) && !/(?:^|\n)\{t\}[^\n"]*: add/.test(text)) delete c.ramp;
   // Mana über Schätze oder zusätzliche Länder statt jeden Zug von selbst.

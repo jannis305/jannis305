@@ -304,3 +304,30 @@ describe('Zauber, die mehr tun als auf der Karte steht', () => {
     expect(turns(big)).toBeLessThan(turns({ ...big, myriad: undefined }) - 1);
   });
 });
+
+describe('Länder, Token und „choose one“', () => {
+  it('liest Bedingungen, Token-Auslöser und Auswahlen', () => {
+    expect(card('Field of the Dead').trig).toEqual([expect.objectContaining({ on: 'land', bodies: 1, min: [8, 'Land'] })]);
+    expect(card('Valakut, the Molten Pinnacle').trig).toEqual([{ on: 'land', of: 'Mountain', per: 3, hit: 3, min: [6, 'Mountain'] }]);
+    expect(card('Emeria, the Sky Ruin').trig![0].min).toEqual([7, 'Plains']);
+    expect(card('Mirkwood Bats').trig).toEqual([expect.objectContaining({ on: 'token', hit: 3 })]);
+    expect(card('Felidar Retreat').trig).toEqual([expect.objectContaining({ on: 'land', each: 1 })]);
+    expect(card('Galadriel, Light of Valinor').trig![0].steps).toHaveLength(3);
+    expect(card('Black Market Connections').trig![0]).toMatchObject({ on: 'turn', bodies: 1, cards: 1, coins: 1 });
+    expect(card('Serra Ascendant').power).toBe(6); // 40 Leben reichen von Anfang an
+    // Der Schaden steht auf dem Token und kommt erst, wenn es stirbt.
+    expect(card('Judith, Carnage Connoisseur').trig).toEqual([expect.not.objectContaining({ hit: expect.anything() })]);
+  });
+  it('holt mit Splendid Reclamation Länder zurück und tauscht sie mit Scapeshift', () => {
+    expect(card('Splendid Reclamation').relands).toBe(1);
+    expect(card('Scapeshift').relands).toBe(2);
+    const log = events(run('Omnath, Locus of Rage', [['Forest', 40], ['Mountain', 30], ['Scapeshift', 29]], 50));
+    expect(log).toMatch(/Cast Scapeshift\nSwaps \d+ lands/);
+  });
+  it('löst bei jedem Token aus und zahlt Leben für Aetherflux Reservoir', () => {
+    const quiet = { ...card('Mirkwood Bats'), trig: undefined };
+    const turns = (c: Card) => run('Krenko, Mob Boss', [['Mountain', 60], [c, 39]].map(([c, n]) => [c === 'Mountain' ? c : { ...(c as Card), pips: '' }, n]) as Entry[]).typical;
+    expect(turns(card('Mirkwood Bats'))).toBeLessThan(turns(quiet));
+    expect(card('Aetherflux Reservoir').nuke).toBe(50);
+  });
+});
