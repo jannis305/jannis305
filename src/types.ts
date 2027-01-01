@@ -41,8 +41,9 @@ export interface Trigger {
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams.
+   *  7 = Double Strike für sich selbst, 8 = für alle eigenen Kreaturen des Typs in `of` (Atarka). Beides zählt je Zug nur einmal.
    *  Verdoppelt +1/+1-Marken: 4 = eigene, 5 = auf allen Kreaturen, 6 = auf einer Kreatur. */
-  dbl?: 1 | 2 | 3 | 4 | 5 | 6;
+  dbl?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   /** So viele eigene Karten werden nach dem Ziehen abgeworfen, 99 = die ganze Hand. */
   toss?: number;
   /** Bei 'toss' und 'leave': einmal je Ereignis, egal wie viele Karten es sind. */
@@ -152,6 +153,8 @@ export interface Trigger {
   dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
   /** Sieht so viele Karten der Bibliothek an und legt passende ins Spiel: Art ('Creature+!Human'), Manawert, Anzahl. */
   peek?: [number, string, number, number];
+  /** Spielt die oberste Karte der Bibliothek gratis (Urza). */
+  lucky?: 1;
   /** Die Karte aus der Hand oder mit `raise` aus dem Graveyard greift sofort an und wird danach geopfert (Sneak Attack, Feldon). */
   brief?: 1;
   /** Erkundet: 1 = eine Kreatur, -1 = jede eigene. */
@@ -245,6 +248,8 @@ export interface Card {
   tapped?: number;
   /** Was ein Tutor findet: [Typen mit | und +, höchster und kleinster Manawert, 1 = sofort und sicher]. Fehlt, wenn eine Bedingung nicht lesbar ist. */
   hunt?: [string, number, number, 0 | 1, 1?];
+  /** Sucht jeden Zug, z. B. Razaketh, Captain Sisay, Fiend Artisan: [Mana ohne X, 1 = tappt, 1 = opfert eine Kreatur oder 2 = wirft eine ab (Survival of the Fittest), 1 = direkt ins Spiel, Typen wie bei `hunt`, höchster Manawert, −1 = X]. */
+  probe?: [number, 0 | 1, 0 | 1 | 2, 0 | 1, string, number];
   /** Zauber dieser Typen ('' = alle) von der Bibliothek wirken. 1 = bezahlt mit Leben (Bolas's Citadel). */
   topcast?: [string, 0 | 1];
   /** Karten gegen Leben: 'reveal' = Ad Nauseam, 'fill' = jeden Zug die Hand füllen (Necropotence), 'seven' = Griselbrand, 'half' = die halbe Bibliothek. */
@@ -503,11 +508,14 @@ export interface Card {
   mill?: number;
   dredge?: number;
   /** Sucht so viele Karten in den Graveyard (Entomb, Buried Alive). */
+  /** Karten, die aus der Bibliothek in den Graveyard gehen, −1 = eine zusätzlich zur Karte für die Hand (Final Parting). */
   bury?: number;
   raise?: Raise;
   /** Mutate-Kosten und was beim Mutieren zurückkommt. */
   mutate?: number;
   mutRaise?: Raise;
+  /** Opfert eine Kreatur für Schaden in Höhe ihrer Stärke (Jarad, Brion Stoutarm): [Mana, 1 = tappt, 1 = trifft jeden Gegner, Kreaturentyp]. */
+  fling?: [number, 0 | 1, 0 | 1, string];
   /** Opfert beliebig viele Kreaturen ohne Kosten. Zahl = Mana je Opfer, 'mill' = Karten nach Stärke. */
   outlet?: 'free' | 'mill' | 'draw' | number;
   /** Holt beim Sterben Kreaturen mit zusammen so viel Manawert ins Spiel (Protean Hulk). */
@@ -518,8 +526,6 @@ export interface Card {
   swells?: 1;
   /** Beim Eintritt Marken auf alle Kreaturen, die diesen Zug kamen. */
   rally?: number;
-  /** Wirft jeden Zug eine Kreatur ab und sucht eine andere (Fauna Shaman). */
-  swaps?: 1;
   /** Kann stattdessen als Land gespielt werden. */
   orLand?: 1;
   /** Eigene Kreaturen kehren nach dem Tod einmal zurück (Luminous Broodmoth). */

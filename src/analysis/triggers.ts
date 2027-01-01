@@ -295,8 +295,9 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (keeps && !refill) out.toss = keeps;
   else if (/\bconnives?\b(?! x)/.test(e)) { out.cards = 1; out.toss = 1; out.power = 0.6; }
   if ((m = /returns? (an?|one|two|up to \w+|target|all) (?:target )?(?:basic )?land cards? from your graveyard to the battlefield/.exec(e))) out.soil = m[1] === 'all' ? 5 : num(m[1].replace('up to ', ''));
-  if (/creatures you control gain double strike until end of turn/.test(e)) out.dbl = 3;
-  else if (/target creature(?: you control)? gains double strike until end of turn/.test(e)) out.dbl = 2;
+  if (/(?<!target )\b(?:\w+s|creature tokens) you control gain (?:[\w, ]+(?:,| and) )?double strike[\w, ]* until end of turn/.test(e)) out.dbl = 3;
+  else if (/(?:target|chosen|another|each|those|that)\b[\w' ]* gains? [\w, ]*double strike[\w, ]* until end of turn|creatures you control with counters on them gain double strike/.test(e)) out.dbl = 2;
+  else if (/double strike[\w, ]* until end of turn/.test(e)) out.dbl = 7;
   else if (!/second time this ability|if the result/.test(e) && (m = /double the number of (?:\+1\/\+1|each kind of) counters? on (this creature|it|each creature you control|[\w', ]+)/.exec(e))) out.dbl = m[1] === 'this creature' ? 4 : /^each|any number/.test(m[1]) ? 5 : 6;
   else if (/another target creature you control gains haste and gets \+x\/\+x until end of turn, where x is that creature's power/.test(e)) out.dbl = 2;
   else if ((m = /double (?:the power(?: and toughness)? of )?([\w',\- ]+?)(?:'s power(?: and toughness)?)? until end of turn/.exec(e))) out.dbl = /each creature you control/.test(m[1]) ? 3 : /target/.test(m[1]) ? 2 : 1;
@@ -423,6 +424,22 @@ export function readHunt(text: string, isSpell: boolean): Card['hunt'] {
   if (kinds.some((g) => g.filter((w) => !known.test(w)).length > 1)) return undefined;
   const mv = m[3] ? Number(m[3]) : 99, less = m[4] === ' or less', more = m[4] === ' or greater';
   return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0, ...(/^[^\n.]*(?:reveal (?:it|that card)[^.]*?)?,? (?:and )?put (?:it|that card) onto the battlefield/.test(text.slice(m.index + m[0].length)) ? [1] as [1] : [] as [])];
+}
+
+/** Aktivierte Suchen ohne Bedingung, die jeden Zug gehen. */
+export function readProbe(text: string): Card['probe'] {
+  for (const m of text.matchAll(/(?:^|\n)(?:[^—\n:"]* — )?([^:\n"]*): search your library for an? (?:([a-z' ,]*?) )?card(?: with mana value (x|\d+) or less)?,? (?:reveal (?:it|that card), )?(?:and )?put (?:it|that card) (onto the battlefield|into your hand)([^\n]*)/g)) {
+    if (/activate only if|gains control|exile it|return it|onto the battlefield with|attach/.test(m[5])) continue;
+    const rest = m[1].replace(/\{[^}]+\}/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+    const feed = rest.some((x) => /^sacrifice (?:a|another) creature$/.test(x));
+    const drop = rest.includes('discard a creature card');
+    if (!rest.every((x) => /^(?:discard a creature card|sacrifice (?:a|another) creature|pay \d life|remove a \w+ counter from (?:this \w+|[a-z ]+))$/.test(x))) continue;
+    const kinds = (m[2] ?? '').split(/,? or |, /).filter(Boolean).map((g) => g.trim().split(' ').filter((w) => !/^(?:permanent|nonland)$/.test(w)).map(cap).join('+'));
+    if (kinds.some((g) => /Land|Basic|White|Blue|Black|Red|Green|Multicolored/.test(g) || g.split('+').length > 2)) continue;
+    const tap = /\{t\}/.test(m[1]), cost = price(m[1].replace(/\{t\}/g, ''));
+    return [cost, tap ? 1 : 0, feed ? 1 : drop ? 2 : 0, m[4] === 'onto the battlefield' ? 1 : 0, kinds.filter(Boolean).join('|'), m[3] === 'x' ? -1 : m[3] ? Number(m[3]) : 99];
+  }
+  return undefined;
 }
 
 /** Kosten wie „{2}{W}“ als Zahl. */
@@ -753,6 +770,10 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
       if (/create a 0\/0 [^.]*token, then put x \+1\/\+1 counters on it/.test(m[2])) Object.assign(what, { bodies: 1, power: 1, tall: 1, by: 'x' });
       else if (/put x \+1\/\+1 counters on/.test(m[2])) Object.assign(what, { power: 1, by: 'x' });
     }
+    // „Whenever a Dragon you control attacks, it gains double strike“: jeder Dragon einmal (Atarka).
+    const each = /^double the power of each (\w+) you control/.exec(m[2]);
+    if (each && when?.on === 'turn' && what.dbl === 1) { when.of = cap(each[1]); what.dbl = 8; }
+    if (when?.on === 'attacker' && (what.dbl === 1 || what.dbl === 7)) what.dbl = 8;
     // Kopien der eintretenden Kreatur macht schon `mirror`, von sterbenden bleibt nur ein kleiner Rest.
     if (when && /^eminence/.test(line)) when.zone = 1;
     if (what.dupe && (/dies/.test(m[1]) || (when?.on === 'etb' && /copy of that creature/.test(m[2])) || when?.rivals)) { delete what.dupe; if (Object.keys(what).join() === 'fee') delete what.fee; }
@@ -979,7 +1000,8 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (/creature spell you cast with mana value 4 or greater has blitz/.test(text)) out.blitz = 1;
   if (/instant and sorcery spells you cast have affinity for creatures/.test(text)) out.affin = 1;
   const bury = /search your library for (?:up to )?(\w+)[^.]*cards?[^.]*put (?:that card|them|it|those cards) into your graveyard/.exec(text);
-  if (bury && isSpell) out.bury = num(bury[1]);
+  if (bury && (isSpell || /(?:^|\n)when [^,\n]* enters, (?:you may )?search your library for (?:a|a creature|a nonlegendary) card, (?:and )?put (?:it|that card) into your graveyard/.test(text))) out.bury = num(bury[1]);
+  else if (/search your library for (?:two cards|up to two creature cards)[^]*put one into your hand and the other into your graveyard/.test(text)) out.bury = -1;
   const mutate = /(?:^|\n)mutate ((?:\{[^}]+\})+)/.exec(text);
   if (mutate) {
     out.mutate = [...mutate[1].matchAll(/\{([^}]+)\}/g)].reduce((s, x) => s + (Number(x[1]) || 1), 0);
@@ -1007,7 +1029,6 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   if (/whenever you cast a permanent spell with a mana cost that contains \{x\}, double the value of x/.test(text)) out.doubleX = 1;
   else if (/when you next cast a spell with \{x\} in its mana cost[^.]*, copy that spell|cast your first spell with \{x\} in its mana cost each turn, you may copy it/.test(text)) out.doubleX = 2;
   if (rally) out.rally = num(rally[1]);
-  if (/\{t\}, discard a creature card: search your library for a creature card/.test(text)) out.swaps = 1;
   // Leben gegen Millen, z. B. Doom Whisperer: anfangs mehrfach, danach etwas weniger.
   const pay = /(?:^|\n)pay \d life: surveil (\d+)/.exec(text);
   if (pay) { out.mill = 3 * Number(pay[1]); trig.push({ on: 'turn', of: '', mill: Number(pay[1]) }); }
@@ -1265,6 +1286,8 @@ export function readRare(text: string, name: string, known: Partial<Card>): Part
   if (find(/(?:^|\n)\{(\d)\}, return a land you control to its owner's hand: create an? (\d)\/\d/)) sinks.push([Number(m![1]) + 1, 0, { bodies: 1, power: Number(m![2]) }]);
   if (find(/(?:^|\n)((?:\{[^}]+\})+): create an? (\d)\/\d [^.]*creature token[^.]*\. activate only if you control an attacking/)) sinks.push([price(m![1]), 0, { bodies: 1, power: Number(m![2]) }]);
 
+  if (find(/(?:^|\n)((?:\{[^}]+\})+): (?:shuffle your library, then )?exile the top card of your library\. until end of turn, you may play that card without paying its mana cost\.(?! activate only if)|(?:^|\n)((?:\{[^}]+\})+): shuffle your library, then exile the top card\. until end of turn, you may play that card without paying its mana cost/)) sinks.push([price(m![1] ?? m![2]), 0, { lucky: 1 }]);
+  if (find(/(?:^|\n)((?:\{[^t}]+\})*),? ?(\{t\}, )?sacrifice (?:a|another) (?:(\w+) creature|creature|(snail)): ([^\n]*(?:loses life|deals damage) equal to the sacrificed creature's power[^\n.]*)/) && !/each creature/.test(m![5])) out.fling = [price(m![1]), m![2] ? 1 : 0, /each opponent/.test(m![5]) ? 1 : 0, cap(m![3] && m![3] !== 'colorless' ? m![3] : m![4] ?? '')];
   if (find(/(?:^|\n)((?:\{[^}]+\})+), \{t\}, put a \w+ counter on [^:\n]*: search your library for a creature card with mana value equal to the number of \w+ counters on/)) sinks.push([price(m![1]), 1, { seek: ['Creature', 3] }]);
 
   // Zauber.

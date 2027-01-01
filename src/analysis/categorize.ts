@@ -1,7 +1,7 @@
 import { readAnswers } from './answers';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readBackground, readHunt, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
+import { readBackground, readHunt, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { readLock, staxLevel, tapsOwn } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -211,6 +211,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   } else if (GC_KINDS.tutor.includes(raw.name)) c.tutor = 0.8;
   const hunt = c.tutor && !isLand ? readHunt(text, isSpell) : undefined;
   if (hunt) c.hunt = hunt;
+  else if (c.tutor && isSpell && /search your library for two cards\. put one into your hand/.test(text)) c.hunt = ['', 99, 0, 1];
 
   // Kartenvorteil
   if (!isLand && has('card-advantage')) {
@@ -354,6 +355,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
+  if (c.tutor && !isLand && !isSpell && !c.sinks?.some(([, , e]) => e.seek)) { const probe = readProbe(text); if (probe) c.probe = probe; }
   readAnswers(c, text, cost);
   if (raw.game_changer) c.gc = gcKind(raw.name, c);
   if (raw.legalities?.commander === 'banned') c.banned = 1;

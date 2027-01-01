@@ -59,6 +59,11 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Krark-Clan Ironworks (`smelt`) und Altäre zahlen fehlendes Mana für Combos, Commander und teure Karten.
 - Tutoren (`hunt`) finden nur, was ihr Text erlaubt, und nur, was noch in der Bibliothek ist. Combo-Teile, die einmal wirken, bleiben auf der Hand, bis die Combo fertig ist.
 - Zauber von der Bibliothek (`topcast`): Mystic Forge, Bolas's Citadel. Karten gegen Leben (`bleed`): Ad Nauseam, Necropotence, Griselbrand. Combo-Decks graben damit weiter, bis die Combo beisammen ist.
+- Karten, die jeden Zug suchen (`probe`, gelesen von `readProbe`): Razaketh, Captain Sisay, Fiend Artisan, Fauna Shaman, Survival of the Fittest. Sie suchen zuerst, was der Combo fehlt, und geopfert oder abgeworfen wird die Karte mit dem kleinsten Wert. Ohne Tappen höchstens dreimal je Zug.
+- Entomb, Buried Alive und Co. (`bury`) legen ihr Ziel in den Graveyard und werden nur gespielt, wenn das Deck etwas zurückholt oder Underworld Breach das Combo-Teil spielen kann. Final Parting (−1) holt dazu eine Karte auf die Hand.
+- Nach dem Angriff folgt eine zweite Hauptphase, wenn er Mana, Karten oder Landdrops gebracht hat (Ancient Copper Dragon).
+- Kreaturen gegen Schaden opfern (`fling`): Jarad und Brion Stoutarm warten, bis es für den Sieg reicht oder die Kreatur weniger wert ist als ihr Schaden. Urza spielt mit übrigem Mana die oberste Karte gratis (`lucky`).
+- Double Strike (`dbl`): 7 = nur für sich selbst, 8 = für jede Kreatur des Typs (Atarka), beides einmal je Zug. Verdoppelte Stärke (1) zählt dagegen jedes Mal (Tifa Lockhart).
 - Mulligans: Combo-Decks mit mindestens fünf Tutoren geben beim ersten Blick und nach dem Gratis-Mulligan auch langsame Hände zurück (`EAGER`). Die Gewichte stammen aus 18.500 Starthänden der cEDH-Listen.
 - Underworld Breach spielt Combo-Teile auch aus dem Graveyard und wird am Ende des Zuges geopfert. Austauschbare Combo-Teile, etwa die Cantrips für Stella Lee, bleiben auf der Hand.
 - Jeska's Will rechnet mit sechs Karten auf der vollsten gegnerischen Hand, Mana Geyser mit neun getappten Ländern. Beides ist geschätzt.
