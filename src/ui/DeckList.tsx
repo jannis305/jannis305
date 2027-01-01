@@ -30,6 +30,41 @@ function Rows({ views, art, onOpen }: { views: DeckView[]; art: Map<string, Artw
   );
 }
 
+/** Alle Decks nach Stärke, mit einer Lücke, wo zwei Nachbarn nicht mehr zusammenpassen. */
+function Ranking({ views, players, art, gap, onOpen }: { views: DeckView[]; players: Player[]; art: Map<string, Artwork>; gap: number; onOpen: (id: string) => void }) {
+  const rated = views.flatMap(({ saved, resolved, analysis: a }) => (a ? [{ saved, resolved, a, points: adjusted(a.raw, saved.adjust) }] : []))
+    .sort((x, y) => y.points - x.points || x.saved.name.localeCompare(y.saved.name));
+  const waiting = views.length - rated.length;
+  return (
+    <section>
+      <p className="quiet">Strongest first. A line marks where two neighbors are more than {gap} points apart.</p>
+      <ol className="records ranking">
+        {rated.map(({ saved, resolved, a, points }, i) => {
+          const works = resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
+          const colors = frame(identity(resolved.commanders), 180);
+          const apart = i > 0 ? rated[i - 1].points - points : 0;
+          const owner = players.find((p) => p.id === saved.playerId)?.name;
+          return (
+            <li key={saved.id}>
+              {apart > gap && <p className="apart">{apart} points apart</p>}
+              <button className={works.length ? 'pictured' : undefined} onClick={() => onOpen(saved.id)}>
+                {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
+                <span>
+                  <strong>{i + 1}. {saved.name}</strong>
+                  <small>{owner && `${owner} · `}Bracket {graded(a, saved.adjust).fine} · wins {winRange(a)}</small>
+                  <span className="meter" aria-hidden="true"><span style={{ width: `${points}%` }} /></span>
+                </span>
+                <b>{points}</b>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {waiting > 0 && <p className="quiet">Playtesting {waiting} more {waiting === 1 ? 'deck' : 'decks'}…</p>}
+    </section>
+  );
+}
+
 function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRemove }: {
   player: Player; views: DeckView[]; art: Map<string, Artwork>; taken: (name: string) => boolean; onOpen: (id: string) => void;
   onAdd: () => void; onRename: (name: string) => void; onRemove: () => void;
@@ -59,9 +94,11 @@ function PlayerGroup({ player, views, art, taken, onOpen, onAdd, onRename, onRem
   );
 }
 
-export function DeckList({ filter, onFilter, views, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
-  /** Spieler-ID, 'none' für Decks ohne Spieler oder '' für alle. */
+export function DeckList({ filter, onFilter, gap, views, players, ready, hasDecks, art: showArt, onOpen, onAdd, onRename, onRemovePlayer }: {
+  /** Spieler-ID, 'none' für Decks ohne Spieler, 'rank' für die Rangliste oder '' für alle. */
   filter: string; onFilter: (f: string) => void;
+  /** Ab diesem Abstand passen zwei Decks nicht mehr gut zusammen. */
+  gap: number;
   views: DeckView[]; players: Player[]; ready: boolean; hasDecks: boolean; art: boolean; onOpen: (id: string) => void;
   onAdd: (playerId?: string) => void; onRename: (id: string, name: string) => void; onRemovePlayer: (id: string) => void;
 }) {
@@ -69,16 +106,17 @@ export function DeckList({ filter, onFilter, views, players, ready, hasDecks, ar
   const loose = views.filter((v) => !v.saved.playerId);
   const groups = [...players.map((p) => ({ id: p.id, name: p.name })), ...(loose.length ? [{ id: 'none', name: 'No player' }] : [])];
   // Ein Filter auf einen entfernten Spieler zeigt wieder alles.
-  const active = groups.length > 1 && groups.some((g) => g.id === filter) ? filter : '';
+  const ranks = views.length > 2;
+  const active = ranks && filter === 'rank' ? filter : groups.length > 1 && groups.some((g) => g.id === filter) ? filter : '';
   return (
     <>
       <header className="top">
         <h1>Decks</h1>
-        <button className="primary" disabled={!ready} onClick={() => onAdd(active && active !== 'none' ? active : undefined)}>Add deck</button>
+        <button className="primary" disabled={!ready} onClick={() => onAdd(active && active !== 'none' && active !== 'rank' ? active : undefined)}>Add deck</button>
       </header>
-      {ready && groups.length > 1 && (
-        <div className="row filter" role="group" aria-label="Filter by player">
-          {[{ id: '', name: 'All' }, ...groups].map((g) => <button key={g.id} aria-pressed={active === g.id} onClick={() => onFilter(g.id)}>{g.name}</button>)}
+      {ready && (groups.length > 1 || ranks) && (
+        <div className="row filter" role="group" aria-label="Show decks">
+          {[{ id: '', name: 'All' }, ...(ranks ? [{ id: 'rank', name: 'Ranking' }] : []), ...(groups.length > 1 ? groups : [])].map((g) => <button key={g.id} aria-pressed={active === g.id} onClick={() => onFilter(g.id)}>{g.name}</button>)}
         </div>
       )}
       {!ready && <p className="quiet">Loading card data…</p>}
@@ -97,7 +135,8 @@ export function DeckList({ filter, onFilter, views, players, ready, hasDecks, ar
           <p className="foot">Your decks stay on this device.</p>
         </article>
       )}
-      {ready && players.filter((p) => !active || p.id === active).map((p) => (
+      {ready && active === 'rank' && <Ranking views={views} players={players} art={art} gap={gap} onOpen={onOpen} />}
+      {ready && active !== 'rank' && players.filter((p) => !active || p.id === active).map((p) => (
         <PlayerGroup key={p.id} player={p} views={views.filter((v) => v.saved.playerId === p.id)} art={art}
           taken={(n) => players.some((x) => x.id !== p.id && x.name.toLowerCase() === n.toLowerCase())}
           onOpen={onOpen} onAdd={() => onAdd(p.id)} onRename={(n) => onRename(p.id, n)} onRemove={() => onRemovePlayer(p.id)} />

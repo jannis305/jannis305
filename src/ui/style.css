@@ -315,6 +315,13 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .thumb { position: relative; height: 3.2rem; border-radius: .4rem; overflow: hidden; background: var(--frame); }
 .records b { font-size: 1.2rem; white-space: nowrap; }
 .records + p { margin-top: .75rem; }
+.ranking { padding: 0; margin: 0; list-style: none; }
+.ranking strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking b { min-width: 2.2rem; text-align: right; font-family: var(--title); font-weight: 600; font-size: 1.6rem; }
+.meter { display: block; height: 4px; margin-top: .4rem; border-radius: 2px; background: var(--line); }
+.meter > span { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.apart { display: flex; align-items: center; gap: .75rem; margin: .9rem 0; color: var(--quiet); font-size: .9rem; }
+.apart::before, .apart::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .swatch { align-self: stretch; border-radius: 4px; background: var(--frame); }
 .history li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .history div { display: grid; min-width: 0; }
