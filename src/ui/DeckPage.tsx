@@ -152,7 +152,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
         <dl className="counts">
           {([['Lands', a.counts.lands], ['Ramp', a.counts.ramp], ['Card advantage', a.counts.draw], ['Tutors', a.counts.tutors],
             ['Removal', a.counts.removal], ['Counterspells', a.counts.counters], ['Board wipes', a.counts.wipes],
-            ['Game Changers', a.counts.gameChangers]] as [string, string | number][]).map(([k, v]) =>
+            ['Protection', a.counts.protection]] as [string, string | number][]).map(([k, v]) =>
             <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
       </section>

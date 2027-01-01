@@ -79,7 +79,10 @@ export function CardNames({ names, sep = ' · ' }: { names: string[]; sep?: stri
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
-      {names.map((n, i) => <span key={n}>{i > 0 && sep}<button type="button" className="cardname" onClick={() => setOpen(n)}>{n}</button></span>)}
+      {names.map((n, i) => (
+        // Das Trennzeichen steht im Knopf, sonst rutscht es beim Umbruch an den Anfang der nächsten Zeile.
+        <span key={n}><button type="button" className="cardname" onClick={() => setOpen(n)}><span>{n}</span>{i < names.length - 1 && <i aria-hidden="true">{sep.trimEnd().replace(' ', '\u00a0')}</i>}</button>{' '}</span>
+      ))}
       {open !== null && <CardView name={open} onClose={() => setOpen(null)} />}
     </>
   );

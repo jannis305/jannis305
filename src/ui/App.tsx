@@ -102,7 +102,7 @@ export function App() {
   } else if (tab === 'settings') {
     page = <SettingsPage state={state} views={views} dataDate={dataDate} onChange={(p) => setState((s) => ({ ...s, ...p }))} />;
   } else if (tab === 'games') {
-    page = <GamesPage games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
+    page = <GamesPage art={state.art} games={state.games} views={views} gap={state.settings.ok} onPod={() => setTab('pod')} onOpen={(id) => { setTab('decks'); setOpen(id); }}
       onRemove={(id) => setState((s) => ({ ...s, games: s.games.filter((g) => g.id !== id) }))} />;
   } else if (tab === 'pod') {
     page = <PodPage art={state.art} views={views} pod={state.pod} players={state.players} settings={state.settings} size={state.podSize} onSize={(podSize) => setState((s) => ({ ...s, podSize }))}

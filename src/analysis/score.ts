@@ -23,7 +23,7 @@ export interface Analysis {
   /** z. B. "3+". */
   fine: string;
   playsLike: number;
-  counts: { lands: number; ramp: number; draw: number; tutors: number; removal: number; counters: number; wipes: number; gameChangers: number; avgMv: number; staxAnswers: number };
+  counts: { lands: number; ramp: number; draw: number; tutors: number; removal: number; counters: number; wipes: number; protection: number; gameChangers: number; avgMv: number; staxAnswers: number };
   combos: Combo[];
   /** Karten, deren Wirkung die Bewertung nicht kennt. Kreaturen zählen dann nur als Angreifer. */
   unread: string[];
@@ -160,7 +160,7 @@ export function analyze(deck: Deck, settings: Settings, sim: SimResult = simulat
       lands, avgMv,
       ramp: count((c) => !c.land && (c.ramp || c.burst || c.lends || saves(c) >= 0.25)), draw: count((c) => (c.draw ?? 0) >= 0.8), tutors: count((c) => c.tutor),
       removal, counters, wipes,
-      gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
+      protection: count((c) => c.protect), gameChangers: count((c) => c.gc), staxAnswers: count((c) => c.hitsStax || c.counter),
     },
     combos: deck.combos,
     unread: spells.map((d) => d.card).filter((c) => !readable(c) && !deck.combos.some((x) => x.wins && x.cards.includes(c.name))).map((c) => c.name),

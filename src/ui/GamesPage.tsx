@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { misrated, record, type Game } from '../analysis/gameLog';
 import { adjusted } from '../analysis/score';
 import type { DeckView } from '../data/useAnalyses';
+import { credit, Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
 /** Echte Partien: Bilanz je Deck und alle Einträge. */
-export function GamesPage({ games, views, gap, onRemove, onOpen, onPod }: {
-  games: Game[]; views: DeckView[];
+export function GamesPage({ games, views, art: showArt, gap, onRemove, onOpen, onPod }: {
+  games: Game[]; views: DeckView[]; art: boolean;
   /** Bis zu diesem Punkteabstand gelten Decks als gleich stark. */
   gap: number;
   onRemove: (id: string) => void; onOpen: (id: string) => void; onPod: () => void;
@@ -16,6 +17,7 @@ export function GamesPage({ games, views, gap, onRemove, onOpen, onPod }: {
   const [asking, setAsking] = useState('');
   const rows = views.map((v) => ({ v, r: record(games, v.saved.id) })).filter((x) => x.r.games)
     .sort((a, b) => b.r.wins / b.r.games - a.r.wins / a.r.games || b.r.games - a.r.games);
+  const art = useArt(showArt, rows.flatMap((x) => x.v.resolved.commanders));
   const points = new Map(views.flatMap((v) => (v.analysis ? [[v.saved.id, adjusted(v.analysis.raw, v.saved.adjust)] as const] : [])));
   const odd = rows.map((x) => ({ ...x, off: misrated(games, x.v.saved.id, points, gap) })).filter((x) => x.off);
   return (
@@ -42,16 +44,21 @@ export function GamesPage({ games, views, gap, onRemove, onOpen, onPod }: {
           )}
           <section>
             <h2>Record</h2>
-            <ul className="records">{rows.map(({ v, r }) => (
+            <ul className="records">{rows.map(({ v, r }) => {
+              const works = v.resolved.commanders.flatMap((c) => art.get(c.id) ?? []);
+              const colors = frame(identity(v.resolved.commanders), 180);
+              return (
               <li key={v.saved.id}>
-                <button onClick={() => onOpen(v.saved.id)}>
-                  <i className="swatch" style={frame(identity(v.resolved.commanders), 180)} />
+                <button className={works.length ? 'pictured' : undefined} onClick={() => onOpen(v.saved.id)}>
+                  {works.length ? <span className="thumb" style={colors}><Picture works={works} /></span> : <i className="swatch" style={colors} />}
                   <span><strong>{v.saved.name}</strong>
                     <small>{r.turn !== null && `Wins on T${r.turn.toFixed(1).replace('.0', '')} on average`}{r.turn !== null && v.analysis && `, ${winRange(v.analysis)} in tests`}{r.turn === null && (r.wins ? 'Winning turns unknown' : 'No wins yet')}</small></span>
                   <b>{r.wins} of {r.games}</b>
                 </button>
               </li>
-            ))}</ul>
+              );
+            })}</ul>
+            {art.size > 0 && <p className="quiet credit">{credit([...art.values()])}</p>}
             <p className="quiet">Test games have no opposition, so real wins usually come a few turns later.</p>
           </section>
           <section>

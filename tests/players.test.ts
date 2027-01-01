@@ -11,7 +11,7 @@ const fake = (raw: number, stax = false): Analysis => {
     raw, commander: null, mana: { curve: [], colors: [] }, axes: { tempo: axis, consistency: axis, cards: axis, wins: axis, interaction: axis, power: axis },
     sim: { players: 4, typical: 9, win: [8, 9, 10], early: 7, wonBy: [], lock: stax ? 5 : null, lockShare: 0, comboShare: 0, mulligans: 0, cards: 3, burnShare: 0, example: [] }, stax: { score: stax ? 90 : 0, plan: stax, drivers: [] },
     bracket: { min: 3, reasons: [] }, fine: '3', playsLike: 3, combos: [], unread: [], scaling: [], cardCount: 100,
-    counts: { lands: 36, ramp: 9, draw: 9, tutors: 0, removal: 9, counters: 0, wipes: 2, gameChangers: 0, avgMv: 3, staxAnswers: 3 },
+    counts: { lands: 36, ramp: 9, draw: 9, tutors: 0, removal: 9, counters: 0, wipes: 2, protection: 0, gameChangers: 0, avgMv: 3, staxAnswers: 3 },
   };
 };
 const deck = (id: string, player: string, raw: number, stax = false): Option =>
