@@ -426,6 +426,43 @@ export function readHunt(text: string, isSpell: boolean): Card['hunt'] {
   return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0, ...(/^[^\n.]*(?:reveal (?:it|that card)[^.]*?)?,? (?:and )?put (?:it|that card) onto the battlefield/.test(text.slice(m.index + m[0].length)) ? [1] as [1] : [] as [])];
 }
 
+/**
+ * Wie ein liegendes Permanent Karten zieht, wenn es das nicht jeden Zug von selbst tut.
+ * `sinks`: gegen Mana oder Opfer, `once`: einmal beim Ausspielen. Nichts, wenn ein Auslöser oder eine Dauerwirkung zieht.
+ */
+export function readEarned(text: string): { sinks: NonNullable<Card['sinks']>; once: number } | null {
+  const many = (w: string) => (/^(?:x|that|cards)/.test(w) ? 3 : num(w) || 1);
+  const sinks: NonNullable<Card['sinks']> = [];
+  let once = 0, found = false;
+  for (const raw of text.replace(/"[^"]*"/g, '').split('\n')) {
+    const line = raw.replace(/^[^:,{.]{2,30} — /, '');
+    const draws = /draws? (an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b(?: additional)?(?: cards?)?|(?:(?:into|to) your hand|you may (?:play|cast) (?:that|those|it|them|the|cards|one|any))/.exec(line);
+    if (!draws) continue;
+    const act = /^([^:.]*(?:\{|sacrifice|discard|pay|remove|tap )[^:.]*): (.*)/.exec(line);
+    if (act) {
+      found = true;
+      const [, paid, does] = act, n = /draws? (an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b/.exec(does);
+      // Nur, was Mana, Tappen oder eine Kreatur kostet. Anderes, etwa Marken, bleibt ungezählt.
+      const finds = !n && /look at the top (?:three|four|five|six|seven|x) cards|exile the top card of your library[^.]*\. (?:until [^.]*, )?you may|until you reveal an? [^.]*card\. put that card into your hand|return (?:target|a) [^.]*card from your graveyard to your hand/.test(does);
+      const land = /sacrifice a land/.test(paid) && n && many(n[1]) > 1;
+      // Magus of the Wheel und Memory Jar: einmal, und die Hand geht dabei weg.
+      if (n && /^exhaust/.test(raw)) { once += many(n[1]); continue; }
+      if (n && /sacrifice (?:this|~)/.test(paid) && !/\}: add /.test(text)) { once += /discards? (?:their|your) hand|exiles all cards from their hand/.test(does) ? 3 : many(n[1]); continue; }
+      if (!(n || finds) || /loyalty|exile|return|reveal/.test(paid) || /activate only if|target opponent|opponent draws|attacking/.test(does)) continue;
+      const eats = /sacrifice (?:a|an|another|two|three)[^,:]*\bcreatures?\b/.test(paid);
+      if (/sacrifice/.test(paid) && !eats && !land) continue;
+      const toss = /discard (an?|one|two|three)/.exec(does)?.[1];
+      const back = (/discard (?:a|another)/.test(paid) ? 1 : 0) + (toss ? num(toss) || 1 : 0);
+      sinks.push([price(paid.replace(/\{[tqe]\}/g, '')), /\{t\}|\{q\}/.test(paid) || /only once each turn/.test(does) || (!/\{[\dwubrgcx]/.test(paid) && !/pay \d+ life/.test(paid)) ? 1 : 0, { cards: land ? many(n[1]) - 1 : n && !/\{e\}/.test(paid) ? many(n[1]) : 1, ...(eats ? { sac: 1 as const } : {}), ...(back ? { toss: back } : {}) }]);
+    } else if (/^when [^,]*(?:enters|cast this spell|dies|leaves)/.test(line) && !/whenever|at the beginning/.test(line)) {
+      found = true;
+      const n = /draws? (an?|one|two|three|four|five|six|seven|x|that many|cards equal)\b/.exec(line);
+      if (/^when [^,]*(?:enters|cast this spell)/.test(line) && !/opponent draws/.test(line)) once += !n || /discard any number of cards, then draw that many/.test(line) ? 1 : many(n[1]);
+    } else return null;
+  }
+  return found ? { sinks, once } : null;
+}
+
 /** Aktivierte Suchen ohne Bedingung, die jeden Zug gehen. */
 export function readProbe(text: string): Card['probe'] {
   for (const m of text.matchAll(/(?:^|\n)(?:[^—\n:"]* — )?([^:\n"]*): search your library for an? (?:([a-z' ,]*?) )?card(?: with mana value (x|\d+) or less)?,? (?:reveal (?:it|that card), )?(?:and )?put (?:it|that card) (onto the battlefield|into your hand)([^\n]*)/g)) {

@@ -247,3 +247,26 @@ describe('Skullclamp und Ausrüstung', () => {
     expect(early([['Swamp', 40], ['Mask of Memory', 20], ['Memnite', 39]])).toBeGreaterThan(2);
   });
 });
+
+describe('Karten nicht umsonst ziehen', () => {
+  it('liest bezahlte, geopferte und einmalige Karten', () => {
+    const sinks = (n: string) => card(n).sinks;
+    expect(sinks('Staff of Domination')).toEqual([[5, 1, { cards: 1 }]]);
+    expect(sinks('Yawgmoth, Thran Physician')).toEqual([[0, 0, { cards: 1, sac: 1 }]]);
+    expect(sinks('Ayara, First of Locthwain')).toEqual([[0, 1, { cards: 1, sac: 1 }]]);
+    expect(sinks('Insight Engine')?.[0][2]).toMatchObject({ climb: 1 });
+    expect(card('Kozilek, Butcher of Truth').now).toMatchObject({ cards: 4 });
+    for (const n of ['Thrasios, Triton Hero', 'Spectral Sailor', 'Kozilek, Butcher of Truth', 'Scroll Rack']) expect(card(n).earns, n).toBe(1);
+    // Auslöser und Dauerwirkungen ziehen weiter von selbst.
+    for (const n of ['Rhystic Study', 'Phyrexian Arena', 'Howling Mine', "Herald's Horn", 'Tocasia\'s Welcome', 'Up the Beanstalk', 'Gathering Stone']) expect(card(n).earns, n).toBeUndefined();
+  });
+  it('Staff of Domination zieht ohne freies Mana keine Karten', () => {
+    const cards = (qty: number) => {
+      const { start } = prepare({ name: 'x', combos: [], commanders: [card('Progenitus')], main: [{ card: card('Swamp'), qty }, { card: card('Staff of Domination'), qty: 99 - qty }] }, 4, 7);
+      let sum = 0;
+      for (let g = 0; g < 40; g++) { const game = start(g); for (let t = 0; t < 4; t++) game.step(); sum += game.end().cards; }
+      return sum;
+    };
+    expect(cards(50)).toBe(0);
+  });
+});

@@ -1,7 +1,7 @@
 import { readAnswers } from './answers';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readBackground, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
+import { readBackground, readEarned, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { readLock, staxLevel, tapsOwn } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -348,6 +348,16 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   // Skullclamp zieht nur, wenn jemand dafür bezahlt und stirbt.
   const clamp = /equipped creature gets \+\d+\/-1\b[^]*whenever equipped creature dies, draw (\w+) cards?[^]*(?:^|\n)equip \{(\d)\}/m.exec(text);
   if (clamp) { c.clamp = [Number(clamp[2]), clamp[1] === 'two' ? 2 : 1]; c.draw = 1.5; c.trig = c.trig?.filter((t) => !t.cards); if (!c.trig?.length) delete c.trig; }
+  // Wer für Karten bezahlen muss oder nur einmal zieht, bekommt nicht zusätzlich jeden Zug eine.
+  const earned = !isLand && !isSpell && !c.clamp && (c.draw ?? 0) >= 1.5 && !c.trig?.some((t) => t.cards) && !c.now?.cards && !c.walk && !c.saga && c.outlet !== 'draw' ? readEarned(text) : null;
+  if (earned) {
+    c.earns = 1;
+    if (earned.once && !c.x) c.now = { ...c.now, cards: earned.once };
+    if (earned.sinks.length && !c.sinks?.some(([, , e]) => e.cards)) (c.sinks ??= []).push(...earned.sinks);
+  }
+  // Insight Engine, The Magic Mirror: jede Nutzung zieht eine Karte mehr. Andere „für jede“ zählen als zwei.
+  const climbs = /put an? (\w+) counter on [^.]*, then draw a card for each \1 counter/.test(text);
+  if (!isSpell) for (const e of [...(c.sinks ?? []).map((x) => x[2]), ...(c.trig ?? [])]) if (e.cards === 1 && !e.by && !e.climb && !e.eats) { if (climbs) e.climb = 1; else if ((c.sinks?.length ?? 0) === 1 && c.sinks![0][2] === e && /: [^\n]*draw a card for each/.test(text)) e.cards = 2; }
   if (!isLand && c.trig?.some((t) => t.cards)) c.draw = Math.max(c.draw ?? 0, 1.5);
   // Genau gelesene Auslöser ersetzen die grobe Schätzung.
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout || t.xp || t.lay)) delete c.grow;

@@ -1231,7 +1231,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     };
     /** Aktivierte Fähigkeiten im Spiel. */
     const sinks: { card: Card; price: number; full?: number; tap: 0 | 1; e: Omit<Trigger, 'on' | 'of'> }[] = [];
-    const sunk = new Set<(typeof sinks)[number]>();
+    const sunk = new Set<(typeof sinks)[number]>(), climbed = new Map<(typeof sinks)[number], number>();
     const gain = (e: Omit<Trigger, 'on' | 'of'>) => (e.sac && !fodder()) || (e.eats && edible(e.eats[0], rich(e), Boolean(e.eats[2])) < e.eats[1]) || (e.regain && !rich(e) && ![...relics].some((c) => e.regain!.split('|').some((k) => c.type.includes(k)))) ||
       (e.put?.[0] === 'Artifact' && !hand.some((c) => !c.land && c.type.includes('Artifact') && c.mv >= 3)) || (e.copy && !hand.some((c) => /Instant|Sorcery/.test(c.type) && cost(c) <= mana - 2)) ? 0 : (impact(e) * (e.by ? Math.min(20, amount(e.by) * (e.share ?? 1)) : 1)) +
       ((e.each ?? 0) * 2.5 + (e.flare ?? 0)) * team() + (e.proliferate ? walkers.length * 1.5 + venom : 0) + (e.raise ? 3 * picks(e.raise, now).reduce((x, c) => x + worth(c, now) / 3, 0) : 0);
@@ -1247,7 +1247,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (!able) return;
         sunk.add(able); mana -= able.price;
         say(`Uses ${front(able.card)} for ${able.price} mana`);
-        resolve({ on: 'now', of: '', ...able.e });
+        const up = able.e.climb ? (climbed.get(able) ?? 0) + 1 : 0;
+        if (up) climbed.set(able, up);
+        resolve({ on: 'now', of: '', ...able.e, ...(up ? { cards: up } : {}) });
       }
     };
     const dupe = (t: Trigger, n: number) => {
@@ -2665,7 +2667,7 @@ const steady = (c: Card) =>
 /** Underworld Breach wird am Ende des Zuges geopfert. */
 const fades = (c: Card) => Boolean(c.now?.recite) && /Enchantment/.test(c.type);
 /** Karten, deren Kartenvorteil schon an anderer Stelle gespielt wird: über Auslöser, Gratis-Zauber, Karten von oben, Wheels, Kampf, Kapitel oder wie bei Meren. */
-const drawsElsewhere = (c: Card) => Boolean(c.clamp) || Boolean(c.now?.cards || c.trig?.some((t) => t.cards || t.raise?.[2] === -1) || c.walk?.[1].some(([, e]) => e.cards) || c.cascade || c.grants || c.refund ||
+const drawsElsewhere = (c: Card) => Boolean(c.clamp || c.earns || c.now?.cards || c.trig?.some((t) => t.cards || t.raise?.[2] === -1) || c.walk?.[1].some(([, e]) => e.cards) || c.cascade || c.grants || c.refund ||
   c.tops || c.topcast || c.bleed || c.wheel || c.stirs || c.blitz || c.sinks?.some(([, , e]) => e.eats && e.cards) || c.saga?.some((e) => e?.cards));
 /** Bleibt liegen und zieht jeden Zug eine Karte. */
 const drawsAlone = (c: Card) => (c.draw ?? 0) >= 1.5 && !/Instant|Sorcery/.test(c.type) && !drawsElsewhere(c);
