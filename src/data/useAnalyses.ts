@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Deck } from '../types';
+import type { Card, Deck } from '../types';
 import type { SimResult } from '../analysis/simulate';
-import type { Impacts } from '../analysis/cardImpact';
+import type { Impact, Impacts } from '../analysis/cardImpact';
+import { candidates } from '../analysis/suggestCards';
 import { analyze, type Analysis } from '../analysis/score';
 import type { Settings } from '../analysis/weights';
 import { parseDecklist } from '../import/parseDecklist';
@@ -20,7 +21,7 @@ worker.onmessage = (e: MessageEvent<{ id: number; result: unknown }>) => {
   pending.get(e.data.id)?.(e.data.result as never);
   pending.delete(e.data.id);
 };
-const ask = <T>(message: { deck: Deck; players: number; impact?: true }) => new Promise<T>((done) => {
+const ask = <T>(message: { deck: Deck; players: number; impact?: true; pool?: Card[] }) => new Promise<T>((done) => {
   pending.set(++nextId, done);
   worker.postMessage({ id: nextId, ...message });
 });
@@ -45,6 +46,12 @@ export async function tryList(saved: SavedDeck, text: string, index: CardIndex, 
 /** Misst, welche Karten das Deck schneller machen. */
 export const impactOf = (view: DeckView, combos: ComboIndex, players: number) =>
   ask<Impacts>({ deck: deckOf(view.saved.name, view.resolved, combos), players, impact: true });
+
+/** Sucht Karten, die das Deck schneller machen. */
+export function suggestFor(view: DeckView, index: CardIndex, combos: ComboIndex, players: number): Promise<Impact[]> {
+  const deck = deckOf(view.saved.name, view.resolved, combos);
+  return ask<Impact[]>({ deck, players, pool: candidates(deck, index.cards) });
+}
 
 /** Wertet alle Decks aus. Simuliert wird nur, wenn sich eine Liste oder die Pod-Größe ändert. */
 export function useAnalyses(decks: SavedDeck[], index: CardIndex | null, combos: ComboIndex | null, settings: Settings, players: number): DeckView[] {

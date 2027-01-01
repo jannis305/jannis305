@@ -256,7 +256,8 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .lineup small { flex: 1 1 12rem; }
 
 .impact { list-style: none; margin: 0 0 1.25rem; padding: 0; }
-.impact li { display: grid; grid-template-columns: 1fr auto; gap: .3rem .75rem; align-items: center; padding: .45rem 0; }
+.impact li { display: grid; gap: .3rem .75rem; align-items: center; padding: .45rem 0; }
+.impact li.acts { grid-template-columns: 1fr auto; }
 .impact .what { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .75rem; }
 .impact .meter { grid-column: 1; height: .35rem; }
 .impact .meter > span { background: var(--ok); }

@@ -42,7 +42,7 @@ export function winTurns(wonBy: number[]): { turn: number; share: number; by: nu
 const DATA_RIVALS = 3;
 const LOCK_AT = 3;
 
-function rng(seed: number) {
+export function rng(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);

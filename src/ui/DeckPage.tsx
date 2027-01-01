@@ -13,9 +13,9 @@ import { CardNames, ImageButton, Meter, Pips, Playing, ShareButton, signed, Symb
 import type { Analysis } from '../analysis/score';
 import type { CardIndex } from '../import/resolve';
 import { LastChange } from './LastChange';
-import { SwapTest } from './SwapTest';
-import { CardImpact } from './CardImpact';
-import type { Impacts } from '../analysis/cardImpact';
+import { SwapTest, type Wish } from './SwapTest';
+import { CardImpact, CardsToTry } from './CardImpact';
+import type { Impact, Impacts } from '../analysis/cardImpact';
 import { ManaSection } from './ManaSection';
 import { WinChart } from './WinChart';
 import { CardList } from './CardList';
@@ -27,14 +27,14 @@ const strengthText = (x: number | null) =>
     : x >= 0.5 ? 'A strong commander.'
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
-export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onBack, onEdit, onPatch, onDelete }: {
-  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onBack: () => void; onEdit: () => void;
+export function DeckPage({ view, games, player, settings, index, art: showArt, onArt, onTry, onImpact, onSuggest, onBack, onEdit, onPatch, onDelete }: {
+  view: DeckView; games: Game[]; player?: string; settings: Settings; index: CardIndex; art: boolean; onArt: () => void; onTry: (text: string, commanders?: string[]) => Promise<Analysis>; onImpact: () => Promise<Impacts>; onSuggest: () => Promise<Impact[]>; onBack: () => void; onEdit: () => void;
   onPatch: (p: Partial<SavedDeck>) => void; onDelete: () => void;
 }) {
   const { saved, resolved, analysis: a } = view, { before } = saved;
   const old = useMemo(() => before && resolveSaved(before, index), [before, index]);
   const [confirm, setConfirm] = useState(false);
-  const [wish, setWish] = useState<{ id: string } | null>(null);
+  const [wish, setWish] = useState<Wish | null>(null);
   const colors = identity(resolved.commanders);
   const works = [...useArt(showArt, resolved.commanders).values()];
   const title = <div className="plate"><h1>{saved.name}</h1><Pips colors={colors} /></div>;
@@ -137,7 +137,9 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
 
       <CardList commanders={resolved.commanders} list={resolved.cards} />
 
-      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ id })} />
+      <CardImpact key={`${saved.id} ${a.sim.players} ${saved.text}`} onTest={onImpact} onSwap={(id) => setWish({ out: id })} />
+
+      <CardsToTry key={`try ${saved.id} ${a.sim.players} ${saved.text}`} onFind={onSuggest} onAdd={(id) => setWish({ in: id })} />
 
       <SwapTest key={saved.id} wish={wish} view={view} index={index} onTry={onTry} onSave={(text) => onPatch({ text })} />
 

@@ -62,6 +62,7 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Seltene Regeln, die fast nur auf Commandern stehen, sammelt `readRare`. Ein Background gibt seinen Text dem Commander (`readBackground`), feste Boni wirken wie eine Aura.
 - „Of the chosen type“ heißt `lord: 'tribe'`: der häufigste Kreaturentyp im Deck. `level` ist die Grundstärke, die andere Kreaturen bekommen (Graaz).
 - „Tap three untapped Merfolk: …“ heißt `taps`. Frische Kreaturen tappen zuerst, Angreifer nur, wenn die Wirkung mehr bringt als ihr Schaden. Für Mana heißt es `lends`, auch mit Artefakten (Urza).
+- „Cards to try“ (`suggestCards.ts`): `candidates` wählt 60 beliebte Karten, deren Merkmale im Deck viel häufiger sind als sonst. In zwei Runden mit je 5.000 Partien ersetzen sie zufällige Karten des Decks. Gezeigt wird nur die zweite Runde, sonst sähen Glückstreffer zu gut aus.
 - `cardImage.ts` zeichnet das Deck (`drawCard`) und den Pod (`drawPod`) als Bild zum Teilen, mit denselben Bausteinen.
 - Jedes Deck merkt sich in `before` die Liste vor der letzten Änderung. Daraus entsteht „Last change“ auf der Deckseite.
 - Die Tests laufen auf GitHub etwa dreimal so lang wie hier, deshalb hat jeder 20 Sekunden Zeit.
