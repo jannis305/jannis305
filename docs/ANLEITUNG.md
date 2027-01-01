@@ -208,6 +208,7 @@ Kennst du von einem Mitspieler nur den Commander und ungefähr das Bracket, sch�
 - **Punkte:** Starke typische Listen sind besser gebaut als echte Decks, deshalb zieht die App dort etwas ab. Je Turn, den das Deck früher oder später gewinnt als die Liste, kommen zwei Punkte dazu oder weg (`shiftOf`).
 - **Genauigkeit:** gemessen an 126 echten Decks mit Bracket-Angabe von Archidekt (Januar 2027). Die Hälfte der Schätzungen liegt höchstens 5 Punkte daneben, vier von fünf höchstens 11. Eingetragene Partien verbessern sie weiter, siehe „Echte Partien“.
 - **Nach einer Partie** fragt die App bei geschätzten Decks nach neu gesehenen Karten („Add cards“ oder „Nothing new“) und nennt beim Sieg-Turn den Schnitt aus euren Partien.
+- **Namen eintippen:** Tippfehler sind erlaubt („krenco“). Kennt die App einen Namen nicht, sucht sie ihn bei Scryfall in anderen Sprachen, z. B. „Ur-Drache“ oder „Blitzschlag“. Das gilt auch beim Kartentausch. Deutsche Listen übersetzt unter „Add deck“ der Knopf „Look up names in other languages“. Dafür braucht es Internet, und an Scryfall gehen nur die Kartennamen (`src/data/printed.ts`, `src/import/findNames.ts`).
 - **Echte Liste:** „Enter the real list“ ersetzt die Schätzung, die Partien bleiben beim Deck.
 - Code: `src/analysis/guess.ts`, `src/data/edhrec.ts`, `src/ui/GuessPage.tsx`.
 

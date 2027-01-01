@@ -1,6 +1,6 @@
 import type { Card } from '../types';
 import { parseDecklist } from './parseDecklist';
-import { normalize, type CardIndex } from './resolve';
+import type { CardIndex } from './resolve';
 
 export interface CardSwap { out: Card; in: Card }
 
@@ -15,12 +15,9 @@ export function swapInText(text: string, swap: CardSwap, index: CardIndex): stri
   return lines.join('\n');
 }
 
-/** Karten, deren Name zur Eingabe passt und deren Farben ins Deck passen. Treffer am Wortanfang zuerst, dann nach Beliebtheit (Reihenfolge der Kartendatei). */
-export function findCards(query: string, colors: string, index: CardIndex, skip: Set<string>, max = 6): Card[] {
-  const q = normalize(query);
-  if (q.length < 2) return [];
-  const rank = (n: string) => (n === q ? 0 : ` ${n}`.includes(` ${q}`) ? 1 : n.includes(q) ? 2 : 9);
-  // Erst die Namen, dann nur die passenden Karten.
-  return index.search(rank).filter(([, c]) => !c.banned && !skip.has(c.id) && [...c.ci].every((x) => colors.includes(x)))
-    .sort((a, b) => a[0] - b[0]).slice(0, max).map(([, c]) => c);
+/** Ersetzt ganze Kartennamen im Listentext, z. B. deutsche durch englische. Mengen und Set-Angaben bleiben. */
+export function renameInText(text: string, names: Map<string, string>): string {
+  const lines = text.replace(/\r/g, '').split('\n');
+  for (const l of parseDecklist(text)) { const to = names.get(l.name); if (to) lines[l.line] = lines[l.line].replace(l.name, () => to); }
+  return lines.join('\n');
 }

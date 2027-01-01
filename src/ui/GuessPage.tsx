@@ -3,41 +3,29 @@ import { fitSeen, guessText, MAX_SEEN, shiftOf, type Guess, type Typical } from 
 import { adjusted, graded, type Analysis } from '../analysis/score';
 import { typicalList } from '../data/edhrec';
 import type { Player, SavedDeck } from '../data/store';
-import { deckName, normalize, type CardIndex } from '../import/resolve';
-import { findCards } from '../import/swapInText';
+import { deckName, type CardIndex } from '../import/resolve';
+import { fits, leads } from '../import/findNames';
 import { BRACKET_NAMES } from '../rules/brackets';
 import type { Card } from '../types';
 import { Picture, useArt } from './art';
 import { frame, identity, winRange } from './magic';
+import { NamePicks } from './NamePicks';
 import { Pips, Playing } from './parts';
 
-/** Commander, deren Name zur Eingabe passt, bekannte zuerst. */
-function findCommanders(query: string, index: CardIndex, partnerOf?: Card): Card[] {
-  const q = normalize(query);
-  if (q.length < 2) return [];
-  return index.search((n) => (n === q ? 0 : n.startsWith(q) ? 1 : ` ${n}`.includes(` ${q}`) ? 2 : 9))
-    .filter(([, c]) => c.cmd && !c.banned && (!partnerOf || (c.partner && c !== partnerOf))).sort((a, b) => a[0] - b[0]).slice(0, 6).map(([, c]) => c);
-}
-
-function Search({ label, note, placeholder, find, onPick }: { label: string; note?: string; placeholder: string; find: (q: string) => Card[]; onPick: (c: Card) => void }) {
+function Search({ label, note, placeholder, index, allow, onPick }: { label: string; note?: string; placeholder: string; index: CardIndex; allow: (c: Card) => boolean; onPick: (c: Card) => void }) {
   const [query, setQuery] = useState('');
-  const found = useMemo(() => find(query), [query, find]);
   return (
     <>
       <label className="field"><span>{label}</span>
         <input value={query} autoComplete="off" spellCheck={false} placeholder={placeholder} onChange={(e) => setQuery(e.target.value)} />
         {note && <small>{note}</small>}
       </label>
-      {query.trim().length > 1 && (
-        <div className="row picks" role="group" aria-label="Matching cards">
-          {found.map((c) => <button key={c.id} onClick={() => { onPick(c); setQuery(''); }}>{c.name}</button>)}
-          {!found.length && <small>No match. Check the spelling.</small>}
-        </div>
-      )}
+      <NamePicks query={query} index={index} allow={allow} onPick={(c) => { onPick(c); setQuery(''); }} />
     </>
   );
 }
 
+const leader = leads();
 const TURNS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 type Result = { text: string; guess: Guess; analysis: Analysis } | { problem: 'offline' | 'missing' };
 
@@ -101,9 +89,8 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
   /** Wer die Punkte schon selbst korrigiert hat, behält seinen Wert. */
   const adjust = ready ? (deck && old && deck.adjust !== old.auto ? deck.adjust : ready.guess.auto) : 0;
   const [first] = leaders;
-  const searchCards = useMemo(() => (q: string) => findCards(q, colors, index, new Set([...leaders, ...seen].map((c) => c.id))), [colors, index, leaders, seen]);
-  const searchLeader = useMemo(() => (q: string) => findCommanders(q, index), [index]);
-  const searchPartner = useMemo(() => (q: string) => findCommanders(q, index, first), [index, first]);
+  const allowCard = useMemo(() => fits(colors, new Set([...leaders, ...seen].map((c) => c.id))), [colors, leaders, seen]);
+  const allowPartner = useMemo(() => leads(first), [first]);
   const lead = (l: Card[]) => { setLeaders(l); setTheme(undefined); setTypical(null); setResult(null); setSeen([]); };
 
   return (
@@ -111,7 +98,7 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
       <header className="top"><h1>{deck ? 'Refine the estimate' : 'Estimate a deck'}</h1></header>
       <p className="quiet">For a deck you have no list of. The app takes a typical deck with this commander from EDHREC and fits it to what you know.</p>
 
-      {!first ? <Search label="Commander" placeholder="e.g. Krenko" find={searchLeader} onPick={(c) => lead([c])} /> : (
+      {!first ? <Search label="Commander" placeholder="e.g. Krenko" index={index} allow={leader} onPick={(c) => lead([c])} /> : (
         <div className="mtg small" style={frame(colors)}>
           <span className="frame">
             <span className="plate"><strong>{name.trim() || auto}</strong><Pips colors={colors} /></span>
@@ -123,7 +110,7 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
         </div>
       )}
       {first && <div className="row after"><button onClick={() => lead([])}>Change commander</button>{leaders[1] && <button onClick={() => lead([first])}>Remove {deckName([leaders[1]])}</button>}</div>}
-      {first?.partner && !leaders[1] && <Search label="Second commander, if there is one" placeholder="e.g. Tymna" find={searchPartner} onPick={(c) => lead([first, c])} />}
+      {first?.partner && !leaders[1] && <Search label="Second commander, if there is one" placeholder="e.g. Tymna" index={index} allow={allowPartner} onPick={(c) => lead([first, c])} />}
 
       {first && (
         <>
@@ -161,7 +148,7 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
                 </select>
                 {games && games.turn !== null && <small>In your logged games it won on Turn {Math.round(games.turn)}{games.games > 1 && ' on average'}.</small>}
               </label>
-              {seen.length < MAX_SEEN && <Search label="Cards you have seen in it" note="Each one replaces a similar card in the typical deck." placeholder="Card name" find={searchCards} onPick={(c) => setSeen([...seen, c])} />}
+              {seen.length < MAX_SEEN && <Search label="Cards you have seen in it" note="Each one replaces a similar card in the typical deck." placeholder="Card name" index={index} allow={allowCard} onPick={(c) => setSeen([...seen, c])} />}
               {seen.length > 0 && <div className="row seen" role="group" aria-label="Cards you have seen">{seen.map((c) => <button key={c.id} aria-label={`Remove ${c.name}`} onClick={() => setSeen(seen.filter((x) => x !== c))}>{c.name} <span aria-hidden="true">×</span></button>)}</div>}
             </section>
           )}

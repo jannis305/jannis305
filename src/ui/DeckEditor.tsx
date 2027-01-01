@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deckLink } from '../import/parseDecklist';
 import { deckName, type CardIndex } from '../import/resolve';
+import { toEnglish } from '../data/printed';
+import { renameInText } from '../import/swapInText';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
 import { sharedPart } from '../settings/share';
@@ -44,6 +46,15 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
   const paste = () => navigator.clipboard.readText().then((t) => { if (t.trim()) setText(t); setNoPaste(!t.trim()); }, () => setNoPaste(true));
   const partners = r.candidates.filter((c) => c.partner && c !== first);
 
+  const [looking, setLooking] = useState<true | 'none' | 'offline' | null>(null);
+  useEffect(() => setLooking(null), [text]);
+  /** Deutsche und andere Namen gegen die englischen tauschen. */
+  const look = async () => {
+    setLooking(true);
+    const names = await toEnglish(r.unknown.map((u) => u.name)).catch(() => null);
+    if (names?.size) setText((t) => renameInText(t, names));
+    else setLooking(names ? 'none' : 'offline');
+  };
   const fix = (from: string, to: string) => setText((t) => t.split('\n').map((l) => (l.includes(from) ? l.replace(from, to) : l)).join('\n'));
 
   return (
@@ -98,6 +109,8 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
       {r.unknown.length > 0 && !isLink && (
         <section>
           <h2>{r.unknown.length === 1 ? '1 card not recognized' : `${r.unknown.length} cards not recognized`}</h2>
+          <p className="row"><button disabled={looking === true} onClick={() => void look()}>{looking === true ? 'Looking them up…' : 'Look up names in other languages'}</button>
+            <small role="status">{looking === 'none' ? 'No other names found.' : looking === 'offline' ? 'This needs a connection.' : ''}</small></p>
           <ul className="unknown">
             {r.unknown.slice(0, 30).map((u, i) => (
               <li key={i}>

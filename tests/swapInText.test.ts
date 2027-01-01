@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cardChanges, compareLists } from '../src/analysis/compareLists';
 import { DEFAULTS } from '../src/analysis/weights';
 import { parseDecklist } from '../src/import/parseDecklist';
 import { resolveDeck } from '../src/import/resolve';
-import { findCards, swapInText } from '../src/import/swapInText';
+import { toEnglish } from '../src/data/printed';
+import { findNames, fits, leads } from '../src/import/findNames';
+import { renameInText, swapInText } from '../src/import/swapInText';
 import type { Card } from '../src/types';
 import { loadData, rate } from './reference';
 
@@ -31,7 +33,7 @@ describe('Karten im Listentext tauschen', () => {
 });
 
 describe('Kartensuche', () => {
-  const names = (q: string, colors: string, skip: string[] = []) => findCards(q, colors, index, new Set(skip.map((n) => card(n).id))).map((c) => c.name);
+  const names = (q: string, colors: string, skip: string[] = []) => findNames(q, index, fits(colors, new Set(skip.map((n) => card(n).id)))).map((c) => c.name);
   it('findet nur Karten in den Farben des Decks', () => {
     expect(names('swords to plow', 'WG')[0]).toBe('Swords to Plowshares');
     expect(names('swords to plow', 'BG')).toEqual([]);
@@ -46,6 +48,38 @@ describe('Kartensuche', () => {
     expect(names('elvish m', 'G')[0]).toBe('Elvish Mystic');
   });
   it('wartet auf zwei Buchstaben', () => expect(names('s', 'WUBRG')).toEqual([]));
+  it('verzeiht Tippfehler, wenn sonst nichts passt', () => {
+    const lead = (q: string) => findNames(q, index, leads()).map((c) => c.name);
+    expect(lead('krenco')).toContain('Krenko, Mob Boss');
+    expect(lead('nethroy')).toEqual(['Nethroi, Apex of Death']);
+    expect(lead('urdragon')[0]).toBe('The Ur-Dragon');
+    expect(names('swords to plowshears', 'W')).toContain('Swords to Plowshares');
+    expect(names('xyz', 'WUBRG').length + names('blitzschlag', 'R').length).toBe(0);
+  });
+  it('zeigt als zweiten Commander nur mögliche Partner', () => {
+    const tymna = card('Tymna the Weaver');
+    expect(findNames('kraum', index, leads(tymna)).map((c) => c.name)).toContain("Kraum, Ludevic's Opus");
+    expect(findNames('krenko', index, leads(tymna))).toEqual([]);
+  });
+});
+
+describe('Namen in anderen Sprachen', () => {
+  it('tauscht nur ganze Namen und lässt den Rest der Zeile stehen', () => {
+    const text = '10 Wald (M21) 275\n1 Waldläufer\n1x Blitzschlag *F*\r\n// Wald';
+    expect(renameInText(text, new Map([['Wald', 'Forest'], ['Blitzschlag', 'Lightning Bolt']]))).toBe('10 Forest (M21) 275\n1 Waldläufer\n1x Lightning Bolt *F*\n// Wald');
+  });
+  it('fragt Scryfall in Paketen und ordnet die Namen wieder zu', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(decodeURIComponent(url.split('q=')[1]));
+      return { ok: true, status: 200, json: async () => ({ data: [{ name: 'Lightning Bolt', printed_name: 'Blitzschlag' }, { name: 'Delver of Secrets // Insectile Aberration', card_faces: [{ printed_name: 'Geheimnissucher' }, { printed_name: 'Insektenhafte Abscheulichkeit' }] }] }) };
+    });
+    const found = await toEnglish(['blitzschlag', 'Geheimnissucher', 'Gibt es "nicht"', ...Array.from({ length: 14 }, (_, i) => `Karte ${i}`)]);
+    vi.unstubAllGlobals();
+    expect([...found]).toEqual([['blitzschlag', 'Lightning Bolt'], ['Geheimnissucher', 'Delver of Secrets // Insectile Aberration']]);
+    expect(asked).toHaveLength(2);
+    expect(asked[0]).toContain('!"Gibt es nicht"');
+  });
 });
 
 describe('Listen vergleichen', () => {

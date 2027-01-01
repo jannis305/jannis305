@@ -3,7 +3,9 @@ import type { Card } from '../types';
 import type { Analysis } from '../analysis/score';
 import type { DeckView } from '../data/useAnalyses';
 import type { CardIndex } from '../import/resolve';
-import { findCards, swapInText, type CardSwap } from '../import/swapInText';
+import { fits } from '../import/findNames';
+import { swapInText, type CardSwap } from '../import/swapInText';
+import { NamePicks } from './NamePicks';
 import { identity } from './magic';
 import { Outcome } from './Outcome';
 import { Playing } from './parts';
@@ -48,7 +50,7 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
   const colors = resolved.commanders.length ? identity(resolved.commanders) : 'WUBRG';
   const isBasic = (c: Card) => /^Basic /.test(c.type);
   const taken = new Set([...resolved.cards.map((c) => c.card), ...resolved.commanders, ...swaps.map((s) => s.in)].filter((c) => !isBasic(c)).map((c) => c.id));
-  const found = useMemo(() => findCards(query, colors, index, taken), [query, colors, index, swaps, resolved]);
+  const allow = useMemo(() => fits(colors, taken), [colors, swaps, resolved]);
   const outCard = left.find((c) => c.id === out);
   const swap = (gone: Card, card: Card) => { setSwaps([...swaps, { out: gone, in: card }]); setOut(''); setQuery(''); setInto(null); };
   const choose = (id: string) => { const gone = left.find((c) => c.id === id); if (gone && into) swap(gone, into); else setOut(id); };
@@ -88,12 +90,7 @@ export function SwapTest({ view, index, wish, onTry, onSave }: {
             {!into && <label className="field"><span>Put in</span>
               <input ref={search} value={query} disabled={!outCard} autoComplete="off" spellCheck={false} placeholder={outCard ? 'Card name' : 'First choose a card to take out'} onChange={(e) => setQuery(e.target.value)} />
             </label>}
-            {outCard && query.trim().length > 1 && (
-              <div className="row picks" role="group" aria-label="Matching cards">
-                {found.map((c) => <button key={c.id} onClick={() => swap(outCard, c)}>{c.name}</button>)}
-                {!found.length && <small>No other card in your deck's colors matches.</small>}
-              </div>
-            )}
+            {outCard && <NamePicks query={query} index={index} allow={allow} none="No other card in your deck's colors matches." onPick={(c) => swap(outCard, c)} />}
           </>
         )}
       </details>
