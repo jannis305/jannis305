@@ -190,6 +190,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const scribes = [...lib, ...deck.commanders].some((c) => c.now?.recite || c.trig?.some((t) => t.recite) || c.sinks?.some(([, , e]) => e.recite));
   const scribbled = (c: Card) => /Instant|Sorcery/.test(c.type) && !c.counter && !c.x && !c.now?.recite && c.flashback === undefined;
   const risers = lib.filter((c) => c.rises), fading = lib.filter(fades), chained = [...deck.commanders, ...lib].filter((c, i, all) => (c.stax || c.lock) && all.indexOf(c) === i);
+  /** Liegt Stax im Deck, der auch den Besitzer trifft? */
+  const selfish = chained.some((c) => c.lock?.both);
+  const stillers = [...deck.commanders, ...lib].filter((c) => c.stills).map((c) => c.id);
   /** Anteil der Länder, die Blood Moon trifft. */
   const fancy = lib.filter((c) => c.land && !/Basic/.test(c.type)).length / Math.max(1, lib.filter((c) => c.land).length);
   const recasts = [...lib, ...deck.commanders].some((c) => c.recast);
@@ -276,6 +279,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** Zusätzliche Karte über den normalen Zug hinaus. */
     /** Was fremde Stax-Karten in diesem Zug verbieten. */
     let lock: Lock = {}, taxed = false, tied = false;
+    /** So viel vom eigenen Zug nimmt Stax: 0 = nichts, 1 = alles, was ohne ihn gegangen wäre. */
+    let grip = 0;
     const extraCard = () => { if (!lock.draw) pickUp(); };
     /** Karten, die nicht gezogen, sondern auf die Hand genommen werden: Necropotence, Ad Nauseam. */
     const pickUp = () => { gained++; drawCard(); };
@@ -502,6 +507,13 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** Rule of Law und Co.: Nach dem ersten Zauber ist Schluss. Außerdem: keine Suche, kein Commander, nichts aus dem Graveyard. */
     const banned = (c: Card) => Boolean((lock.once && storming > 0 && (lock.once === 1 || !/Creature/.test(c.type))) || (lock.seek && c.tutor && !/Creature/.test(c.type)) || (lock.draw && c.wheel) ||
       (lock.zone && (cmdIds.has(c.id) || !hand.includes(c) || second.has(c))) || (lock.tomb && (second.has(c) || c.now?.recite || (c.raise && /Instant|Sorcery/.test(c.type)))) || (lock.rocks && c.ramp && /Artifact/.test(c.type) && !/Creature/.test(c.type)));
+    /** Mana, das mit den Karten auf der Hand höchstens verbaut wird, mit oder ohne Rücksicht auf Stax. */
+    const usable = (m: number, free: boolean) => {
+      let x = 0, n = 0;
+      const plans = [...hand, ...waiting].filter((c) => !c.land && (free || !banned(c))).map((c) => [dues(c), free ? dues(c) : cost(c), c] as const).sort((a, b) => b[0] - a[0]);
+      for (const [worth, price, c] of plans) if (price <= m && (free || !n || !lock.once || (lock.once === 2 && /Creature/.test(c.type)))) { m -= price; x += worth; n++; }
+      return x;
+    };
     const dues = (c: Card): number => {
       if (c === onTop) return 0;
       const due = levy.size ? levy.get(c) ?? 0 : 0;
@@ -621,6 +633,17 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** So viel Mana macht die beste Manakreatur. */
     const bestDork = () => [...bodies, ...freshBodies].reduce((x, c) => (dork(c) && awake(c) ? Math.max(x, dork(c) + (c.bloom ? blooms(c) : 0)) : x), 0);
     const dorkMana = (t = 'Creature') => [...bodies, ...freshBodies].reduce((x, c) => (dork(c) && awake(c) && c.type.includes(t) ? x + dork(c) + (c.bloom ? blooms(c) : 0) : x), 0);
+    const rockMana = () => { let x = 0; for (const id of board) { const c = cardById.get(id); if (c && !c.land && /Artifact/.test(c.type) && !/Creature/.test(c.type)) x += dork(c); } return x; };
+    /** Würde dieser Stax einen selbst mehr bremsen als die anderen? Dann bleibt er auf der Hand, bis es passt. */
+    const backfires = (c: Card) => {
+      const l = c.lock;
+      if (!l?.both) return false;
+      if (l.rocks && rockMana() > 1) return true;
+      if (l.dorks && dorkMana() > 1) return true;
+      if (l.moon && fancy > 0.5) return true;
+      if (!chokes(c) || (l.idle && stillers.some((id) => board.has(id))) || wakers.some((w) => w.wakes === 'all' || w.wakes === 'Land')) return false;
+      return sources - lands < 2;
+    };
     /** Kampfschaden, wenn noch m Mana in Pump-Fähigkeiten fließt. */
     const strike = (m: number): number => assault(m) + (gears.length || carrier()?.fire ? (lead(m)?.extra ?? 0) * times : 0);
     const assault = (m: number) => {
@@ -1375,10 +1398,25 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (x > 0) { mana += x; say(`Untaps on other turns: +${Math.round(x)} mana`); }
       }
       if (table) {
-        lock = table.locks(); tied = Object.keys(lock).length > 0; taxed = Boolean(lock.tax || lock.toll || lock.floor);
-        if (lock.rocks) for (const id of board) { const c = cardById.get(id); if (c && !c.land && /Artifact/.test(c.type) && !/Creature/.test(c.type)) mana -= dork(c); }
+        // Eigenen Stax, der alle trifft, umgeht, wer ihn im Endstep vorher tappt (Urza) oder in fremden Zügen enttappt (Seedborn Muse).
+        let mine = chained.length ? chained.filter((c) => c.lock?.both && board.has(c.id)) : chained;
+        if (mine.length) {
+          const idle = mine.filter((c) => c.lock!.idle);
+          if (idle.length && stillers.some((id) => board.has(id))) { mine = mine.filter((c) => !c.lock!.idle); say(`Taps ${idle.map(front).join(' and ')} in the end step before this turn`); }
+          if (wakers.some((c) => c.wakes === 'all' || c.wakes === 'Land')) mine = mine.filter((c) => !chokes(c));
+        }
+        lock = table.locks(mine); tied = Object.keys(lock).length > 0; taxed = Boolean(lock.tax || lock.toll || lock.floor);
+        const whole = mana;
+        if (lock.rocks) mana -= rockMana();
         if (lock.dorks) mana -= dorkMana();
-        mana = Math.max(0, Math.round(mana * (1 - (lock.mana ?? 0)) * (lock.moon ? 1 - 0.5 * fancy : 1)));
+        if (lock.lands !== undefined) mana -= Math.max(0, lands - lock.lands);
+        if (lock.rest !== undefined) mana = Math.min(mana, treasure + lock.rest);
+        mana = Math.max(treasure, Math.round(mana * (1 - (lock.mana ?? 0)) * (lock.moon ? 1 - 0.5 * fancy : 1)));
+        if (!tied) grip = 0;
+        else {
+          const more = hand.some((c) => c.land) ? 1 : 0, wish = usable(whole + more, true);
+          if (wish) grip = Math.max(0, 1 - usable(mana + more, false) / wish);
+        }
       }
       drops = 1 + acres;
       /** Spielt ein Land: von der Bibliothek, aus der Hand oder aus dem Graveyard. */
@@ -1826,10 +1864,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (!passes(c)) return null;
           return c.x ? solid(c, twofoldX(k)) : c;
         };
-        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && !(tied && banned(c)) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
+        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && !(tied && banned(c)) && !(table && selfish && backfires(c)) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
         // Fehlt nur noch ein Combo-Teil, bleiben die Rituale für die Combo.
         const thrifty = (c: Card) => bestMissing <= 1 && !close.some((x) => x.ids.includes(c.id));
-        const castable = (c: Card) => !(tied && banned(c)) && cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
+        const castable = (c: Card) => !(tied && banned(c)) && !(table && selfish && backfires(c)) && cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9) && (!c.x || room(c) >= c.x.min || turn >= 8);
         const cmd = waiting.find(castable);
         // Ramp kommt zuerst, aber nicht, wenn dadurch der Commander einen Zug später kommt.
         const delays = (c: Card) => cmd !== undefined && mana - cost(c) + (/Artifact/.test(c.type) && !/Creature/.test(c.type) ? c.ramp ?? 0 : 0) < cost(cmd);
@@ -2317,7 +2355,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         price: (c) => (payable(c) ? (gratis(c) ? 0 : cost(c)) : 99),
         creatures: () => team() + freshBodies.length + freshTokens,
         exposed: () => { let x = 1; if (moats) for (const id of board) x *= 1 - (cardById.get(id)?.moat ?? 0); return x; },
-        ready: () => freshBodies.length + freshTokens, team,
+        ready: () => freshBodies.length + freshTokens, team, grip: () => grip,
         force, combos: () => combos.length > 0, chains: () => (chained.length ? chained.filter((c) => board.has(c.id)) : chained),
         signs: () => ({
           force: Math.max(0, force()), heat: burnNow, hand: hand.length, mana: sources, engines, stax, walkers: walkers.length, creatures: Math.max(0, team() + freshBodies.length + freshTokens),
@@ -2460,6 +2498,8 @@ const stirred = (c: Card, least: number) => !c.land && c.mv >= least && /Artifac
 const rushes = (c: Card) => Boolean(c.now || c.burn || c.strip || c.legacy || c.mill || c.raise || (c.draw && c.draw < 1.5) || c.trig?.some((t) => t.on === 'dies' || (t.on === 'turn' && t.war)));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fromGrave = memo((c) => ({ ...c, mv: c.flashback!, pips: '', flashback: undefined }));
+/** Stax, der das Enttappen verhindert: Winter Orb, Static Orb, Stasis. */
+const chokes = (c: Card) => c.lock?.lands !== undefined || c.lock?.rest !== undefined || (c.lock?.mana ?? 0) >= 0.5;
 /** Wert einer Karte ohne den Teil, der vom Zug abhängt. */
 const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 

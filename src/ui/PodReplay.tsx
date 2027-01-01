@@ -25,6 +25,7 @@ export function PodReplay({ watched: { number, game, seats }, onAnother, onClose
   const now = at ? game.log[at - 1] : null;
   const after = now?.after ?? seats.map(() => START), before = at > 1 ? game.log[at - 2].after : seats.map(() => START);
   const first = seats[game.log[0].seat].name;
+  const stax = after.flatMap((s, i) => (s.stax ? [`${s.stax.join(', ')} (${seats[i].name})`] : []));
   const over = at === last, feared = after.findIndex((s) => s.feared);
   return (
     <div ref={top}>
@@ -32,10 +33,10 @@ export function PodReplay({ watched: { number, game, seats }, onAnother, onClose
       <header className="top"><h1>Game {number}</h1><button onClick={onAnother}>Another game</button></header>
       <ol className="arena">{clockwise(seats.length).map((i) => {
         const s = after[i], change = s.life - before[i].life;
-        const state = s.out ? 'out' : now?.seat === i ? 'active' : '';
+        const state = s.out ? 'out' : [now?.seat === i && 'active', s.locked && 'locked'].filter(Boolean).join(' ');
         return (
-          <li key={i} className={state} style={frame(seats[i].colors)} aria-current={state === 'active' ? 'true' : undefined}>
-            <span className="kind"><Pips colors={seats[i].colors} />{seats[i].bot && <small>Bot</small>}</span>
+          <li key={i} className={state} style={frame(seats[i].colors)} aria-current={now?.seat === i && !s.out ? 'true' : undefined}>
+            <span className="kind">{s.locked ? <small>Locked out</small> : <><Pips colors={seats[i].colors} />{seats[i].bot && <small>Bot</small>}</>}</span>
             <strong>{seats[i].name}</strong>
             {s.out ? <span className="gone">Out on Turn {game.out[i]}</span> : (
               <>
@@ -57,6 +58,7 @@ export function PodReplay({ watched: { number, game, seats }, onAnother, onClose
         {over && <p className="banner"><strong>{game.winner < 0 ? `Nobody has won by Turn ${game.turn}` : `${seats[game.winner].name} wins on Turn ${game.turn} ${WAY[game.how]}`}</strong></p>}
         {!now ? <p>{first} goes first. Everyone starts with 40 life and 7 cards.</p>
           : now.events.length ? <ul className="plain">{now.events.map((e, i) => <li key={i}>{e}</li>)}</ul> : <p className="quiet">Nothing</p>}
+        {stax.length > 0 && !over && <p className="quiet">Stax in play: {stax.join('. ')}</p>}
       </section>
     </div>
   );

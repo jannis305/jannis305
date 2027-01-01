@@ -15,6 +15,8 @@ export interface Signs { force: number; heat: number; hand: number; mana: number
 
 /** Was die anderen von einem Deck sehen und mit ihm tun können. */
 export interface Seat {
+  /** Anteil des letzten eigenen Zugs, den Stax genommen hat. */
+  grip?(): number;
   /** Was im Zug eines Gegners von selbst passiert. Ergebnis ist der Direktschaden. */
   passing?(): number;
   life(): number; hurt(n: number): void; kill(): void;
@@ -50,15 +52,15 @@ export interface Table {
   marked(): number;
   /** Kommt der Zauber durch? Und der Siegversuch? */
   allows(c: Card): boolean; claim(by: Win, cast: Card[], lying: Card[]): boolean;
-  /** Was fremde Stax-Karten in diesem Zug verbieten. */
-  locks(): Lock;
+  /** Was Stax-Karten in diesem Zug verbieten: fremde und die eigenen, die auch den Besitzer treffen. */
+  locks(own?: Card[]): Lock;
   prey(c: Card): number; removal(c: Card): void; sweeps(c: Card): number; sweep(c: Card): void;
   /** Steht ein Gegner kurz vor dem Sieg? */
   danger(): boolean;
 }
 
-/** `feared`: Ihn hält der Tisch gerade für den Stärksten. */
-export interface SeatState { life: number; creatures: number; hand: number; out: boolean; feared?: boolean }
+/** `feared`: Ihn hält der Tisch gerade für den Stärksten. `locked`: Stax lässt ihm kaum noch etwas. `stax`: seine Stax-Karten im Spiel. */
+export interface SeatState { life: number; creatures: number; hand: number; out: boolean; feared?: boolean; locked?: boolean; stax?: string[] }
 export interface PodTurn { seat: number; turn: number; events: string[]; after: SeatState[] }
 export interface PodGame {
   /** Platz des Siegers, −1 = niemand bis Turn 20. */
@@ -67,9 +69,13 @@ export interface PodGame {
   tries: number[]; stopped: number[];
   /** Turn, in dem ein Platz ausgeschieden ist, 0 = nie. */
   out: number[];
+  /** Turn, ab dem Stax einen Platz zum ersten Mal ausgesperrt hat, und ab dem ein Platz andere aussperrt, 0 = nie. `sealed`: alle verbliebenen Gegner zugleich. */
+  locked: number[]; jails: number[]; sealed: boolean[];
   log: PodTurn[];
 }
 
+/** Ausgesperrt ist, wem Stax zwei eigene Züge hintereinander mindestens diesen Anteil nimmt. In 7.200 Partien gewann so jemand nur noch drei Viertel so oft wie ein freier Spieler. */
+export const LOCKED = 0.8;
 /** So viel zählt ein Lebenspunkt für die Siegchance. */
 const LIFE = 0.045;
 const front = (c: Card) => c.name.split(' // ')[0];
@@ -82,6 +88,20 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   const rand = rng(g * 7919 + 11), n = decks.length;
   const seats: Seat[] = [], out: number[] = Array(n).fill(0), venom: number[] = Array(n).fill(0), kept: number[] = Array(n).fill(0);
   const tries: number[] = Array(n).fill(0), stopped: number[] = Array(n).fill(0);
+  const locked: number[] = Array(n).fill(0), jails: number[] = Array(n).fill(0), sealed: boolean[] = Array(n).fill(false), stuck: number[] = Array(n).fill(0);
+  /** Stax-Karten eines Platzes, die andere bremsen. */
+  const binds = (i: number) => seats[i].chains().filter((c) => !c.moat && !c.lock?.hush);
+  const jailed = (i: number) => !out[i] && stuck[i] > 1 && foes(i).some((k) => binds(k).length > 0);
+  /** Nach jedem eigenen Zug: Wie viel hat Stax übrig gelassen? */
+  const restrain = (i: number) => {
+    const grip = seats[i].grip?.() ?? 0, by = grip > 0 ? foes(i).filter((k) => binds(k).length) : [];
+    if (!by.length) { stuck[i] = 0; return; }
+    if (grip >= 0.25) say(grip >= 0.95 ? 'Stax stops every spell this turn' : `Stax stops about ${Math.round(grip * 10) * 10}% of the spells this turn`);
+    stuck[i] = grip >= LOCKED ? stuck[i] + 1 : 0;
+    if (stuck[i] < 2) return;
+    locked[i] ||= seats[i].turn();
+    for (const k of by) { jails[k] ||= seats[i].turn(); if (foes(k).every(jailed)) sealed[k] = true; }
+  };
   /** Commander-Schaden: Angreifer → Commander und Ziel. */
   const scars = new Map<string, number>();
   const log: PodTurn[] = [];
@@ -231,13 +251,15 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
     },
     discard(k) { const r = rank(me), list = foes(me).sort((a, b) => r.get(b)! - r.get(a)!); for (let j = 0; j < k && list.length; j++) { seats[list[j % list.length]].discard(1); sights[list[j % list.length]] = null; } },
     graves: () => foes(me).reduce((x, i) => x + seats[i].graves(), 0),
-    locks() {
+    locks(own = []) {
       const all: Lock = {};
       let free = 1;
-      for (const i of foes(me)) for (const { lock, stax, moat } of seats[i].chains()) {
+      const cards = foes(me).flatMap((i) => seats[i].chains());
+      for (const { lock, stax, moat } of own.length ? [...cards, ...own] : cards) {
         // Nicht gelesene Stax-Karten kosten pauschal etwas Mana, Angriffssteuern nur Angriffe.
         free *= 1 - (lock ? lock.mana ?? 0 : stax && !moat ? 0.1 * STAX_POINTS[stax] : 0);
         for (const k of ['tax', 'toll'] as const) if (lock?.[k]) all[k] = (all[k] ?? 0) + lock[k]!;
+        for (const k of ['lands', 'rest'] as const) if (lock?.[k] !== undefined) all[k] = Math.min(all[k] ?? 99, lock[k]!);
         if (lock?.floor) all.floor = Math.max(all.floor ?? 0, lock.floor);
         if (lock?.once) all.once = all.once === 1 ? 1 : lock.once;
         for (const k of ['moon', 'rocks', 'dorks', 'seek', 'draw', 'zone', 'tomb'] as const) if (lock?.[k]) all[k] = 1;
@@ -309,9 +331,9 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
   const games = decks.map((d, i) => d.start(g * 8 + i, undefined, tableOf(i)));
   const state = (): SeatState[] => {
     const odds = seats.map((_, i) => (out[i] ? 0 : chance(i))), most = Math.max(...odds);
-    return seats.map((s, i) => ({ life: Math.max(0, Math.round(s.life())), creatures: Math.round(s.creatures()), hand: s.hand().length, out: out[i] > 0, feared: odds[i] === most }));
+    return seats.map((s, i) => ({ life: Math.max(0, Math.round(s.life())), creatures: Math.round(s.creatures()), hand: s.hand().length, out: out[i] > 0, feared: odds[i] === most, ...(jailed(i) ? { locked: true } : {}), ...(!out[i] && binds(i).length ? { stax: binds(i).map(front) } : {}) }));
   };
-  const over = (winner: number): PodGame => ({ winner, turn: winner < 0 ? LAST_POD_TURN : seats[winner].turn(), how: winner < 0 ? 'damage' : seats[winner].how(), tries, stopped, out, log });
+  const over = (winner: number): PodGame => ({ winner, turn: winner < 0 ? LAST_POD_TURN : seats[winner].turn(), how: winner < 0 ? 'damage' : seats[winner].how(), tries, stopped, out, locked, jails, sealed, log });
   const done = new Set<number>();
   for (active = Math.floor(rand() * n); ; active = (active + 1) % n) {
     if (out[active] || done.has(active)) { if (out.every((x, i) => x > 0 || done.has(i))) return over(-1); continue; }
@@ -322,7 +344,7 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
       if (!games[active].step()) done.add(active);
       sights[active] = null;
       if (kept[active] < 0) kept[active] = s.team();
-      if (!s.won()) check(active);
+      if (!s.won()) { check(active); restrain(active); }
       if (!s.won()) for (const i of foes(active)) {
         const x = seats[i].passing?.() ?? 0;
         sights[i] = null;
@@ -342,13 +364,13 @@ export function playPod(decks: Prepared[], g: number, names?: string[]): PodGame
 export type PodEntry = Deck[];
 export interface PodStats {
   games: number;
-  seats: { wins: number; tries: number; stopped: number; how: Record<Win, number>; /** Siege je Turn. */ turns: number[]; /** Wie oft es in welchem Turn rausfliegt. */ out: number[] }[];
+  seats: { wins: number; tries: number; stopped: number; how: Record<Win, number>; /** Siege je Turn. */ turns: number[]; /** Wie oft es in welchem Turn rausfliegt. */ out: number[]; /** Wie oft es ab welchem Turn ausgesperrt ist, und ab wann es andere aussperrt. */ locked: number[]; jails: number[]; sealed: number }[];
   /** Partien je Turn, in dem sie enden. Der letzte Eintrag sammelt Partien ohne Sieger. */
   ends: number[]; none: number;
 }
 export const emptyStats = (seats: number): PodStats => ({
   games: 0, none: 0, ends: Array(LAST_POD_TURN + 1).fill(0),
-  seats: Array.from({ length: seats }, () => ({ wins: 0, tries: 0, stopped: 0, how: { combo: 0, card: 0, drain: 0, turns: 0, damage: 0 }, turns: Array(LAST_POD_TURN + 1).fill(0), out: Array(LAST_POD_TURN + 1).fill(0) })),
+  seats: Array.from({ length: seats }, () => ({ wins: 0, tries: 0, stopped: 0, how: { combo: 0, card: 0, drain: 0, turns: 0, damage: 0 }, turns: Array(LAST_POD_TURN + 1).fill(0), out: Array(LAST_POD_TURN + 1).fill(0), locked: Array(LAST_POD_TURN + 1).fill(0), jails: Array(LAST_POD_TURN + 1).fill(0), sealed: 0 })),
 });
 
 /** Schon vorbereitete Decks, für mehrere Tische mit gleich vielen Plätzen. */
@@ -367,6 +389,7 @@ export function podTable(entries: PodEntry[], seed = 7, ready: ReadyDecks = new 
 export function addGame(stats: PodStats, r: PodGame): void {
   stats.games++;
   r.tries.forEach((x, i) => { stats.seats[i].tries += x; stats.seats[i].stopped += r.stopped[i]; if (r.out[i] && i !== r.winner) stats.seats[i].out[Math.min(LAST_POD_TURN, r.out[i])]++; });
+  r.locked.forEach((t, i) => { const s = stats.seats[i]; if (t) s.locked[Math.min(LAST_POD_TURN, t)]++; if (r.jails[i]) s.jails[Math.min(LAST_POD_TURN, r.jails[i])]++; if (r.sealed[i]) s.sealed++; });
   if (r.winner < 0) { stats.none++; stats.ends[LAST_POD_TURN]++; return; }
   const s = stats.seats[r.winner];
   s.wins++; s.how[r.how]++; s.turns[Math.min(LAST_POD_TURN, r.turn)]++;

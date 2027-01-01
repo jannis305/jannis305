@@ -63,6 +63,38 @@ function Losses({ games, rows, level }: { games: number; rows: (Row & { cards: {
   );
 }
 
+/** Wen Stax so bremst, dass kaum noch etwas geht, und wer das schafft. Erst ab drei von hundert Partien. */
+function Locked({ games, rows }: { games: number; rows: Row[] }) {
+  const often = (turns: number[]) => turns.reduce((a, b) => a + b, 0) / games;
+  const jailers = rows.filter((r) => often(r.stats.jails) >= 0.03), stuck = rows.filter((r) => often(r.stats.locked) >= 0.03);
+  if (!jailers.length && !stuck.length) return null;
+  return (
+    <section>
+      <h2>Locked out by stax</h2>
+      <ul className="losses">
+        {jailers.map(({ key, name, stats: s }) => (
+          <li key={key}>
+            <strong>{name}</strong>
+            <dl className="counts">
+              <div><dt>Locks out a player</dt><dd>{percent(often(s.jails))}</dd></div>
+              <div><dt>Locks the whole table</dt><dd>{percent(s.sealed / games)}</dd></div>
+            </dl>
+            <small>The first player is usually locked out from Turn {middle(s.jails)}.</small>
+          </li>
+        ))}
+        {stuck.map(({ key, name, stats: s }) => (
+          <li key={`${key}-stuck`}>
+            <strong>{name}</strong>
+            <dl className="counts"><div><dt>Gets locked out</dt><dd>{percent(often(s.locked))}</dd></div></dl>
+            <small>Usually from Turn {middle(s.locked)}.</small>
+          </li>
+        ))}
+      </ul>
+      <p className="quiet">Locked out means that stax stops at least 80% of the spells a player could cast, two turns in a row. The game goes on, so they can come back once someone removes the stax cards.</p>
+    </section>
+  );
+}
+
 function Result({ stats, rows }: { stats: PodStats; rows: Row[] }) {
   const even = 1 / stats.seats.length, full = Math.max(0.5, ...rows.map((r) => r.share));
   const won = stats.games - stats.none;
@@ -117,7 +149,8 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
   const seats = table.seats.map((id) => known.get(id));
   const own = seats.flatMap((v) => (v ? [v] : [])), bots = seats.length - own.length;
   const ready = own.every((v) => v.analysis), empty = own.filter((v) => !v.resolved.cards.length);
-  const fitting = tableLevel(own.flatMap((v) => (v.analysis ? [v.analysis.cedh.level === 'yes' ? 5 : Math.max(graded(v.analysis, v.saved.adjust).playsLike, v.analysis.bracket.min)] : [])));
+  // Bracket 5 heißt „alles erlaubt“, etwa schon wegen Winter Orb. cEDH-Bots bekommt trotzdem nur, wer wirklich cEDH spielt.
+  const fitting = tableLevel(own.flatMap((v) => (v.analysis ? [v.analysis.cedh.level === 'yes' ? 5 : Math.min(4, Math.max(graded(v.analysis, v.saved.adjust).playsLike, v.analysis.bracket.min))] : [])));
   const level = table.level || fitting;
   const key = [bots ? level : '', ...seats.map((v) => (v ? `${v.saved.id}:${v.saved.commanders.join('+')}:${v.saved.text}` : ''))].join('|');
   const current = run?.key === key ? run : null;
@@ -155,7 +188,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
     for (const s of all.slice(1)) for (const w of Object.keys(how) as Win[]) how[w] += s.how[w];
     const wins = all.reduce((n, s) => n + s.wins, 0);
     return [...mine, { key: 'bots', name: bots > 1 ? `${bots} bots, each` : 'Bot', note: LEVEL_NAME[level], share: wins / bots / stats.games,
-      stats: { wins, tries: 0, stopped: 0, how, out: [], turns: all[0].turns.map((_, t) => all.reduce((n, s) => n + s.turns[t], 0)) } }];
+      stats: { wins, tries: 0, stopped: 0, how, out: [], locked: [], jails: [], sealed: 0, turns: all[0].turns.map((_, t) => all.reduce((n, s) => n + s.turns[t], 0)) } }];
   };
   const stax = own.filter((v) => v.analysis?.stax.plan).map((v) => v.saved.name);
   const groups = [...players.map((p) => ({ name: p.name, decks: views.filter((v) => v.saved.playerId === p.id) })), { name: 'No player', decks: views.filter((v) => !v.saved.playerId) }].filter((g) => g.decks.length);
@@ -203,6 +236,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
           <button className="wide" disabled={!playable} onClick={() => void watch()}>Watch one game</button>
           {(current?.failed || failed) && <p className="banner bad" role="alert">{bots ? "The bots' decks could not be loaded. Check your connection and try again." : 'The simulation stopped. Please try again.'}</p>}
           {current?.stats && <Result stats={current.stats} rows={rows(current.stats)} />}
+          {current?.stats && <Locked games={current.stats.games} rows={rows(current.stats)} />}
           {current?.stats && <Losses games={current.stats.games} level={level} rows={rows(current.stats).flatMap((r) => { const v = seats[Number(r.key)]; return v ? [{ ...r, cards: v.resolved.cards }] : []; })} />}
           {current?.stats && stax.length > 0 && (
             <p className="banner">{stax.join(', ')}: stax decks are the hardest to play for the simulation. Trust this win share less.</p>
@@ -210,7 +244,7 @@ export function SimulatePage({ counter, views, players, table, onTable, index, c
           <details>
             <summary>How the games work</summary>
             <p>Everyone draws, plays and attacks with their own list. Attacks and removal mostly go at the top threat. The table judges that by what it can see: the board, mana, cards in hand, life and combo pieces in play. Players block, save counterspells for win attempts, protect their own combos and sweep the board when they fall behind.</p>
-            <p>Stax cards do what they say: Rule of Law allows one spell a turn, Drannith Magistrate keeps commanders away, Null Rod turns off mana rocks.</p>
+            <p>Stax cards do what they say: Rule of Law allows one spell a turn, Drannith Magistrate keeps commanders away, Null Rod turns off mana rocks. Cards like Winter Orb slow down their owner too, unless the deck gets around them: Urza taps Winter Orb right before his own turn.</p>
             <p>Left out: deals, bluffs, stolen cards and many special rules. Fast combo decks probably do better at a real table, because the simulation misses some of their lines. Take the win shares as a rough guide, not as a forecast.</p>
           </details>
         </>

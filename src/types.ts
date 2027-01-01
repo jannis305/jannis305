@@ -3,6 +3,10 @@ export type StaxLevel = 'hard' | 'medium' | 'light';
 export interface Lock {
   /** Anteil des Manas, der ausfällt (Winter Orb), und Nachteil für besondere Länder (Blood Moon). */
   mana?: number; moon?: 1;
+  /** So viele Länder (Winter Orb) oder Permanents (Static Orb) enttappen noch. */
+  lands?: number; rest?: number;
+  /** Trifft auch den Besitzer. Und: Wirkt nur ungetappt, wer es im Endstep vor dem eigenen Zug tappt, umgeht es selbst (Urza). */
+  both?: 1; idle?: 1;
   /** Zauber kosten mehr: alle, nur die ohne Kreatur, mindestens so viel (Trinisphere). */
   tax?: number; toll?: number; floor?: number;
   /** Ein Zauber pro Zug, 2 = Kreaturen sind frei. */
@@ -301,6 +305,8 @@ export interface Card {
   hitsStax?: 1;
   stax?: StaxLevel;
   lock?: Lock;
+  /** Tappt jederzeit ein eigenes Artefakt oder Permanent, z. B. Urza oder Icy Manipulator. */
+  stills?: 1;
   mld?: 1;
   extraTurn?: 1;
   finisher?: number;

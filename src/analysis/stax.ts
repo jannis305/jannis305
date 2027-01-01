@@ -61,7 +61,8 @@ export function readLock(text: string): Lock | undefined {
   const l: Lock = {};
   if (/skip their untap steps?/.test(text)) l.mana = 0.8;
   else if (/^permanents don't untap during/m.test(text)) l.mana = 0.7;
-  else if (/can't untap more than (?:one|two) (?:lands?|permanents?)|untap only one land/.test(text)) l.mana = 0.5;
+  else if (/can't untap more than one land|that player untaps a land they control/.test(text)) l.lands = 1;
+  else if (/can't untap more than two permanents/.test(text)) l.rest = 2;
   else if (/nonbasic lands? (?:don't|doesn't) untap|nonbasic lands are (?:mountains|islands|swamps|plains|forests)/.test(text)) l.moon = 1;
   else if (/(?<!nonbasic |\w)lands don't untap during|that land doesn't untap during/.test(text)) l.mana = 0.5;
   else if (/if a land is tapped for mana, it produces|lands? (?:produces?|tapped for mana).*(?:\{b\}|colorless).* instead/.test(text)) l.mana = 0.5;
@@ -81,5 +82,15 @@ export function readLock(text: string): Lock | undefined {
   if (/can't cast spells from anywhere other than their hands?/.test(text)) l.zone = 1;
   if (/can't cast spells from graveyards|put into (?:a|an opponent's) graveyard from anywhere, (?:instead )?exile it/.test(text)) l.tomb = 1;
   if (/during your turn, your opponents can't cast|opponents can't cast spells during your turn|cast spells(?: and activate abilities)? only during their own turns|only any time they could cast a sorcery/.test(text)) l.hush = 1;
-  return Object.keys(l).length ? l : undefined;
+  if (!Object.keys(l).length) return undefined;
+  if (!l.hush && !/opponent/.test(text)) l.both = 1;
+  if (/^as long as this artifact is untapped/m.test(text)) l.idle = 1;
+  return l;
 }
+
+/** Kann die Karte jederzeit ein eigenes Artefakt tappen? Damit liegt das eigene Winter Orb beim Enttappen schon getappt. */
+export const tapsOwn = (text: string): boolean => text.split('\n').some((line) => {
+  const [cost, effect] = line.split(/:(.*)/s);
+  if (!effect || /only as a sorcery|^[+−-]?\d|^0/.test(line) || /sacrifice|discard/.test(cost)) return false;
+  return /\btap (?:an|x|\w+) (?:other )?untapped (?:nontoken )?(?:artifacts?|permanents?)(?! creature)/.test(cost) || /^ (?:you may )?tap (?:or untap )?(?:up to \w+ |another )?target (?:noncreature )?(?:artifact|permanent)(?! creature)/.test(effect);
+});

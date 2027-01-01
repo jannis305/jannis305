@@ -129,11 +129,40 @@ describe('Antworten', () => {
     play(actor({ act: (t, me) => { if (me.life === 40) t.removal(push); me.life = 39; } }), a, b);
     expect([a.me.lost, b.me.lost]).toEqual([[], [bomb.name]]);
   });
-  it('Stax trifft die anderen mit seiner Wirkung, nicht sich selbst', () => {
+  it('Stax trifft die anderen mit seiner Wirkung', () => {
     const seen: Lock[][] = [[], []], chains = ['Winter Orb', 'Rule of Law', 'Thalia, Guardian of Thraben', 'Thorn of Amethyst', 'Drannith Magistrate', 'Ghostly Prison'].map(card);
     play(actor({ chains: () => chains, act: (t) => seen[0].push(t.locks()) }), actor({ act: (t) => seen[1].push(t.locks()) }));
     expect(seen[0][0]).toEqual({});
-    expect(seen[1][0]).toEqual({ mana: 0.5, once: 1, toll: 2, zone: 1 });
+    expect(seen[1][0]).toEqual({ lands: 1, once: 1, toll: 2, zone: 1 });
+  });
+  it('sperrt aus, wem Stax zwei Züge lang fast alles nimmt', () => {
+    const orb = { chains: () => [card('Winter Orb')] }, of = (...grips: number[]) => { let k = 0; return actor({ grip: () => grips[k++] ?? 0 }); };
+    const r = play(actor(orb), of(0.9, 0.2, 0.9, 0.9), of(0.5, 0.5, 0.5, 0.5), of());
+    expect([r.locked, r.jails, r.sealed]).toEqual([[0, 4, 0, 0], [4, 0, 0, 0], [false, false, false, false]]);
+    expect(told(r)).toContain('Stax stops about 90% of the spells this turn');
+    const now = r.log.filter((t) => t.seat === 1);
+    expect(now.slice(0, 5).map((t) => t.after[1].locked ?? false)).toEqual([false, false, false, true, false]);
+    expect(now[0].after[0].stax).toEqual(['Winter Orb']);
+    // Ohne fremden Stax zählt es nicht, und alle zugleich heißt: der ganze Tisch.
+    expect(play(actor(), of(1, 1, 1), actor()).locked).toEqual([0, 0, 0]);
+    expect(play(actor(orb), of(1, 1, 1), of(1, 1, 1)).sealed[0]).toBe(true);
+  });
+  it('Winter Orb trifft auch den Besitzer, außer er tappt es vor seinem Zug', () => {
+    const owns = (cmd: string, lock: string) => {
+      // Je Zug: trifft die eigene Karte ihn, und hat er sie vorher getappt?
+      const turns = new Set<string>();
+      let taps = false;
+      const p = prepare({ name: 'x', combos: [], commanders: [card(cmd)], main: [[card('Island'), 50], [card('Mox Amber'), 8], [card('Sol Ring'), 8], [card(lock), 33]].map(([c, qty]) => ({ card: c as Card, qty: qty as number })) }, 2, 7, undefined, true);
+      const watcher = { start: (g: number, l: never, t: Table) => p.start(g, l, { ...t, say: (x) => { if (x.startsWith(`Taps ${lock} in the end step`)) taps = true; t.say(x); }, locks: (own) => { const hurt = own?.some((c) => c.name === lock); if (taps || hurt) turns.add(`${taps ? 'tapped' : 'untapped'}, ${hurt ? 'hurt' : 'free'}`); taps = false; return t.locks(own); } }) } as unknown as Prepared;
+      for (let g = 0; g < 6; g++) playPod([watcher, actor().seat], g, NAMES);
+      return turns;
+    };
+    expect([...owns('Talrand, Sky Summoner', 'Winter Orb')]).toEqual(['untapped, hurt']);
+    const urza = owns('Urza, Lord High Artificer', 'Winter Orb');
+    expect(urza).toContain('tapped, free');
+    expect(urza).not.toContain('tapped, hurt');
+    expect([...owns('Urza, Lord High Artificer', 'Rising Waters')]).toEqual(['untapped, hurt']);
+    expect([...owns('Talrand, Sky Summoner', 'Drannith Magistrate')]).toEqual([]);
   });
   it('mit Grand Abolisher kann niemand antworten', () => {
     const tries = (on: string[]) => { const ok: boolean[] = []; play(actor({ chains: () => on.map(card), act: (t) => ok.push(t.allows(bomb)) }), actor({ hold: [counter, counter, counter], open: () => 9 })); return ok[0]; };

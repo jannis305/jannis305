@@ -460,6 +460,7 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .losses { margin: 0; padding: 0; list-style: none; }
 .losses li { margin: 0 0 1.25rem; }
 .losses .counts { grid-template-columns: 1fr 1fr; margin: .4rem 0 .3rem; }
+.losses .counts > :only-child { grid-column: 1 / -1; }
 .losses small { color: var(--quiet); font-size: .9rem; }
 .share { grid-column: 1 / 3; position: relative; height: .6rem; margin: .35rem 0; border-radius: .3rem; background: var(--track); }
 .share > span { display: block; height: 100%; border-radius: .3rem; background: var(--accent); }
@@ -476,6 +477,8 @@ h3 { font-size: 1rem; margin: 0 0 .25rem; }
 .arena small { color: #fff; font-size: .875rem; }
 .feared { margin: 0 0 .6rem; text-align: center; }
 .arena .active { border-color: var(--gold); }
+.arena .locked { background-image: linear-gradient(#000a, #000a), var(--frame); }
+.arena .locked .kind small { padding: .15rem .5rem .2rem; border-radius: 1rem; background: #fff; color: #1b1712; font-weight: 700; text-shadow: none; }
 .arena .out { background: var(--track); color: var(--quiet); text-shadow: none; }
 .arena .out small { color: inherit; } .arena .out .pips { opacity: .5; }
 .lifenow { position: relative; font-family: var(--title); font-weight: 600; font-size: 2.4rem; line-height: 1; }
