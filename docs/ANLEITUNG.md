@@ -55,6 +55,11 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Rad-Marken (`rads`): Gegner verlieren je Zug knapp zwei Drittel ihrer Marken als Leben. Dabei und bei anderem Millen lösen Karten mit `on: 'milled'` aus (The Wise Mothman).
 - Zauber aus dem Graveyard (`recite`): Mizzix's Mastery, Kess, Torrential Gearhulk. Jeder Zauber geht danach ins Exil. Training Grounds und Co. (`eases`) senken die Kosten von Fähigkeiten.
 - Stärke nur für einen Turn (`hulk`): Prowess, Goblin Piledriver. Ländersuche auf die Hand (`plow`): Sylvan Scrying, Land Tax mit einem Land je Turn, weil nicht immer ein Gegner mehr Länder hat.
+- Zusätzliche Combats (`phase`) zählen nur mit ihrer Bedingung: Najeela braucht fünf freie Mana, Moraug einen Landfall. Die Gebühr wird nur zurückgelegt, wenn das Board mindestens 8 Stärke hat.
+- Wer verstärkt wird: `whose` schränkt +1/+1-Marken ein (Edgar Markov nur Vampire), `lord` den festen Bonus (Lord of Atlantis). Der Lord zählt mit dem Anteil der Kreaturen und Token im Deck, die wirklich passen.
+- Götter (`sleeps`) greifen erst an, wenn die Devotion reicht. Exalted und Co. (`alone`) gelten für einen Angreifer, nicht für das Team.
+- Token zählen nur, wenn sie ohne Bezahlung kommen. Was eine Kreatur beim Sterben hinterlässt, steht in `last` (Solemn Simulacrum, Kokusho): Solche Kreaturen werden zuerst geopfert.
+- Commander auf Lesefehler prüfen: alle Commander mit demselben schwachen Deck spielen lassen und die schnellsten nachlesen. Wer dort weit vorne liegt, ohne dass der Text es hergibt, ist falsch gelesen.
 - Kopien eigener Artefakte und Verzauberungen (`mimic`): Mirrormade, Sculpting Steel. Kopiert wird das wertvollste, das nicht legendär ist.
 - Ohne Gegner wirkungslose Karten (`idle`: Ausweichen, Schutz, Flash, Graveyard-Hate) gelten als gelesen und stehen nicht unter „can't read“.
 - „Win paths“ zählt Combos, Finisher, Burn und Locks. Siege im Kampf stecken schon in „Speed“. Getestet: Ein Zuschlag dafür passte schlechter zu den Angaben der Spieler.

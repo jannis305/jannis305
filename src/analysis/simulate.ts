@@ -148,6 +148,21 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
   const depth = digs || buries ? lib.length : 40;
 
   const taste = favorites(lib);
+  /** Welcher Teil der Kreaturen und Token zu einem Lord passt. */
+  const followers = new Map<string, number>();
+  const lordly = (c: Card): number => {
+    if (!c.anthem || !c.lord) return c.anthem ?? 0;
+    let x = followers.get(c.lord);
+    if (x === undefined) {
+      let fit = 0, all = 0;
+      for (const o of [...lib, ...deck.commanders]) {
+        if (/Creature/.test(o.type)) { all++; if (o.shifter || c.lord.split('|').some((k) => (k === 'Commander' ? deck.commanders.includes(o) : isOf(o, k)))) fit++; }
+        if (o.kin) { all++; if (c.lord.split('|').some((k) => o.kin!.includes(k))) fit++; }
+      }
+      followers.set(c.lord, x = all ? fit / all : 0);
+    }
+    return c.anthem * x;
+  };
   /** Farben, die das Deck für seine Kosten braucht, und der höchste Bedarf je Farbgruppe. */
   const peak: number[] = Array(32).fill(0);
   for (const c of [...lib, ...deck.commanders]) for (const [group, n] of groupsOf(c)) peak[group] = Math.max(peak[group], n);
@@ -160,7 +175,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
   const growing = [...lib, ...deck.commanders].some((c) => c.star);
   // Zauber auf eigene Kreaturen warten auf den Commander, der sie belohnt.
   const saves = deck.commanders.some((c) => c.fan || c.refund || c.trig?.some((t) => t.on === 'aim'));
-  const idles = (t: Trigger) => !healing && t.heal !== undefined && !(t.hit || t.power || t.bodies || t.each || t.cards || t.put || t.seek || t.might || t.mill || t.raise || t.loot || t.coins || t.flare || t.steps || t.strip || t.venom || t.proliferate || t.dbl || t.rout || t.lay || t.xp || t.upkeep || t.copy || t.regain || t.tempt || t.venture || t.rads || t.recite || t.hulk || t.plow);
+  const idles = (t: Trigger) => !healing && t.heal !== undefined && !(t.hit || t.power || t.bodies || t.each || t.cards || t.put || t.seek || t.might || t.mill || t.raise || t.loot || t.coins || t.flare || t.steps || t.strip || t.venom || t.proliferate || t.dbl || t.rout || t.lay || t.xp || t.upkeep || t.copy || t.regain || t.tempt || t.venture || t.rads || t.recite || t.hulk || t.plow || t.phase);
   /** Ninjas brauchen billige Kreaturen, die vorher angreifen. */
   const sneaky = [...lib, ...deck.commanders].some((c) => c.ninja || c.ninjas);
   /** Karten, die sich immer lohnen, sobald sie bezahlbar sind. */
@@ -212,7 +227,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     let legion = false;
     let freebie: string | undefined, swell: string | undefined, freshBodies: Card[] = [], bodies: Card[] = [];
     let pileTimes = 1, morePiles = 0, marked = 0;
-    let haste = false, quick = false, times = 1, tokenTimes = 1, anthem = 0, overrun = 0, tokens = 0, freshTokens = 0, drawn = 0, busy = 0;
+    let haste = false, quick = false, times = 1, strikes = 1, tokenTimes = 1, anthem = 0, overrun = 0, tokens = 0, freshTokens = 0, drawn = 0, busy = 0;
     const trigs: Trigger[] = [];
     const source = new Map<Trigger, Card>(), echoes: Card[] = [], split = new Map<Trigger, number>();
     /** So oft löst eine Fähigkeit zusätzlich aus, z. B. mit Isshin oder Harmonic Prodigy. */
@@ -427,7 +442,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const tally = (kinds: string) => kinds.split('|').reduce((x, k) => x + count(k, true) + (k === 'Creature' ? 0 : landTypes.filter((t) => t.includes(k)).length) + (k === 'Artifact' ? treasure + foods + clues : k === 'Food' ? foods : k === 'Clue' ? clues : k === 'Treasure' ? treasure : 0), 0) +
       [...board].filter((id) => { const c = cardById.get(id); return c && !c.land && !/Creature/.test(c.type) && kinds.split('|').some((k) => c.type.includes(k)); }).length;
     /** So viel gibt es von einer Art, nach der sich eine Menge richtet. */
-    const amount = (k: string): number => k === 'Land' ? lands : k === 'hand' ? hand.length : k === 'xp' ? xp : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'x' ? lastX : k === 'all' ? lands + team() + freshBodies.length + freshTokens + rocks : k === 'boss' ? (waiting.length < cmdIds.size ? 1 : 0) : k === 'poison' ? venom / rivals : k === 'turn' ? now : k === 'life' ? healed
+    const amount = (k: string): number => k === 'Land' ? lands : k === 'force' ? power : k === 'best' ? strongest : k === 'draws' ? drawn + 1 : k === 'hand' ? hand.length : k === 'xp' ? xp : k === 'grave' ? grave.length : k === 'spells' ? spent : k === 'storm' ? storming : k === 'x' ? lastX : k === 'all' ? lands + team() + freshBodies.length + freshTokens + rocks : k === 'boss' ? (waiting.length < cmdIds.size ? 1 : 0) : k === 'poison' ? venom / rivals : k === 'turn' ? now : k === 'life' ? healed
       : k === 'mine' ? grave.length + spent + scrap : k === 'foes' ? 90 * rivals - shelf : k === 'graves' ? grave.length + spent + scrap + 90 * rivals - shelf
       : k === 'tribe' ? count(taste.tribe, true)
       : k.startsWith('named:') ? [...bodies, ...freshBodies].filter((c) => c.name.toLowerCase() === k.slice(6)).length - 1
@@ -436,7 +451,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const starred = new Map<Card, number>();
     /** Passt die Stärke mitwachsender Kreaturen an. */
     const restar = () => { if (growing) for (const list of [bodies, freshBodies]) for (const c of list) if (c.star) {
-      const x = Math.min(60, Math.floor(amount(c.star[0]) * c.star[1])), d = (x - (starred.get(c) ?? 0)) * (c.double ? 2 : 1);
+      const x = Math.min(60, c.sleeps ? (amount(c.star[0]) >= c.sleeps[0] ? c.sleeps[1] : 0) : Math.floor(amount(c.star[0]) * c.star[1])), d = (x - (starred.get(c) ?? 0)) * (c.double ? 2 : 1);
       starred.set(c, x);
       if (list === bodies) power += d; else fresh += d;
       strongest = Math.max(strongest, size(c));
@@ -459,7 +474,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (card.fire) total += Math.min(20, Math.floor(m / Math.max(1, card.fire[0])) * card.fire[1]);
       total *= 2 ** twofold;
       const two = twice || gears.some((c) => c.gear!.twice);
-      const hit = total * (two || card.double ? 2 : 1) * ampFight;
+      const hit = total * (gears.some((c) => c.gear!.twice === 2) ? 4 : two || card.double ? 2 : 1) * ampFight;
       // Der Grundschaden steckt schon im Team, bei frischen Kreaturen noch nicht.
       return { extra: hit - (bodies.includes(card) || haste ? base * (card.double ? 2 : 1) * ampFight : 0), hit, card };
     };
@@ -568,7 +583,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const offered = (kinds: string, n = 1) => { if (n > 0) for (const t of [...trigs]) if (t.on === 'sac' && sheds(t, kinds)) resolve(t, n); };
     const sheds = (t: Trigger, kinds: string) => (kinds === 'Creature Token' ? t.of === 'Token' : kinds === 'Soil' ? t.of === 'Soil' : !t.of || t.of.split('|').some((k) => kinds.includes(k)));
     const GOLD = 'Treasure Artifact Token';
-    const died = (n = 1, self?: Card) => { for (const t of [...trigs]) if (t.on === 'dies' && !(t.other && self && source.get(t) === self)) resolve(t, n); };
+    const died = (n = 1, self?: Card) => { for (const t of [...trigs]) if (t.on === 'dies' && (!t.of || (self ? isOf(self, t.of) : count(t.of, true) >= 1)) && !(t.other && self && source.get(t) === self)) resolve(t, n); };
     /** Macht rückgängig, was eine Kreatur dauerhaft gebracht hat. */
     const size = (c: Card) => (starred.get(c) ?? 0) + (c.wall && !march && !walls ? 0 : (c.power ?? 0) + (c.butt && (stiff || (c.wall && walls)) ? c.butt : 0)) + Math.max(0, c.marks ?? 0);
     /** Regeln wie bei Doran ändern den Schaden aller Kreaturen im Spiel. */
@@ -618,7 +633,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (c.grants) granters.splice(granters.indexOf(c), 1);
       for (const list of [echoes, reducers, bloomers, helpers]) if (list.includes(c)) list.splice(list.indexOf(c), 1);
       if (c.grow) grow -= c.grow;
-      if (c.anthem) anthem -= c.anthem;
+      if (c.anthem) anthem -= lordly(c);
       if (c.doubles) doublers--;
       if (c.flicker === 2) flickers--;
       if (c.doubleTokens) tokenTimes = Math.max(1, tokenTimes / 2);
@@ -644,6 +659,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         for (const x of hand.filter((y) => !y.land).sort((a, b) => b.mv - a.mv).slice(0, 3)) { take(x); if (/Creature/.test(x.type)) grave.push(x); }
       }
       if (c === pile) { pile = null; waiting.push(c); tax += 2; } else if (!ghosts.has(c)) grave.push(c);
+      if (c.last) for (let i = 0; i < (twice ? 2 : 1); i++) resolve({ on: 'now', of: '', ...c.last });
       if (c.legacy) for (let i = 0; i < (twice ? 2 : 1); i++) {
         let left = c.legacy;
         const got: Card[] = [];
@@ -722,7 +738,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (t.xp) xp += t.xp * n;
       if (t.hulk) {
         const own = t.on === 'etb' ? undefined : source.get(t);
-        if (own ? bodies.includes(own) || haste || own.swift : t.on === 'etb') { const x = t.hulk * n * k * (own?.double ? 2 : 1); power += x; surplus += x; }
+        if (own ? bodies.includes(own) || haste || own.swift : t.on === 'etb') { const x = (t.hulk < 0 && own ? size(own) + (counters.get(own) ?? 0) + anthem : t.hulk * (own?.double ? 2 : 1)) * n * k; power += x; surplus += x; }
       }
       if (t.plow) for (let i = 0; i < t.plow * n; i++) {
         let at = -1;
@@ -812,7 +828,14 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (own && (own.bloom === 'self' || own.trig?.some((x) => x.dbl === 4 || (x.on === 'mark' && x.of === 'self')))) counters.set(own, (counters.get(own) ?? 0) + plus);
         pinned(n, own);
       }
-      if (t.each) { const plus = piled(t.each) * team() * more; power += plus; marked += plus; pinned(team(), undefined); }
+      if (t.each) {
+        const many = t.whose ? t.whose.split('|').reduce((x, w) => x + count(w, true), 0) : team(), plus = piled(t.each) * many * more;
+        if (many) { power += plus; marked += plus; pinned(many, undefined); }
+      }
+      if (t.phase && (!source.get(t) || !t.fight || bodies.includes(source.get(t)!) || haste || source.get(t)!.swift)) {
+        times = Math.min(4, times + strikes * t.phase * n);
+        say('Extra combat phase');
+      }
       if (t.heal && t.on !== 'gain') for (let i = 0; i < Math.min(n, 10); i++) heal(t.heal * k);
       for (let i = 0; i < (t.cards ?? 0) * n * k && drawn < 5; i++) { drawn++; extraCard(); }
       if (t.toss) toss(Math.min(99, t.toss * n));
@@ -868,14 +891,17 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (t.each) resolve({ ...t, each: undefined, power: t.each }, Math.min(n, Math.round(team() + freshBodies.length + freshTokens)));
       else resolve(t, t.bodies && !t.once ? n : 1);
     } };
+    /** Was beim Opfern verloren geht, abzüglich dessen, was die Kreatur hinterlässt. */
+    const loss = (c: Card) => worth(c, now) - (c.last ? impact(c.last) : 0);
     /** Was für eine Fähigkeit geopfert wird: am liebsten ein Token, sonst eine Kreatur, die weniger wert ist als die Wirkung. */
-    const fodder = (own?: Card): Card | 'token' | undefined => {
+    const fodder = (own?: Card, gain = 4): Card | 'token' | undefined => {
       if (tokens + freshTokens >= 1) return 'token';
-      const small = [...bodies, ...freshBodies].filter((c) => c !== own && c !== pile && !cmdIds.has(c.id) && !dork(c)).sort((a, b) => worth(a, now) - worth(b, now))[0];
-      return small && (worth(small, now) < 4 || small.trig?.some((x) => x.on === 'dies')) ? small : undefined;
+      const small = [...bodies, ...freshBodies].filter((c) => c !== own && c !== pile && !cmdIds.has(c.id) && !dork(c)).sort((a, b) => loss(a) - loss(b))[0];
+      return small && (loss(small) < gain || small.trig?.some((x) => x.on === 'dies')) ? small : undefined;
     };
     const feed = (t: Trigger) => {
-      const c = fodder(source.get(t));
+      // Marrow-Gnawer macht aus einer Kreatur mehrere.
+      const c = fodder(source.get(t), t.bodies && t.by ? Math.max(4, amount(t.by) * 2) : 4);
       if (!c) return false;
       if (c !== 'token') { sacrifice(c); return true; }
       const old = tokens >= 1, kin = old ? kinOld : kinFresh;
@@ -931,7 +957,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (mode) { power += force; if (mode === 1) surplus += force; else { tokens += n; kinOld[c.type] = (kinOld[c.type] ?? 0) + n; } }
       else { freshTokens += n; fresh += force; born(c.type, n); }
       if (mode !== 1) {
-        sources += dork(c) * n; anthem += (c.anthem ?? 0) * n;
+        sources += dork(c) * n; anthem += lordly(c) * n;
         for (const t of c.trig ?? []) if (!idles(t)) { const x = { ...t }; trigs.push(x); source.set(x, c); }
       }
       entered(c.type, n, c.power, true);
@@ -1098,7 +1124,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (sale) { saleAge++; sold = rand() >= sale[3]; }
       spun = false;
       storming = drawn = burnNow = busy = overrun = back = flares = drew = 0; plague = false;
-      power = Math.max(0, power - surplus); surplus = 0; swole.clear();
+      power = Math.max(0, power - surplus); surplus = 0; swole.clear(); times = strikes;
       dash = twin = stormed = false; chants = echoing = 0;
       counted.clear();
       tapped = undefined;
@@ -1136,7 +1162,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       }
       slots = diggers.flatMap((c) => c.unbury!);
       for (const s of [...sagas]) chapter(s);
-      for (const t of trigs) if (t.fee && t.on === 'turn' && mana - t.fee >= 2) { mana -= t.fee; paid.add(t); }
+      for (const t of trigs) if (t.fee && t.on === 'turn' && (t.phase ? mana >= t.fee && power >= 8 : mana - t.fee >= 2)) { mana -= t.fee; paid.add(t); }
       // Was in den Zügen der Gegner enttappt, bezahlt dort Karten mit Flash.
       if (wakers.length && !replay) {
         const all = wakeful('Land');
@@ -1304,12 +1330,12 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.star) restar();
         if (c.now) resolve({ on: 'now', of: '', ...c.now });
         if (c.burn && !c.now?.hit) burn(...c.burn);
-        if (c.anthem) anthem += c.anthem;
+        if (c.anthem) anthem += lordly(c);
         // Frische Manakreaturen dürfen ab jetzt sofort tappen.
         if ((c.haste || c.quick) && !haste && !quick) mana += freshBodies.reduce((x, b) => x + dork(b), 0);
         if (c.haste) haste = true;
         if (c.quick) quick = true;
-        if (c.twice) times = 2;
+        if (c.twice) { times *= 3 - strikes; strikes = 2; }
         if (c.amp) { amp = Math.min(9, amp * c.amp[0]); if (c.amp[1]) ampFight = Math.min(9, ampFight * c.amp[0]); }
         if (c.plus) { plus += c.plus[0]; if (c.plus[1]) plusFight += c.plus[0]; }
         if (c.loot) { raider = c; raid(c.loot); }
@@ -1370,7 +1396,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.walk) { const w = { card: c, loyal: c.walk[0] }; walkers.push(w); activate(w); }
         relend();
         if (c.swell !== undefined) swell = c.swell;
-        else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.twice && !c.anthem && !c.pump && !c.quest) boost = true;
+        else if ((c.finisher ?? 0) >= 0.7 && !c.overrun && !c.twice && !c.trig?.some((t) => t.phase || t.hulk) && !c.anthem && !c.pump && !c.quest) boost = true;
         if (c.freebie !== undefined) freebie = c.freebie;
         if (c.flicker === 2) flickers++;
         if (c.dig) digger = c;
@@ -1488,7 +1514,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           if (/Creature/.test(b.type) && !ghosts.has(b)) grave.push(b);
           continue;
         }
-        const hulk = outlets ? [...freshBodies, ...bodies].find((c) => c.legacy) : undefined;
+        const hulk = outlets ? [...freshBodies, ...bodies].find((c) => c.legacy || (c.last && c !== pile && !cmdIds.has(c.id) && loss(c) < 0)) : undefined;
         if (hulk) { say(`Sacrifice: ${front(hulk)}`); sacrifice(hulk); continue; }
         const target = bodies.length + freshBodies.length > 0;
         if (boss && target && mana >= boss.mutate! + tax && ripe(boss.mutRaise!)) {
@@ -1804,7 +1830,9 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       if (!won && damage < goal && (outlets || trigs.some((t) => t.on === 'sac' && t.hit))) {
         const deaths = outlets ? tokens + freshTokens + (bodies.length + freshBodies.length) * (again ? 2 : 1) : 0;
         const rest = purse * payoff('sac', GOLD) + (razers.some((c) => !c.raze![0]) ? lands * payoff('sac', 'Land Soil') : 0) + (outlets ? (tokens + freshTokens) * payoff('sac', 'Creature Token') : 0);
-        if (damage + deaths * payoff('dies') + rest >= goal) {
+        // Kokusho und Co. treffen beim Sterben selbst.
+        const wills = outlets ? [...bodies, ...freshBodies].reduce((x, c) => x + (c.last?.hit ?? 0) * (again && !c.again ? 2 : 1), 0) : 0;
+        if (damage + deaths * payoff('dies') + wills + rest >= goal) {
           say(rest ? 'Sacrifice everything' : `Sacrifice everything: ${Math.round(deaths)} creatures die`);
           burned += goal - damage; burnNow += goal - damage; damage = goal;
         }
@@ -1922,7 +1950,7 @@ const popcount = (n: number): number => (n ? (n & 1) + popcount(n >> 1) : 0);
 /** Welche Karten eine Massenrückholung trifft. */
 const revives = (by: Card) => (c: Card) => !c.land && !/Instant|Sorcery/.test(c.type) && (!by.revive || by.revive.split('|').some((k) => c.type.includes(k)));
 /** Ungefährer Wert einer einzelnen Wirkung. */
-const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) * 2.5 + (e.bodies ?? 0) * 0.5 + (e.cards ?? 0) * 5 - (e.toss ?? 0) * 3 + (e.soil ?? 0) * 3 + (e.coins ?? 0) * 3 + (e.food ?? 0) + (e.clue ?? 0) * 3 + (e.lay ?? 0) * 4 + (e.xp ?? 0) * 1.5 + (e.upkeep ? 4 : 0) + (e.copy ?? 0) * 8 + (e.regain ? 8 : 0) + (e.tempt ?? 0) * 3 + (e.venture ?? 0) * 3 + (e.lead ? 12 : 0) + (e.rads ?? 0) + (e.recite ? 8 : 0) + (e.hulk ?? 0) + (e.plow ?? 0) * 3 - (e.sac ? 2 : 0) - (e.eats ? e.eats[1] * 1.5 : 0) + (e.seek ? 12 : 0) + (e.put ? 10 : 0) + (e.find ? 6 : 0) + (e.peek ? 8 : 0) + (e.explore ? 3 : 0) + (e.raise ? 1 : 0) +
+const impact = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) + (e.power ?? 0) * 2.5 + (e.bodies ?? 0) * 0.5 + (e.cards ?? 0) * 5 - (e.toss ?? 0) * 3 + (e.soil ?? 0) * 3 + (e.coins ?? 0) * 3 + (e.food ?? 0) + (e.clue ?? 0) * 3 + (e.lay ?? 0) * 4 + (e.xp ?? 0) * 1.5 + (e.upkeep ? 4 : 0) + (e.copy ?? 0) * 8 + (e.regain ? 8 : 0) + (e.tempt ?? 0) * 3 + (e.venture ?? 0) * 3 + (e.lead ? 12 : 0) + (e.rads ?? 0) + (e.recite ? 8 : 0) + Math.abs(e.hulk ?? 0) * 2 + (e.phase ? 10 : 0) + (e.plow ?? 0) * 3 - (e.sac ? 2 : 0) - (e.eats ? e.eats[1] * 1.5 : 0) + (e.seek ? 12 : 0) + (e.put ? 10 : 0) + (e.find ? 6 : 0) + (e.peek ? 8 : 0) + (e.explore ? 3 : 0) + (e.raise ? 1 : 0) +
   (e.strip ?? 0) * 1.5 + (e.venom ?? 0) * 4 + (e.mill ?? 0) * 0.3 + (e.heal ? 0.5 : 0) + (e.dbl ? 4 : 0) + (e.dupe ? 4 * e.dupe[2] : 0) + (e.rout ? (e.rout[0] < 0 ? 8 : e.rout[0]) * (e.rout[1] ? 1 : 0.4) : 0);
 /** Karten, die schon aus dem Graveyard gespielt werden. */
 const second = new WeakSet<Card>();
@@ -1960,7 +1988,7 @@ const fromGrave = memo((c) => ({ ...c, mv: c.flashback!, pips: '', flashback: un
 /** Wert einer Karte ohne den Teil, der vom Zug abhängt. */
 const steady = (c: Card) =>
   (c.power ?? 0) + Math.max(0, c.marks ?? 0) + (c.legacy ?? 0) + (c.swells ? 6 : 0) + (c.swaps ? 4 : 0) + (c.rally ?? 0) + (c.grow ?? 0) * 3 + (c.finisher ?? 0) * 3 + 
-  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.food ?? 0) * 0.5 + (t.clue ?? 0) * 1.5 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.soil ?? 0) * 2 + (t.find ? 5 : 0) + (t.lay ?? 0) * 3 + (t.xp ?? 0) * 1.5 + (t.upkeep ? 3 : 0) + (t.copy ?? 0) * 4 + (t.regain ? 4 : 0) + (t.tempt ?? 0) * 2 + (t.venture ?? 0) * 2 + (t.rads ?? 0) + (t.recite ? 4 : 0) + (t.hulk ?? 0) * 0.5 + (t.plow ?? 0) * 2) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3 - Math.min(3, t.toss ?? 0) * 2, 0) +
+  (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.food ?? 0) * 0.5 + (t.clue ?? 0) * 1.5 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.soil ?? 0) * 2 + (t.find ? 5 : 0) + (t.lay ?? 0) * 3 + (t.xp ?? 0) * 1.5 + (t.upkeep ? 3 : 0) + (t.copy ?? 0) * 4 + (t.regain ? 4 : 0) + (t.tempt ?? 0) * 2 + (t.venture ?? 0) * 2 + (t.rads ?? 0) + (t.recite ? 4 : 0) + Math.abs(t.hulk ?? 0) + (t.phase ? 6 : 0) + (t.plow ?? 0) * 2) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3 - Math.min(3, t.toss ?? 0) * 2, 0) +
   (c.saga ?? []).reduce((s, e) => s + (e ? Math.min(12, impact(e)) * 0.8 : 0), 0) + (c.chatter ? 6 : 0) + (c.stirs ? 10 : 0) + (c.forges ? 3 : 0) + (c.broods ? 6 : 0) + (c.offspring ? 2 : 0) + (c.unbury ? 4 + 3 * c.unbury.length : 0) + (c.recast ? 8 : 0) + (c.blitz ? 8 : 0) + (c.affin ? 6 : 0) + (c.storms ? 10 : 0) + (c.casualty ? 8 : 0) + (c.feast ? 3 : 0) + (c.eases ? 4 : 0) + (c.staff ? 4 : 0) + (c.mimic ? 4 : 0) + (c.prolific ? 4 : 0) + (c.keeps ? 2 : 0) + (c.evokes ? 8 : 0) + (c.rises ? 1 : 0) + (c.undying ? 1 : 0) +
   (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.maker ? 5 : 0) + (c.hoard ? 3 : 0) + (c.baker ? 4 : 0) + (c.pantry ? 3 : 0) + (c.quest ? 6 : 0) + (c.awaken ? 4 : 0) + (c.gratis ? (c.gratis[0] ? 14 : 40) : 0) + (c.even ? 8 : 0) + (c.banner ? 8 : 0) + (c.sinks ? 3 : 0) + (c.raze ? 2 : 0) + (c.wins ? 8 : 0) + (c.piles ? 4 : 0) + (c.revive !== undefined ? 6 : 0) + (c.spend ? 8 : 0) + (c.sale ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
 const worths = new WeakMap<Card, number>();

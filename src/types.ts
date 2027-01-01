@@ -32,7 +32,7 @@ export interface Trigger {
   lay?: number;
   /** Erfahrungsmarken. */
   xp?: number;
-  /** Die Karte selbst bekommt nur in diesem Zug so viel Stärke (Prowess, Goblin Piledriver). */
+  /** Die Karte selbst bekommt nur in diesem Zug so viel Stärke (Prowess, Goblin Piledriver). -1 = ihre eigene, weil nur sie noch einmal angreift. */
   hulk?: number;
   /** Sucht so viele Länder auf die Hand (Land Tax, Expedition Map). */
   plow?: number;
@@ -98,6 +98,10 @@ export interface Trigger {
   bodies?: number;
   /** Marken oder Bonus für jede Kreatur. */
   each?: number;
+  /** Nur diese Kreaturen bekommen die Marken von `each`, mit `|` getrennt. */
+  whose?: string;
+  /** Zusätzliche Combat-Phasen in diesem Turn. */
+  phase?: number;
   cards?: number;
   /** Legt eine Kreatur dieses Typs ('' = jede) gratis aus der Hand ins Spiel. */
   put?: string[];
@@ -169,7 +173,7 @@ export interface Gear {
   up: number;
   per?: string;
   /** Doppelschlag. */
-  twice?: 1;
+  twice?: 1 | 2;
   haste?: 1;
   infect?: 1;
   /** Kosten zum Anlegen. Fehlt bei Auren. */
@@ -318,6 +322,8 @@ export interface Card {
   lighter?: string;
   /** Stärke wächst je eigenem Permanent dieser Art, siehe Trigger.by (Adeline, Master of Etherium). */
   star?: [string, number];
+  /** Schläft, bis es von `star` so viele gibt, und hat dann diese Stärke (Götter mit Devotion, The Ancient One). */
+  sleeps?: [number, number];
   /** Einmalige Wirkung beim Zaubern oder Eintreten, deren Menge vom Board abhängt (Gray Merchant). */
   now?: Omit<Trigger, 'on' | 'of'>;
   /** Farbiges Mana dieser Farben fällt weg: 1 = nur beim gewählten Kreaturentyp und je Farbe eins (Morophon), 0 = ganz (K'rrik). */
@@ -420,6 +426,8 @@ export interface Card {
   wave?: number;
   /** +N für alle eigenen Kreaturen. */
   anthem?: number;
+  /** Nur diese Kreaturen bekommen `anthem` (Lords wie „Other Vampires you control“). */
+  lord?: string;
   haste?: 1;
   /** Fähigkeiten eigener Kreaturen gehen sofort, angreifen dürfen sie nicht (Tyvar, Thousand-Year Elixir). */
   quick?: 1;
@@ -446,6 +454,8 @@ export interface Card {
   outlet?: 'free' | 'mill' | 'draw' | number;
   /** Holt beim Sterben Kreaturen mit zusammen so viel Manawert ins Spiel (Protean Hulk). */
   legacy?: number;
+  /** Was die Kreatur beim Sterben hinterlässt (Solemn Simulacrum, Kokusho, Worldspine Wurm). */
+  last?: Omit<Trigger, 'on' | 'of'>;
   /** Verdoppelt bei jedem Angriff seine Marken. */
   swells?: 1;
   /** Beim Eintritt Marken auf alle Kreaturen, die diesen Zug kamen. */

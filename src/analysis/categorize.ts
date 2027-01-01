@@ -124,6 +124,12 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (isCreature) c.power = Number.isFinite(power) ? power : 2;
   const star = isCreature ? readStar(text) : undefined;
   if (star) { c.star = star.star; if (star.base !== undefined) c.power = star.base; }
+  // Schlafende Kreaturen: Götter ohne genug Devotion, The Ancient One, Arixmethes (fünf Zauber später, also etwa bei sieben Ländern).
+  const faith = /as long as your devotion to ([a-z ]+) is less than (\w+), [^.\n]* isn't a creature/.exec(text);
+  const grave = /can't attack(?: or block)? unless there are (\w+) or more [\w ]*cards in your graveyard/.exec(text);
+  const nap: [string, number] | null = faith ? [`pips:${[...'WUBRG'].filter((_, i) => faith[1].includes(['white', 'blue', 'black', 'red', 'green'][i])).join('')}`, num(faith[2])]
+    : grave ? ['mine', num(grave[1])] : /enters tapped with five slumber counters/.test(text) ? ['Land', 7] : null;
+  if (isCreature && nap && c.power && !star) { c.star = [nap[0], 1]; c.sleeps = [nap[1], c.power]; c.power = 0; }
   const phy = (raw.mana_cost ?? front?.mana_cost ?? '').match(/\/P\}/g)?.length;
   if (phy) c.phy = phy;
   const butt = Number(raw.toughness ?? front?.toughness) - power;
@@ -229,12 +235,20 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   }
 
   // Spielfeld-Wachstum
-  const token = /create (a|two|three|four|five|six|seven|eight|ten|thirteen|x|that many) (tapped )?(\d+)\/\d+/.exec(text);
-  const repeats = /whenever|at the beginning of|\{t\}:/.test(text) && !isSpell;
+  // Was Kosten hat oder in Anführungszeichen steht, kommt nicht von selbst.
+  // Was erst die verwandelte Rückseite macht, bringt die Kreatur beim Ausspielen nicht mit.
+  const fore = raw.layout === 'transform' && isCreature && front?.oracle_text ? front.oracle_text.toLowerCase().replace(/\([^)]*\)/g, '') : text;
+  const given = isSpell ? text : fore.split('\n').filter((l) => !/^(?:[^{:."]*\u2014 |\d+\+ \| )?(?:when [^,]*\b(?:dies|leaves)\b(?<!enters[^,]*),|(?:\{[^t}]+\}|\{t\}, |sacrifice |remove |exile |discard |pay |tap |return )[^:."]*:)/.test(l)).join('\n').replace(isCreature ? /"[^"]*"/g : /$^/g, '');
+  const token = /create (a|two|three|four|five|six|seven|eight|ten|thirteen|x|that many) (tapped )?(\d+)\/\d+/.exec(given);
+  // Ob ein Token jede Runde kommt, sagt seine eigene Zeile, nicht der Rest der Karte.
+  const before = token ? given.slice(0, token.index).split('\n') : [];
+  // Ein Punkt von „choose one“ gehört zur Zeile darüber.
+  const source = token ? before[/^•/.test(before.at(-1)!) ? before.findLastIndex((l) => !/^•/.test(l)) : before.length - 1] ?? '' : given;
+  const repeats = /whenever|at the beginning of|\{t\}:/.test(source) && !isSpell;
   if (token) {
     if (!repeats) c.bodies = Math.min(13, num(token[1]));
     const made = num(token[1]) * Math.min(6, Number(token[3]) || 1);
-    if (repeats) c.grow = Math.min(4, made);
+    if (repeats) { if (!/if your life total is/.test(source)) c.grow = Math.min(4, made); }
     else if (!isCreature) c.power = Math.min(26, made);
     else c.power = (c.power ?? 0) + Math.min(6, made);
   } else if (repeats && /\+1\/\+1 counters? on/.test(text)) c.grow = 1;
@@ -298,6 +312,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (c.trig?.some((t) => t.hit || t.power || t.bodies || t.each || t.put || t.might || t.loot || t.flare || t.steps || t.venom || t.dbl || t.rout || t.xp || t.lay)) delete c.grow;
   // Was nur gegen Mana oder einmalig wächst, kommt nicht jede Runde von selbst dazu.
   const unpaid = text.split('\n').filter((l) => !/^(?:[^{:]*— |\d+\+ \| )?(?:\{[^t}]|[^:]*sacrifice (?:this|~))[^:]*:/.test(l)).map((l) => l.replace(/when(?:ever)? [^,]*,/g, '')).join('\n');
+  if (c.alone || c.sinks?.some(([, , e]) => e.venture)) delete c.grow;
   if (c.grow && !/create |puts? [^.]*\+1\/\+1 counters? on|each opponent loses/.test(unpaid)) delete c.grow;
   // Fester Schaden wäre doppelt gezählt.
   if (c.amp && /life they lost this turn/.test(text)) delete c.trig;
