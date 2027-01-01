@@ -73,6 +73,9 @@ export interface Trigger {
   tall?: 1;
   /** Gilt erst ab so vielen Permanents dieser Art (Field of the Dead, Valakut). */
   min?: [number, string];
+  /** Erzeugt Food- oder Clue-Token. */
+  food?: number;
+  clue?: number;
   /** Die Münzen sind Schatz-Token, kein bloßes Mana. */
   gold?: 1;
   /** Discover: ein Gratis-Zauber aus der eigenen Bibliothek bis zu diesem Manawert. */
@@ -312,6 +315,18 @@ export interface Card {
     /** Ab diesem X bekommt das Team +X/+X (Finale of Devastation). */
     over?: number;
   };
+  /** Aus jedem Treasure, Food oder Clue wird eines von jeder Art (Academy Manufactor). */
+  maker?: 1;
+  /** Ein Treasure mehr bei jedem Erzeugen (Xorn). */
+  hoard?: 1;
+  /** Ein Food mehr bei jedem Erzeugen von Token, und drei Food werden eine Karte (Peregrin Took). */
+  baker?: 1;
+  /** Jedes Food gibt auch Mana (Night of the Sweets' Revenge). */
+  pantry?: 1;
+  /** Ab so vielen Angriffen bekommt das Team diesen Bonus (Beastmaster Ascension). */
+  quest?: [number, number];
+  /** Artefakte ohne Kreaturentyp greifen diesen Zug mit dieser Stärke an. */
+  awaken?: number;
   /** Verdoppelt oder kopiert X-Zauber: 1 = jeden, 2 = den ersten im Zug. */
   doubleX?: 1 | 2;
   /** Nur in der Testpartie: so viele Karten deckt Genesis Wave gerade auf. */

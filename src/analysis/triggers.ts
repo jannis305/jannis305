@@ -152,7 +152,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   else if ((m = /(?:target (?:opponent|player)|that player|they) loses? (\w+) life/.exec(e) ?? /(\w+) damage to (?:any target|target (?:opponent|player)|that player|them)/.exec(e))) out.hit = out.per = Math.min(5, num(m[1]));
   else if (/each opponent loses life equal to|damage to each opponent equal to|deals that much damage to each opponent/.test(e)) { out.hit = 6; out.per = 2; }
   m = /create (a number of|that many|\w+) (?:tapped )?(?:and attacking )?(\d+|x)\/(?:\d+|x)/.exec(e);
-  if (m) { out.bodies = Math.min(4, num(m[1])); out.power = out.bodies * Math.min(6, m[2] === 'x' ? 2 : Number(m[2])); }
+  if (m) { out.bodies = Math.min(m[1] === 'ten' ? 10 : 4, num(m[1])); out.power = out.bodies * Math.min(6, m[2] === 'x' ? 2 : Number(m[2])); }
   if (m) { const kin = kinOf(e); if (kin) out.kin = kin; }
   if ((m = /\bamass (?:\w+ )?(\d+|x)/.exec(e))) out.power = (out.power ?? 0) + (m[1] === 'x' ? 3 : Math.min(6, Number(m[1])));
   m = /put (a|an|one|two|three|x|that many) \+1\/\+1 counters? on (each|all)?/.exec(e);
@@ -167,7 +167,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if ((m = /(each opponent|that player|they|target (?:opponent|player)) gets? (\w+) poison counters?/.exec(e))) out.venom = num(m[2]) * (/each/.test(m[1]) ? 3 : 1);
   if (/\bproliferate\b/.test(e)) out.proliferate = /proliferate twice/.test(e) ? 2 : 1;
   if (/you may put that card from a graveyard onto the battlefield under your control|put that card onto the battlefield under your control/.test(e)) out.spoils = 1;
-  if ((m = /\bdraws? (a|an|one|two|three|x|that many) (?:additional )?cards?/.exec(e)) && !/discard|unless|pay \{/.test(e)) out.cards = Math.min(3, num(m[1]));
+  if ((m = /\bdraws? (a|an|one|two|three|ten|x|that many) (?:additional )?cards?/.exec(e)) && !/discard|unless|pay \{/.test(e)) out.cards = Math.min(m[1] === 'ten' ? 10 : 3, num(m[1]));
   if ((m = /exile the top (card|two|three|four|x) ?(?:cards )?of your library[^]*?you may (?:play|cast)/.exec(e))) out.cards = m[1] === 'card' ? 1 : Math.min(3, num(m[1]));
   const n = milled(e);
   if (n) out.mill = n;
@@ -184,8 +184,10 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   else if ((m = /double (?:the power(?: and toughness)? of )?([\w',\- ]+?)(?:'s power(?: and toughness)?)? until end of turn/.exec(e))) out.dbl = /each creature you control/.test(m[1]) ? 3 : /target/.test(m[1]) ? 2 : 1;
   if ((m = /you (?:may )?gain (\w+|that much) life/.exec(e))) out.heal = Math.min(5, num(m[1]));
   else if (/you gain life equal to/.test(e)) out.heal = 3;
-  if ((m = /create (?:[^.]*? or )?(\w+|that many) (?:tapped )?treasure tokens?/.exec(e))) { out.coins = Math.min(4, num(m[1])); out.gold = 1; }
+  if ((m = /create (?:[^.]*? or )?(\w+|that many) (?:tapped )?treasure tokens?/.exec(e))) { out.coins = Math.min(10, num(m[1])); out.gold = 1; }
   else if ((m = /^(?:you may )?add (?:(one|two|three) mana|((?:\{[wubrgc]\})+))/.exec(e))) out.coins = m[1] ? num(m[1]) : m[2].length / 3;
+  if (!/food token or a treasure/.test(e) && (m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?food tokens?/.exec(e))) out.food = Math.min(5, num(m[1]));
+  if ((m = /create (?:[^.]*?(?:,|,? and|,? or) )?(\w+) (?:tapped )?clue tokens?|\binvestigate(?:( twice)|(?= for each| x times)|)/.exec(e))) out.clue = m[1] ? Math.min(5, num(m[1])) : m[2] ? 2 : 1;
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if ((m = /\bdiscover (\d+)/.exec(e))) out.find = Number(m[1]);
   if ((m = /put (?:an?|one) ([^.]*?)(?:creature |permanent )?card[^.]* from your hand onto the battlefield/.exec(e))) out.put = (m[1].match(/[a-z]+/g) ?? []).filter((x) => !/^(or|and|creature|permanent)$/.test(x)).map(cap);
@@ -346,7 +348,7 @@ function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   if (!out.wakes) delete out.wakes;
   if (line(/(?:^|\n)you may cast (?:noncreature |creature )?spells as though they had flash/)) out.flash = 2;
   else if (line(/(?:^|\n|, )flash(?:$|\n|,)/)) out.flash = 1;
-  const kind = (s: string) => s.replace(/historic permanent/, 'artifact').split(' ').map(singular).filter((k) => /^(Artifact|Enchantment|Creature|Land|Aura|Equipment|Token|Plains|Island|Swamp|Mountain|Forest)$/.test(k)).pop();
+  const kind = (s: string) => s.replace(/historic permanent/, 'artifact').split(' ').map(singular).filter((k) => /^(Artifact|Enchantment|Creature|Land|Aura|Equipment|Token|Food|Clue|Treasure|Plains|Island|Swamp|Mountain|Forest)$/.test(k)).pop();
   if (!isSpell) {
     if (line(/(?:^|\n|, )defender\b/)) out.wall = 1;
     const stiff = line(/it gets \+x\/\+x until end of turn, where x is the difference between its power and toughness/) ?? line(/(?:^|\n|turn, )each creature(?: you control)?( with defender)?(?: with toughness greater than its power)? assigns combat damage equal to its toughness/);
@@ -558,6 +560,17 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   // Fähigkeiten von Ländern und Artefakten mit Proliferate zählen einmal pro Zug.
   if (!isSpell && /(?:^|\n)(?:\{[^}]+\}(?:, )?)+: [^\n]*proliferate/.test(text)) trig.push({ on: 'turn', of: '', proliferate: 1 });
   const back = /(?:^|\n|\. |, )(?:then )?(?:you may )?return (?:all|any number of) land cards? [^.]*from your graveyard to the battlefield/.exec(once ?? '');
+  const gifts = once ? plain(once) : {};
+  if (gifts.food || gifts.clue) out.now = { ...out.now, ...(gifts.food && { food: gifts.food }), ...(gifts.clue && { clue: gifts.clue }) };
+  if (/\{t\}, sacrifice a food: add one mana/.test(text)) out.stash = 1;
+  if (/if you would create a clue, food, or treasure token, instead create one of each/.test(text)) out.maker = 1;
+  if (/if you would create one or more treasure tokens, instead create those tokens plus an additional treasure/.test(text)) out.hoard = 1;
+  if (/if one or more tokens would be created under your control, those tokens plus an additional food token are created instead/.test(text)) out.baker = 1;
+  if (/foods? you control (?:have|has) "\{t\}: add/.test(text)) out.pantry = 1;
+  const quest = /whenever a creature you control attacks, you may put a quest counter[^]*\b(\w+) or more quest counters on it, creatures you control get \+(\d+)\/\+\d+/.exec(text);
+  if (quest) out.quest = [num(quest[1]), Number(quest[2])];
+  const awaken = /when (?:this creature|[\w' ]+) enters, each noncreature artifact you control becomes a (?:\d+\/\d+|[^.]*base power and toughness) ?(\d+)?[^.]*until end of turn/.exec(text);
+  if (awaken) out.awaken = Number(awaken[1] ?? /becomes a (\d+)\//.exec(text)?.[1] ?? 0) || undefined;
   if (back) out.relands = 1;
   else if (isSpell && /sacrifice any number of lands\. search your library for up to that many land cards/.test(text)) out.relands = 2;
   const nuke = /(?:^|\n)pay (\d+) life: [^.\n]*deals \d+ damage to any target/.exec(text);

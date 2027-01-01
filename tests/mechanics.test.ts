@@ -361,3 +361,27 @@ describe('X-Zauber', () => {
   });
   it('gibt Zaxara eine Hydra so groß wie X', () => faster('Zaxara, the Exemplary', ['trig'], [['Forest', 60], ['Hungering Hydra', 39]]));
 });
+
+describe('Food, Clue und Treasure', () => {
+  it('liest die Token und was sie vermehrt', () => {
+    expect(card('Samwise Gamgee').trig).toEqual([expect.objectContaining({ on: 'etb', food: 1 })]);
+    expect(card('Tireless Tracker').trig).toContainEqual(expect.objectContaining({ on: 'land', clue: 1 }));
+    expect(card('Thraben Inspector').now).toEqual({ clue: 1 });
+    expect(card('Academy Manufactor').maker).toBe(1);
+    expect(card('Xorn').hoard).toBe(1);
+    expect(card('Peregrin Took').baker).toBe(1);
+    expect(card('Beastmaster Ascension').quest).toEqual([7, 5]);
+    expect(card('Cyberdrive Awakener').awaken).toBe(4);
+    // Ein d20 ergibt im Schnitt gut zehn.
+    expect(card('Ancient Copper Dragon').trig![0]).toMatchObject({ fight: 1, coins: 10 });
+    expect(card('Ancient Silver Dragon').trig![0]).toMatchObject({ fight: 1, cards: 10 });
+    expect(card('Ancient Gold Dragon').trig![0]).toMatchObject({ fight: 1, bodies: 10 });
+  });
+  it('macht mit Academy Manufactor und Beastmaster Ascension schneller', () => {
+    const list = (key?: 'maker' | 'quest'): Entry[] => [['Mountain', 40], [{ ...card('Academy Manufactor'), ...(key === 'maker' && { maker: undefined }) }, 10], ['Goldspan Dragon', 10], ['Reckless Fireweaver', 20],
+      [{ ...card('Beastmaster Ascension'), pips: '', ...(key === 'quest' && { quest: undefined }) }, 10], ['Lotho, Corrupt Shirriff', 9]];
+    const turns = (key?: 'maker' | 'quest') => run('Krenko, Mob Boss', list(key)).typical;
+    expect(turns()).toBeLessThan(turns('quest'));
+    expect(turns()).toBeLessThan(turns('maker'));
+  });
+});
