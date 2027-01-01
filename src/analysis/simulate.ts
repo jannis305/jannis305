@@ -1909,6 +1909,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
             // Urza und Co.: Jedes passende Permanent bringt Mana oder hilft beim Tappen.
             helpers.some((h) => c.type.includes(h.lends?.[0] ?? h.taps?.[1] ?? 'Token'));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
+        // Übriges Mana und wenig auf der Hand: ein Wheel bringt mindestens zwei Karten mehr.
+        if (!other) other = cast.find((c) => c.wheel && c.wheel > hand.length && bestMissing > 0);
         if (!other) {
           // Übriges Mana: Gravecrawler und Co. kommen zurück, mit Opferstelle und Blood Artist immer wieder.
           const back = risers.length ? grave.find((c) => c.rises && c.rises[1] !== 'land' && c.rises[0] <= mana && (!c.rises[1] || count(c.rises[1], true) > 0)) : undefined;
@@ -2185,8 +2187,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       } else streak = 0;
       if (table) {
         open = Math.max(0, mana) + hold;
-        // Am Zugende bleiben sieben Karten. Antworten behält man eher als Teures.
-        const keep = (c: Card) => (need.has(c.id) ? 99 : c.land ? (lands > 6 ? 0 : 7) : c.counter || c.removal || c.protect || c.sweep ? 9 : worth(c, turn));
+        // Am Zugende bleiben sieben Karten: Combo-Teile, Tutoren und Motoren zuerst, dann zwei Antworten und ein Land.
+        const answers = (c: Card) => c.counter || c.removal || c.protect || c.sweep;
+        const keep = (c: Card) => (need.has(c.id) ? 99 : c.land ? (lands > 6 || hand.filter((x) => x.land).length > 1 ? 0 : 9) : (c.tutor ? (combos.length ? 14 : 8) : answers(c) ? (hand.filter(answers).length > 2 ? 4 : 11) : 0) + (c.burst ? 4 : 0) + fear(c, turn));
         while (hand.length > 7) { const c = hand.reduce((a, b) => (keep(b) < keep(a) ? b : a)); hand.splice(hand.indexOf(c), 1); if (/Creature/.test(c.type)) grave.push(c); }
       }
       return !won && turn < (table ? LAST_POD_TURN : LAST_TURN);

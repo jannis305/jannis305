@@ -4,6 +4,7 @@ import { playPod, podTable, simulatePod, stops, type Attack, type Seat, type Sig
 import { prepare, type Prepared } from '../src/analysis/simulate';
 import type { Card } from '../src/types';
 import { clockwise } from '../src/ui/PodReplay';
+import { botDecks, type BotFile } from '../src/data/bots';
 import { card, data } from './play';
 import { loadReference } from './reference';
 
@@ -166,4 +167,19 @@ it('zählt Kartenmotoren beim Kommen und Gehen gleich', () => {
   const spy = { ...p, start: (...[g, log, table]: Parameters<typeof p.start>) => p.start(g, log, { ...table!, join: (s) => table!.join({ ...s, signs: () => { const x = s.signs(); low = Math.min(low, x.engines); return x; } }) }) };
   for (let g = 0; g < 30; g++) playPod([spy, spy, spy, spy], g);
   expect(low).toBe(0);
+});
+
+it('ist am Tisch ohne Gegenwehr fast so schnell wie allein', () => {
+  // Am Handlimit warf Blue Farm früher Tutoren und Ad Nauseam ab.
+  const file = JSON.parse(readFileSync('public/bots.json', 'utf8')) as BotFile;
+  const deck = botDecks(file, 5, data.index, data.combos).find((d) => d.name.startsWith('Kraum'))!;
+  const p = prepare(deck, 4, 7, undefined, true), idle = () => actor().seat;
+  let table = 0, alone = 0;
+  for (let g = 0; g < 200; g++) {
+    const r = playPod([p, idle(), idle(), idle()], g), x = p.start(g * 8);
+    if (r.winner === 0 && r.turn <= 8) table++;
+    while (x.step());
+    if (x.end().won <= 8) alone++;
+  }
+  expect(alone - table).toBeLessThan(30);
 });
