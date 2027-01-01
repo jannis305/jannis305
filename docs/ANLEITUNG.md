@@ -58,7 +58,10 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Artefakte opfern (`eats` in `sinks`): erst Clue, Food und Treasure, mit Ragost (`feast`) oder für große Wirkungen (Time Sieve, Goblin Welder) auch Thopter und Artefakte ohne eigene Wirkung. Am Ende des Zuges prüft die Simulation, ob alle Artefakte zusammen den Tisch ausschalten (Breya, Marionette Master).
 - Krark-Clan Ironworks (`smelt`) und Altäre zahlen fehlendes Mana für Combos, Commander und teure Karten.
 - Tutoren (`hunt`) finden nur, was ihr Text erlaubt, und nur, was noch in der Bibliothek ist. Combo-Teile, die einmal wirken, bleiben auf der Hand, bis die Combo fertig ist.
-- Zauber von der Bibliothek (`topcast`): Mystic Forge, Bolas's Citadel. Karten gegen Leben (`bleed`): Ad Nauseam, Necropotence, Griselbrand.
+- Zauber von der Bibliothek (`topcast`): Mystic Forge, Bolas's Citadel. Karten gegen Leben (`bleed`): Ad Nauseam, Necropotence, Griselbrand. Combo-Decks graben damit weiter, bis die Combo beisammen ist.
+- Mulligans: Combo-Decks mit mindestens fünf Tutoren geben beim ersten Blick und nach dem Gratis-Mulligan auch langsame Hände zurück (`EAGER`). Die Gewichte stammen aus 18.500 Starthänden der cEDH-Listen.
+- Underworld Breach spielt Combo-Teile auch aus dem Graveyard und wird am Ende des Zuges geopfert. Austauschbare Combo-Teile, etwa die Cantrips für Stella Lee, bleiben auf der Hand.
+- Jeska's Will rechnet mit sechs Karten auf der vollsten gegnerischen Hand, Mana Geyser mit neun getappten Ländern. Beides ist geschätzt.
 - Rituale (`burst`) zahlen den Commander, Combos, Karten gegen Leben und den Tutor für das letzte Combo-Teil. Fehlt nur noch ein Teil, bleiben sie dafür auf der Hand. Spirit Guides (`exile`) kosten nichts.
 - Tutoren auf dem Commander wirken beim Eintreten, wenn sie sicher sind: Godo legt Helm of the Host direkt ins Spiel. Combos mit Ausrüstung kosten zusätzlich das Anlegen.
 - Karten wie Rhystic Study ziehen je Gegner: Kostet der Ausweg {1}, zahlt etwa jeder zweite, bei {4} jeder fünfte. Geschätzt, nicht gemessen. The One Ring (`climb`) zieht jeden Turn eine Karte mehr, Tymna (`reach`) eine je Gegner, höchstens so viele, wie Kreaturen angreifen.

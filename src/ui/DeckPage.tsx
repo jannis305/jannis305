@@ -145,7 +145,7 @@ export function DeckPage({ view, games, player, settings, index, art: showArt, o
           <summary>How this deck was tested</summary>
           <ul className="plain">
             <li>1,500 games with your real list, shuffled anew each time and played with no opposition. Use the win turn to compare decks, not as a prediction: real opponents slow most decks down. The Simulate tab plays with opponents.</li>
-            <li>Hands with too few or too many lands, or nothing to play early, are mulliganed. The first mulligan is free, then it's one card less each time. Average: {a.sim.mulligans.toFixed(1)} per game.</li>
+            <li>Hands with too few or too many lands, or nothing to play early, are mulliganed. The first mulligan is free, then it's one card less each time. Combo decks with many tutors also mulligan slow hands. Average: {a.sim.mulligans.toFixed(1)} per game.</li>
             <li>Each turn the app plays a land, then casts what its mana and colors allow: ramp, the commander, tutors, card draw and creatures. Triggers, tokens, planeswalkers, Equipment, burn, mill, poison, lifegain and the graveyard all count, and it checks whether a combo is ready.</li>
             <li>A game is won with a combo or {40 * (a.sim.players - 1)} damage, 40 for {a.sim.players === 2 ? 'your opponent' : `each of ${a.sim.players - 1} opponents`}. 21 commander damage or 10 poison counters also knock out an opponent, and cards that win the game by themselves count too. You can change the pod size under Pod.</li>
             <li>“Usually wins” covers the middle half of all games. “Fast games” is the turn by which at least 1 game in 20 is won, here {a.sim.early > 15 ? 'later than Turn 15' : `Turn ${a.sim.early}`}.</li>

@@ -35,6 +35,37 @@ describe('Schnelle Decks', () => {
     expect(log(['Tymna the Weaver'], [['Command Tower', 40], ['Dark Ritual', 25], ['Necropotence', 34]])).toMatch(/Cast Dark Ritual\nCast Necropotence/);
     expect(log(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], [['Command Tower', 40], ['Dark Ritual', 25], ["Thassa's Oracle", 8], ['Demonic Consultation', 1], ['Grim Tutor', 25]])).toMatch(/Cast Dark Ritual\nTutor: Grim Tutor/);
   });
+  it('gräbt mit Necropotence nach der Combo statt nur auf sieben Karten aufzufüllen', () => {
+    const list = (combo: number): Entry[] => [['Command Tower', 40], ['Dark Ritual', 20], ['Necropotence', 20], ["Thassa's Oracle", combo], ['Demonic Consultation', combo], ['Ornithopter', 19 - 2 * combo]];
+    const plan = (n: number) => play(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], list(n), 300);
+    expect(plan(1).cards).toBeGreaterThan(plan(0).cards * 1.3);
+    expect(plan(1).typical).toBeLessThan(plan(0).typical);
+  });
+  it('hebt austauschbare Combo-Teile auf: Stella Lee braucht einen Cantrip', () => {
+    const r = play(['Stella Lee, Wild Card'], [['Command Tower', 40], ['Cerulean Wisps', 1], ['Refocus', 1], ['Twitch', 1], ['Grapeshot', 8], ['Ornithopter', 48]], 300);
+    expect(r.wonBy[7]).toBeGreaterThan(0.25);
+  });
+  it('opfert Underworld Breach am Ende des Zuges', () => {
+    const r = log(['Ob Nixilis, Captive Kingpin'], [['Command Tower', 40], ['Underworld Breach', 8], ["Wrenn's Resolve", 10], ['Lightning Bolt', 41]], 30);
+    expect(r).toMatch(/Cast Underworld Breach\nCast [^\n]* from the graveyard/);
+  });
+  it('spielt Combo-Teile mit Underworld Breach aus dem Graveyard', () => {
+    // Brain Freeze landet im Graveyard, sobald es als Zauber gespielt oder abgeworfen wird.
+    const list = (loot: string): Entry[] => [['Command Tower', 40], ['Underworld Breach', 6], ["Lion's Eye Diamond", 6], ['Brain Freeze', 6], [loot, 20], ['Ornithopter', 21]];
+    expect(play(['Kess, Dissident Mage'], list('Faithless Looting'), 600).wonBy[9]).toBeGreaterThan(0.67);
+  });
+  it("liest Jeska's Will als viel Mana und drei Karten", () => {
+    expect(card("Jeska's Will")).toMatchObject({ burst: 3, draw: 1 });
+    expect(card('Mana Geyser').burst).toBe(4);
+    expect(card('Seething Song').burst).toBe(2);
+    const list = (c: Card): Entry[] => [['Command Tower', 40], [c, 15], ['Craw Wurm', 44]];
+    expect(run('Krenko, Mob Boss', list(card("Jeska's Will"))).cards).toBeGreaterThan(run('Krenko, Mob Boss', list(card('Seething Song'))).cards + 1);
+  });
+  it('sucht in Combo-Decks beim Mulligan schnelles Mana, Tutoren und Motoren', () => {
+    const list = (tutor: string): Entry[] => [['Command Tower', 38], [tutor, 12], ["Thassa's Oracle", 1], ['Demonic Consultation', 1], ['Ornithopter', 47]];
+    const plan = (t: string) => play(['Kraum, Ludevic\'s Opus', 'Tymna the Weaver'], list(t), 300).mulligans;
+    expect(plan('Demonic Tutor')).toBeGreaterThan(plan('Divination') + 0.2);
+  });
   it('sucht mit dem Commander, wenn er eintritt: Godo holt Helm of the Host', () => {
     const list: Entry[] = [['Command Tower', 45], ['Helm of the Host', 1], ['Sol Ring', 10], ['Ornithopter', 43]];
     expect(log(['Godo, Bandit Warlord'], list)).toContain('Finds Helm of the Host');

@@ -57,6 +57,8 @@ export function rng(seed: number) {
 
 /** Drei neue Hände: eine gratis, dann sechs, dann fünf Karten. */
 const MAX_MULLIGANS = 3;
+/** So viel muss die Starthand eines Combo-Decks versprechen, beim ersten Blick und nach dem Gratis-Mulligan. */
+const EAGER = [0.16, 0.1];
 
 /** Behalten wird eine Hand mit passender Länderzahl, die in den ersten drei Zügen etwas tut. */
 export function keeps(hand: Card[]): boolean {
@@ -168,7 +170,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const byName = new Map([...lib, ...deck.commanders].map((c) => [c.name, c]));
   const combos = deck.combos
     .filter((c) => c.wins)
-    .map((c) => ({ names: c.cards.map((n) => n.split(' // ')[0]), ids: c.cards.map((n) => byName.get(n)?.id ?? ''), mana: c.mana, extra: c.extra, slow: c.slow,
+    .map((c) => ({ names: c.cards.map((n) => n.split(' // ')[0]), ids: c.cards.map((n) => byName.get(n)?.id ?? ''), mana: c.mana, extra: c.extra, slow: c.slow, breach: c.cards.some((n) => byName.has(n) && fades(byName.get(n)!)),
       needs: (c.needs ?? []).map((n) => n.map((x) => byName.get(x)).filter((x): x is Card => Boolean(x))) }))
     .filter((c) => c.ids.every(Boolean))
     .sort((a, b) => a.ids.length + a.extra - b.ids.length - b.extra || a.mana - b.mana)
@@ -176,7 +178,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   const cardById = new Map([...lib, ...deck.commanders].map((c) => [c.id, c]));
 
   /** Combo-Teile, die nach dem Ausspielen nichts mehr nützen. */
-  const oneShot = new Set(combos.flatMap((c) => c.ids).filter((id) => { const c = cardById.get(id)!; return /Instant|Sorcery/.test(c.type) || (c.finisher === 1 && !c.wins && !c.overrun && /Creature/.test(c.type) && (c.power ?? 0) <= 2); }));
+  const oneShot = new Set(combos.flatMap((c) => [...c.ids, ...c.needs.flatMap((n) => n.map((x) => x.id))]).filter((id) => { const c = cardById.get(id)!; return /Instant|Sorcery/.test(c.type) || fades(c) || (c.finisher === 1 && !c.wins && !c.overrun && /Creature/.test(c.type) && (c.power ?? 0) <= 2); }));
 
   // Wer die Bibliothek durchwühlt, braucht sie ganz gemischt.
   const digs = [...lib, ...deck.commanders].some((c) => c.dig || c.freebie !== undefined);
@@ -185,7 +187,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   /** Lohnt es sich, Zauber im Graveyard zu merken? */
   const scribes = [...lib, ...deck.commanders].some((c) => c.now?.recite || c.trig?.some((t) => t.recite) || c.sinks?.some(([, , e]) => e.recite));
   const scribbled = (c: Card) => /Instant|Sorcery/.test(c.type) && !c.counter && !c.x && !c.now?.recite && c.flashback === undefined;
-  const risers = lib.filter((c) => c.rises);
+  const risers = lib.filter((c) => c.rises), fading = lib.filter(fades);
   const recasts = [...lib, ...deck.commanders].some((c) => c.recast);
   const stirring = deck.commanders.find((c) => c.stirs)?.stirs;
   const depth = pod || digs || buries || [...lib, ...deck.commanders].some((c) => c.bleed || c.topcast?.[1]) ? lib.length : 40;
@@ -232,6 +234,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   /** Karten, die sich immer lohnen, sobald sie bezahlbar sind. */
   const worthy = new Set([...lib, ...deck.commanders].filter((c) => (c.finisher ?? 0) >= 0.7 || c.wake !== undefined || (sneaky && c.mv <= 2 && /Creature/.test(c.type)) || (stirring && stirred(c, stirring[0])) || STEADY.some((k) => c[k]) || c.trig?.some((t) => !idles(t))));
 
+  // Combo-Decks mit vielen Tutoren suchen beim Mulligan schnelles Mana, Tutoren und Kartenmotoren.
+  const sharp = combos.length > 0 && lib.filter((c) => c.tutor && !c.land).length >= 5;
+  const parts = new Set(combos.flatMap((c) => c.ids));
+  /** Was die Hand für einen frühen Sieg bringt. Gewichte aus 18.500 Starthänden. */
+  const promise = (hand: Card[]) => hand.reduce((x, c) => x + (c.land ? 0 : ((c.ramp || c.burst) && c.mv <= 2 ? 0.09 : 0) + (c.tutor ? 0.11 : 0) + ((c.draw ?? 0) >= 1.5 || c.bleed ? 0.055 : 0) + (parts.has(c.id) ? 0.05 : 0)), 0);
   // Ab so viel Mana gehen Bedrohungen vor weiterem Ramp.
   const enough = Math.max(6, ...deck.commanders.map((c) => c.mv + 1));
 
@@ -252,7 +259,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       hand = order.slice(0, 7);
       // Der erste Mulligan ist gratis, danach geht je eine Karte unter die Bibliothek.
       for (let i = 1; i < mulligans; i++) order.push(...hand.splice(worstCard(hand), 1));
-      if (mulligans === MAX_MULLIGANS || keeps(hand)) break;
+      if (mulligans === MAX_MULLIGANS || (keeps(hand) && (!sharp || promise(hand) >= (EAGER[mulligans] ?? 0)))) break;
     }
     const opening = watch ? order.slice(0, WATCHED) : [];
     let next = 7;
@@ -433,6 +440,13 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     /** Karten, mit denen das Spiel anders gewonnen wird, und wie lange sie liegen. */
     const crowns: { card: Card; n: number }[] = [];
     const razers: Card[] = [];
+    const handy = (id: string) => board.has(id) || hand.some((c) => c.id === id) || waiting.some((c) => c.id === id);
+    /** Liegt eine ganze Combo bereit? */
+    const complete = () => combos.some((co) => co.ids.every(handy) && co.needs.every((l) => l.some((c) => handy(c.id))));
+    const answers = (c: Card) => c.counter || c.removal || c.protect || c.sweep;
+    /** Was am Zugende auf der Hand bleibt: Combo-Teile, Tutoren und Motoren zuerst, dann zwei Antworten und ein Land. */
+    const staying = (c: Card) => (need.has(c.id) ? 99 : c.land ? (sources > 6 || hand.filter((x) => x.land).length > 1 ? 0 : 9)
+      : (c.tutor ? (combos.length ? 14 : 8) : answers(c) ? (hand.filter(answers).length > 2 || !table ? 4 : 11) : 0) + (c.burst ? 4 : 0) + fear(c, turn));
     /** Karten wie Necropotence und die Karten, die gerade für Leben kommen. */
     const bled: Card[] = [];
     let sated = false;
@@ -442,7 +456,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       // Ein Rest an Leben bleibt, denn die Gegner greifen auch an.
       else if (how === 'seven') for (; life >= 17 && next < order.length; life -= 7) for (let i = 0; i < 7; i++) extraCard();
       else if (how === 'reveal') while (next < order.length && life - (order[next].land ? 0 : order[next].mv) >= 8 && hand.length < 40) { if (!order[next].land) life -= order[next].mv; extraCard(); }
-      else for (; hand.length < 7 && life > 12; life--) extraCard();
+      // Necropotence und Co.: Combo-Decks graben weiter, bis die Combo beisammen ist, und behalten die besten sieben Karten.
+      else for (; life > 12 && next < order.length && (hand.length < 7 || (combos.length > 0 && hand.length < 30 && !complete())); life--) extraCard();
       if (hand.length > from) say(`Pays life for ${plural(hand.length - from, 'card')}`);
       sated = true;
     };
@@ -1683,6 +1698,9 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const top = fromTop();
         const dug = slots.length ? [...relics, ...grave].filter((c) => slot(c) >= 0) : [];
         const reach = (id: string) => board.has(id) || hand.some((c) => c.id === id) || waiting.some((c) => c.id === id) || dug.some((c) => c.id === id);
+        /** Underworld Breach spielt Combo-Teile aus dem Graveyard, jede Karte exiliert dafür drei andere. */
+        const buried = scribes ? [...scrolls, ...relics, ...grave].filter((c) => !fades(c)) : [];
+        const spade = (co: (typeof combos)[number], id: string) => co.breach && !reach(id) && buried.length + scrap > 3 && buried.some((c) => c.id === id);
         const reserve = meltable();
         /** Einmaliges Mana auf der Hand: Lotus Petal zahlt Dark Ritual. */
         const fuel = () => hand.filter((c) => c.burst && !c.suspend).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
@@ -1692,7 +1710,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
             if (mana >= price) return;
             if ((b.exile ? 0 : b.mv) > mana) continue;
             take(b); mana += b.burst!; say(`${b.exile ? 'Exiles' : 'Cast'} ${front(b)}`);
-            if (!b.exile) casted(b);
+            if (!b.exile) { casted(b); if (scribes && scribbled(b)) scrolls.push(b); if ((b.draw ?? 0) >= 1) for (let i = Math.round(b.draw! * 2); i > 0; i--) extraCard(); }
           }
         };
 
@@ -1702,8 +1720,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         for (const co of combos) {
           // Fehlt ein Zusatzteil, gilt jede passende Karte als gesucht.
           const lacking = co.needs.filter((n) => !n.some((c) => reach(c.id)));
-          const away = co.ids.filter((id) => !reach(id)), missing = away.length + lacking.length;
-          if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra], lack: [...away, ...extra], price: co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) }); }
+          const away = co.ids.filter((id) => !reach(id) && !spade(co, id)), missing = away.length + lacking.length;
+          // Ein passendes Zusatzteil auf der Hand wird mit aufgehoben, das billigste.
+          const spare = co.needs.flatMap((n) => { const got = n.some((c) => board.has(c.id)) ? [] : n.filter((c) => reach(c.id)); return got.length ? [got.reduce((a, b) => (cost(b) < cost(a) ? b : a)).id] : []; });
+          if (missing <= 2) { const extra = lacking.flatMap((n) => n.map((c) => c.id)); near.push({ missing, ids: [...co.ids, ...extra, ...spare], lack: [...away, ...extra], price: co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) }); }
           bestMissing = Math.min(bestMissing, missing);
           if (missing || (table && foiled.has(co))) continue;
           // Zusatzteile wie „eine Persist-Kreatur“ müssen wirklich da sein. Was nicht prüfbar ist, klappt in zwei von drei Zügen.
@@ -1891,8 +1911,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (c.storm && storming < 3 && turn < 12) return false;
           if (c.wheel) return hand.length <= 4 || trigs.some((t) => t.on === 'toss' || t.on === 'strip' || (t.on === 'draw' && !t.nth));
           if (c.toss && hand.length < 2) return false;
-          if (c.burst && !c.trig && thrifty(c)) return false;
+          if (c.burst && !c.trig && (c.draw ?? 0) < 1 && thrifty(c)) return false;
           if (c.now?.recite && /Instant|Sorcery/.test(c.type)) return scrolls.some((x) => x.mv >= Math.min(3, c.mv));
+          // Breach lohnt sich ab zwei Zaubern, die danach noch bezahlbar sind.
+          if (fades(c)) { let rest = mana - cost(c); return scrolls.filter((x) => worth(x, turn) >= 1 && payable(x)).map(cost).sort((a, b) => a - b).filter((x) => (rest -= x) >= 0).length >= 2; }
           if (c.relands === 2 || (c.relands && !/Creature/.test(c.type))) return c.relands === 2 ? lands >= 6 && trigs.some((t) => t.on === 'land') : scrap >= 2;
           if (c.aims && saves && !fans && !refunds && !heroic) return false;
           if (c.revive !== undefined && !/Creature/.test(c.type)) return [...relics, ...grave].filter(revives(c)).length >= 3;
@@ -1909,8 +1931,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
             // Urza und Co.: Jedes passende Permanent bringt Mana oder hilft beim Tappen.
             helpers.some((h) => c.type.includes(h.lends?.[0] ?? h.taps?.[1] ?? 'Token'));
         })) { const r = rank(c); if (r > most) { most = r; other = c; } }
-        // Übriges Mana und wenig auf der Hand: ein Wheel bringt mindestens zwei Karten mehr.
-        if (!other) other = cast.find((c) => c.wheel && c.wheel > hand.length && bestMissing > 0);
+        // Übriges Mana: Ein Wheel bringt zwei Karten mehr oder tauscht in Combo-Decks eine Hand ohne Combo-Teil.
+        if (!other) other = cast.find((c) => c.wheel && bestMissing > 0 && (c.wheel > hand.length || (combos.length && c.wheel >= hand.length - 1 && !hand.some((x) => need.has(x.id)))));
         if (!other) {
           // Übriges Mana: Gravecrawler und Co. kommen zurück, mit Opferstelle und Blood Artist immer wieder.
           const back = risers.length ? grave.find((c) => c.rises && c.rises[1] !== 'land' && c.rises[0] <= mana && (!c.rises[1] || count(c.rises[1], true) > 0)) : undefined;
@@ -1934,6 +1956,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const done = play(other);
         if (!done) { origin = 'hand'; continue; }
         other = done;
+        // Rituale geben ihr Mana auch, wenn sie wegen ihrer Karten gespielt werden.
+        if (other.burst && /Instant|Sorcery/.test(other.type)) mana += other.mv + other.burst;
         bonus(other); enter(other); origin = 'hand';
         litter(other);
         // Ashling: Der Elemental wird geopfert und kommt als Token mit Haste wieder.
@@ -2177,7 +2201,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (!locked && stax >= LOCK_AT) locked = turn;
       if (bled.length && !won) pay('fill');
       // Nach einem großen Nachschub bleiben am Zugende sieben Karten.
-      if (sated && hand.length > 7) { hand.sort((a, b) => wanted(b) + (b.land ? 6 : 0) - wanted(a) - (a.land ? 6 : 0)); for (const c of hand.splice(7)) if (/Creature/.test(c.type)) grave.push(c); else if (!c.land && !/Instant|Sorcery/.test(c.type)) relics.push(c); }
+      for (const c of fading) if (board.delete(c.id)) { leave(c); relics.push(c); }
+      if (sated && hand.length > 7) { hand.sort((a, b) => staying(b) - staying(a)); for (const c of hand.splice(7)) if (/Creature/.test(c.type)) grave.push(c); else if (!c.land && !/Instant|Sorcery/.test(c.type)) relics.push(c); }
       sated = false;
       replay = encores > 0 && !won;
       if (replay) {
@@ -2187,10 +2212,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       } else streak = 0;
       if (table) {
         open = Math.max(0, mana) + hold;
-        // Am Zugende bleiben sieben Karten: Combo-Teile, Tutoren und Motoren zuerst, dann zwei Antworten und ein Land.
-        const answers = (c: Card) => c.counter || c.removal || c.protect || c.sweep;
-        const keep = (c: Card) => (need.has(c.id) ? 99 : c.land ? (lands > 6 || hand.filter((x) => x.land).length > 1 ? 0 : 9) : (c.tutor ? (combos.length ? 14 : 8) : answers(c) ? (hand.filter(answers).length > 2 ? 4 : 11) : 0) + (c.burst ? 4 : 0) + fear(c, turn));
-        while (hand.length > 7) { const c = hand.reduce((a, b) => (keep(b) < keep(a) ? b : a)); hand.splice(hand.indexOf(c), 1); if (/Creature/.test(c.type)) grave.push(c); }
+        while (hand.length > 7) { const c = hand.reduce((a, b) => (staying(b) < staying(a) ? b : a)); hand.splice(hand.indexOf(c), 1); if (/Creature/.test(c.type)) grave.push(c); else if (scribes && scribbled(c)) scrolls.push(c); }
       }
       return !won && turn < (table ? LAST_POD_TURN : LAST_TURN);
     };
@@ -2399,6 +2421,8 @@ const steady = (c: Card) =>
   (c.trig ?? []).reduce((s, t) => s + ((t.hit ?? 0) * (t.rivals ?? 1) + (t.power ?? 0) + (t.each ?? 0) * 3 + (t.put ? 4 : 0) + (t.by ? 4 : 0) + (t.might ? 3 : 0) + (t.loot ? 5 : 0) + (t.raise ? 4 : 0) + (t.coins ?? 0) * 2 + (t.food ?? 0) * 0.5 + (t.clue ?? 0) * 1.5 + (t.heal ? 0.5 : 0) + (t.splits ? 4 : 0) + (t.flare ?? 0) * 3 + (t.steps ? 6 : 0) + (t.strip ?? 0) * 1.5 + (t.spoils ? 6 : 0) + (t.venom ?? 0) * 4 + (t.dbl ? 3 : 0) + (t.rout ? (t.rout[0] < 0 ? 8 : t.rout[0]) * (t.rout[1] ? 1 : 0.4) : 0) + (t.proliferate ?? 0) + (t.soil ?? 0) * 2 + (t.find ? 5 : 0) + (t.lay ?? 0) * 3 + (t.xp ?? 0) * 1.5 + (t.upkeep ? 3 : 0) + (t.copy ?? 0) * 4 + (t.regain ? 4 : 0) + (t.tempt ?? 0) * 2 + (t.venture ?? 0) * 2 + (t.rads ?? 0) + (t.recite ? 4 : 0) + Math.abs(t.hulk ?? 0) + (t.phase ? 6 : 0) + (t.plow ?? 0) * 2) * 2 * (t.on === 'ping' ? 1.5 : 1) + (t.cards ?? 0) * 3 - Math.min(3, t.toss ?? 0) * 2, 0) +
   (c.saga ?? []).reduce((s, e) => s + (e ? Math.min(12, impact(e)) * 0.8 : 0), 0) + (c.chatter ? 6 : 0) + (c.stirs ? 10 : 0) + (c.forges ? 3 : 0) + (c.broods ? 6 : 0) + (c.offspring ? 2 : 0) + (c.unbury ? 4 + 3 * c.unbury.length : 0) + (c.recast ? 8 : 0) + (c.blitz ? 8 : 0) + (c.affin ? 6 : 0) + (c.storms ? 10 : 0) + (c.casualty ? 8 : 0) + (c.feast ? 3 : 0) + (c.eases ? 4 : 0) + (c.staff ? 4 : 0) + (c.mimic ? 4 : 0) + (c.prolific ? 4 : 0) + (c.keeps ? 2 : 0) + (c.evokes ? 8 : 0) + (c.rises ? 1 : 0) + (c.undying ? 1 : 0) +
   (c.cascade ?? 0) * 8 + (c.grants ? 10 : 0) + (c.doubleX ? 6 : 0) + (c.maker ? 5 : 0) + (c.hoard ? 3 : 0) + (c.baker ? 4 : 0) + (c.pantry ? 3 : 0) + (c.quest ? 6 : 0) + (c.awaken ? 4 : 0) + (c.gratis ? (c.gratis[0] ? 14 : 40) : 0) + (c.even ? 8 : 0) + (c.banner ? 8 : 0) + (c.sinks ? 3 : 0) + (c.raze ? 2 : 0) + (c.wins ? 8 : 0) + (c.piles ? 4 : 0) + (c.revive !== undefined ? 6 : 0) + (c.spend ? 8 : 0) + (c.sale ? 6 : 0) + (c.myriad ? 2 + (c.power ?? 2) * 1.5 : 0) + Math.min(5, c.rewind ?? 0) * 1.5 + (c.walk ? 2 + 1.5 * Math.max(...c.walk[1].map(([, e]) => Math.min(12, impact(e)))) : 0) + (c.encore ?? 0) * 7 + (c.star ? 5 * c.star[1] : 0) + (c.now ? 3 : 0) + (c.prism || c.flat ? 8 : 0) + (c.ninjas ? 4 : 0) + (c.burn?.[0] ?? 0) * 0.6 + (c.anthem ?? 0) * 4 + (c.haste ?? 0) * 2 + (c.quick ?? 0) * 2 + (c.twice ?? 0) * 6 + (c.amp ? c.amp[0] * 3 : 0) + (c.plus ? c.plus[0] * 3 : 0) + (c.least ? 5 : 0) + (c.loot ? 12 : 0) + (c.again ? 6 : 0) + (c.outlet ? 2 : 0) + (c.lends ? 7 : 0) + (c.crew || c.taps || c.pump ? 4 : 0) + (c.wake !== undefined ? 3 : 0) + (c.twin ? 6 : 0) + (c.surge ? 3 : 0) + (c.flock || c.untaps ? 6 : 0) + (c.gear ? c.gear.up * (c.gear.per ? 3 : 1) * 1.5 + (c.gear.twice ? 9 : 0) + (c.gear.haste ? 2 : 0) + 1 : 0) + (c.arms ? 6 : 0) + (c.echo ? 5 : 0) + (c.acres ?? 0) * 2 + (c.tops ? 3 : 0) + (c.regrow ? 2 : 0) + (c.stash ?? 0) * 2 + (c.sprout ? 4 + c.sprout[1] * 5 : 0) + (c.alone ? 2 : 0) + (c.venom ?? 0) * 2 + (c.toxic ?? 0) * 3 + (c.fan ? 8 : 0) + (c.mirror ? 8 : 0) + (c.stiff ? 6 : 0) + (c.horde ? 6 : 0) + (c.harvest ? 5 : 0) + (c.routs ? 5 : 0) + (c.rout ? (c.rout[0] < 0 ? 12 : c.rout[0]) * (c.rout[1] ? 0.8 : 0.3) : 0) + (c.refund ? 4 : 0) + (c.infect ? (c.power ?? 0) * 2 : 0) + (c.strip ?? 0) * 1.5 + (c.armed ? c.armed[0] * 3 : 0) + (c.double ? c.power ?? 0 : 0) + (c.swift ? 1 : 0) + (c.raise && /Creature/.test(c.type) ? 3 : 0) + (c.doubleTokens ?? 0) * 3 + (c.overrun ? 12 : 0) + (c.cheat ?? 0) * 8;
+/** Underworld Breach wird am Ende des Zuges geopfert. */
+const fades = (c: Card) => Boolean(c.now?.recite) && /Enchantment/.test(c.type);
 /** Karten, deren Kartenvorteil schon an anderer Stelle gespielt wird: über Auslöser, Gratis-Zauber, Karten von oben, Wheels, Kampf, Kapitel oder wie bei Meren. */
 const drawsElsewhere = (c: Card) => Boolean(c.now?.cards || c.trig?.some((t) => t.cards || t.raise?.[2] === -1) || c.walk?.[1].some(([, e]) => e.cards) || c.cascade || c.grants || c.refund ||
   c.tops || c.topcast || c.bleed || c.wheel || c.stirs || c.blitz || c.sinks?.some(([, , e]) => e.eats && e.cards) || c.saga?.some((e) => e?.cards));

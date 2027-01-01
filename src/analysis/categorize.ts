@@ -185,7 +185,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
       if (/discard your hand/.test(once[1])) delete c.makes;
       else store((/^(one|two|three) mana/.test(once[2]) ? num(once[2].split(' ')[0]) : (once[2].split(/, | or /)[0].match(/\{[^}]+\}/g) ?? []).length) - price);
     } else if (isSpell && /\badd \{|add (one|two|three|four|five|six|seven|x) mana|create .*treasure/.test(text) && has('ritual')) {
-      c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
+      // Jeska's Will trifft die vollste Hand, Mana Geyser die Länder von drei Gegnern.
+      const each = /for each card in target opponent's hand/.test(text) ? 6 : /for each tapped land your opponents control/.test(text) ? 9 : undefined;
+      c.burst = Math.max(1, (each ?? text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
       c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
       if (!/whenever|at the beginning of/.test(text)) c.lays = c.ramp;
@@ -216,6 +218,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     if (!isSpell && has('draw-engine', 'repeatable-draw', 'repeatable-card-advantage', 'repeatable-impulsive-draw')) c.draw = 1.5;
     else if (m) c.draw = Math.min(2, num(m[1]) / 2);
     else if (has('burst-draw', 'wheel')) c.draw = 1.5;
+    // Karten aus dem Exil, nur in diesem Zug spielbar.
+    else if (isSpell && /exile the top three cards of your library[^.]*\. you may play them this turn/.test(text)) c.draw = 1;
     else c.draw = 0.35;
   }
 
