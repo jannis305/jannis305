@@ -70,7 +70,7 @@ export function DeckEditor({ index, deck, players, playerId, start = '', count, 
         <small>From Moxfield: “More”, then “Export”, then copy. Plain card names, one per line, work too. So do links shared from this app.</small>
       </div>
 
-      {!text.trim() && !deck && <p className="row nolist"><span>A friend's deck, and you only know the commander?</span><button onClick={onGuess}>Estimate without a list</button></p>}
+      {!text.trim() && !deck && <p className="row nolist"><span>A precon, or a friend's deck and you only know the commander?</span><button onClick={onGuess}>Estimate without a list</button></p>}
       {deck?.guess && !isLink && <p className="banner">This list is only an estimate. Replace it with the real one, and the app rates the real deck.</p>}
       {isLink && <p className="banner">A link alone isn't enough, the app needs the card names. {site ? <><a href={site.url} target="_blank" rel="noreferrer">Open the deck on {site.site}</a>, copy the list from its export and paste it here.</> : 'Copy the list from the export and paste it here.'}</p>}
       {total > 0 && (

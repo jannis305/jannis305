@@ -17,6 +17,8 @@ export interface Guess {
   decks: number;
   /** Für das Paar gab es keine Liste, sie ist aus denen beider Commander gemischt. */
   mixed?: 1;
+  /** Das Deck ist ein Precon, in dem etwa so viele Karten getauscht sind. */
+  precon?: { slug: string; name: string; swaps: number };
   /** Die Korrektur aus `shiftOf`. Steht im Deck eine andere, hat sie jemand von Hand gesetzt. */
   auto: number;
   /** So viele Partien des Decks waren bei der letzten Schätzung eingetragen. Nach weiteren fragt die App nach neuen Karten. */
@@ -57,18 +59,22 @@ export function readTypical(page: unknown, commanders: string[]): Typical | null
 const KINDS = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker'];
 const kind = (c: Card) => KINDS.find((k) => c.type.includes(k));
 const JOBS: ((c: Card) => unknown)[] = [(c) => c.wipe, (c) => c.counter, (c) => c.removal, (c) => c.tutor, (c) => c.ramp, (c) => c.draw];
+const basic = (c: Card) => /^Basic /.test(c.type);
 const job = (c: Card) => JOBS.findIndex((fits) => fits(c));
 /** Wie schlecht sich eine Karte als Platzhalter für die gesehene eignet. Ähnliche Aufgabe, Art und Kosten halten das Deck im Gleichgewicht. */
 const far = (c: Card, s: Card) => (job(c) === job(s) ? 0 : 3) + (kind(c) === kind(s) ? 0 : 2) + Math.min(4, Math.abs(c.mv - s.mv)) * 0.5;
 
+/** Die Karte, die am ehesten für `s` Platz macht: die ähnlichste, bei Ländern eine Basic. Was in `fixed` steht, bleibt. */
+export const swapFor = (list: DeckCard[], s: Card, fixed: Set<Card>): DeckCard | undefined => list.filter((x) => Boolean(x.card.land) === Boolean(s.land) && !fixed.has(x.card))
+  .sort((a, b) => (s.land ? Number(basic(b.card)) - Number(basic(a.card)) || b.qty - a.qty : far(a.card, s) - far(b.card, s)))[0];
+
 /** Setzt gesehene Karten in die typische Liste ein. Jede verdrängt die ähnlichste Karte, Länder verdrängen Länder. Am Ende sind es mit den Commandern 100. */
 export function fitSeen(list: DeckCard[], seen: Card[], size: number): DeckCard[] {
-  const out = list.map((x) => ({ ...x })), fixed = new Set(seen), basic = (c: Card) => /^Basic /.test(c.type);
+  const out = list.map((x) => ({ ...x })), fixed = new Set(seen);
   const less = (x: DeckCard) => { if (x.qty > 1) x.qty--; else out.splice(out.indexOf(x), 1); };
   for (const s of fixed) {
     if (out.some((x) => x.card === s)) continue;
-    const pool = out.filter((x) => Boolean(x.card.land) === Boolean(s.land) && !fixed.has(x.card));
-    const gone = pool.sort((a, b) => (s.land ? Number(basic(b.card)) - Number(basic(a.card)) || b.qty - a.qty : far(a.card, s) - far(b.card, s)))[0];
+    const gone = swapFor(out, s, fixed);
     if (gone) less(gone);
     out.push({ card: s, qty: 1 });
   }
@@ -136,9 +142,10 @@ export function guessBracket({ bracket, seen }: Pick<Guess, 'bracket' | 'seen'>,
 export function cleanGuess(x: unknown): Guess | undefined {
   if (typeof x !== 'object' || x === null) return undefined;
   const g = x as Record<string, unknown>, int = (v: unknown, min: number, max: number) => (Number.isInteger(v) && Number(v) >= min && Number(v) <= max ? Number(v) : undefined);
-  const t = g.theme as { slug?: unknown; name?: unknown } | undefined, turn = int(g.turn, 1, 20), games = int(g.games, 1, 1e5);
+  const t = g.theme as { slug?: unknown; name?: unknown } | undefined, turn = int(g.turn, 1, 20), games = int(g.games, 1, 1e5), p = g.precon as { slug?: unknown; name?: unknown; swaps?: unknown } | undefined;
   return {
-    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, ...(g.mixed === 1 ? { mixed: 1 as const } : {}), auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}), ...(games ? { games } : {}),
+    bracket: int(g.bracket, 0, 5) ?? 0, base: int(g.base, 0, 5) ?? 0, decks: int(g.decks, 0, 1e7) ?? 0, ...(g.mixed === 1 ? { mixed: 1 as const } : {}),
+    ...(p && typeof p.slug === 'string' && /^[a-z0-9-]{1,80}$/.test(p.slug) && typeof p.name === 'string' ? { precon: { slug: p.slug, name: p.name.slice(0, 80), swaps: int(p.swaps, 0, 99) ?? 0 } } : {}), auto: int(g.auto, -MAX_ADJUST, MAX_ADJUST) ?? 0, ...(turn ? { turn } : {}), ...(games ? { games } : {}),
     ...(t && typeof t.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(t.slug) && typeof t.name === 'string' ? { theme: { slug: t.slug, name: t.name.slice(0, 60) } } : {}),
     seen: Array.isArray(g.seen) ? g.seen.filter((s): s is string => typeof s === 'string').map((s) => s.slice(0, 150)).slice(0, MAX_SEEN) : [],
   };

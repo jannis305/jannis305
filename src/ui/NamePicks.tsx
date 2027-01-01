@@ -6,15 +6,18 @@ import type { Card } from '../types';
 
 /** Ab so vielen Buchstaben sucht die App auch nach Namen in anderen Sprachen. */
 const ENOUGH = 4;
+const NONE: never[] = [];
 
 /** Karten zum getippten Namen. Kennt die App ihn nicht, sucht sie bei Scryfall nach Karten, auf denen er in einer anderen Sprache steht. */
-export function NamePicks({ query, index, allow, none = 'No match. Check the spelling.', onPick }: {
-  query: string; index: CardIndex; allow: (c: Card) => boolean; none?: string; onPick: (c: Card) => void;
+export function NamePicks({ query, index, allow, none = 'No match. Check the spelling.', more = NONE, onPick }: {
+  query: string; index: CardIndex; allow: (c: Card) => boolean; none?: string;
+  /** Weitere Treffer, die keine Karten sind. */
+  more?: { key: string; label: string; note: string; pick: () => void }[]; onPick: (c: Card) => void;
 }) {
   const q = query.trim();
   const found = useMemo(() => findNames(q, index, allow), [q, index, allow]);
   const [other, setOther] = useState<{ q: string; hits: { card: Card; printed: string }[] | null } | null>(null);
-  const ask = !found.length && q.length >= ENOUGH;
+  const ask = !found.length && !more.length && q.length >= ENOUGH;
   useEffect(() => {
     if (!ask) return;
     let live = true;
@@ -30,7 +33,8 @@ export function NamePicks({ query, index, allow, none = 'No match. Check the spe
     <div className="row picks" role="group" aria-label="Matching cards">
       {found.map((c) => <button key={c.id} onClick={() => onPick(c)}>{c.name}</button>)}
       {now?.hits?.map(({ card, printed }) => <button key={card.id} className="two" onClick={() => onPick(card)}>{card.name}<small>{printed}</small></button>)}
-      {!found.length && !now?.hits?.length && <small role="status">{ask && !now ? 'Looking in other languages…' : now && !now.hits ? 'No match. Names in other languages need a connection.' : none}</small>}
+      {more.map((m) => <button key={m.key} className="two" onClick={m.pick}>{m.label}<small>{m.note}</small></button>)}
+      {!found.length && !more.length && !now?.hits?.length && <small role="status">{ask && !now ? 'Looking in other languages…' : now && !now.hits ? 'No match. Names in other languages need a connection.' : none}</small>}
     </div>
   );
 }

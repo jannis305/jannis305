@@ -22,6 +22,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run data
+      - run: npm run precons
       # Ohne das Secret bleibt public/tournaments.json, wie es ist.
       - run: npm run tournaments
         env:

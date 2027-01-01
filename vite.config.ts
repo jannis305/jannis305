@@ -34,7 +34,7 @@ export default defineConfig({
         globIgnores: ['**/prints.json', '**/tournaments.json', '**/*.png'],
         runtimeCaching: [
           // Typische Listen für geschätzte Decks: einmal geladen, lassen sie sich auch ohne Netz verfeinern.
-          { urlPattern: /^https:\/\/json\.edhrec\.com\/pages\/average-decks\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'typical-decks', expiration: { maxEntries: 40 }, cacheableResponse: { statuses: [200] } } },
+          { urlPattern: /^https:\/\/json\.edhrec\.com\/pages\/(?:average-decks|precon)\//, handler: 'StaleWhileRevalidate', options: { cacheName: 'typical-decks', expiration: { maxEntries: 40 }, cacheableResponse: { statuses: [200] } } },
           { urlPattern: /\/tournaments\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'tournaments' } },
           { urlPattern: /\/prints\.json$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'art-index' } },
           { urlPattern: /^https:\/\/cards\.scryfall\.io\/art_crop\//, handler: 'CacheFirst', options: { cacheName: 'art', expiration: { maxEntries: 80 }, cacheableResponse: { statuses: [200] } } },

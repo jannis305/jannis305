@@ -51,8 +51,8 @@ const strengthText = (x: number | null) =>
     : x >= 0.25 ? 'A solid commander.' : 'A commander for relaxed pods.';
 
 /** Was die Spieler über ein geschätztes Deck angegeben haben. */
-function known({ bracket, theme, turn, seen }: Guess): string {
-  const facts = [bracket ? `Bracket ${bracket}` : '', theme?.name ?? '', turn ? `wins around Turn ${turn}` : '', seen.length ? `${seen.length} ${seen.length === 1 ? 'card' : 'cards'} seen` : ''].filter(Boolean);
+function known({ bracket, precon, theme, turn, seen }: Guess): string {
+  const facts = [precon ? `precon ${precon.name}, ${precon.swaps ? `about ${precon.swaps} cards changed` : 'unchanged'}` : '', bracket ? `Bracket ${bracket}` : '', theme?.name ?? '', turn ? `wins around Turn ${turn}` : '', seen.length ? `${seen.length} ${seen.length === 1 ? 'card' : 'cards'} seen` : ''].filter(Boolean);
   return facts.length ? `You entered: ${facts.join(', ')}.` : 'You only entered the commander.';
 }
 
@@ -135,8 +135,8 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
           <p>Nobody has entered the real list. {known(guess)}</p>
           <Basis guess={guess} />
           <p className="quiet">{saved.adjust === guess.auto
-            ? guess.auto !== 0 && `The typical deck rates ${a.raw}. ${Math.abs(guess.auto)} ${Math.abs(guess.auto) === 1 ? 'point' : 'points'} ${guess.auto < 0 ? 'less' : 'more'} because ${guess.turn === undefined ? 'real decks are usually less tuned than the typical one' : 'of how early it usually wins'}. `
-            : `The typical deck rates ${a.raw}, ${signed(saved.adjust)} adjusted by hand. `}Half of such estimates are within 5 points of the real deck, four in five within 11.</p>
+            ? guess.auto !== 0 && `The ${guess.precon ? 'list' : 'typical deck'} rates ${a.raw}. ${Math.abs(guess.auto)} ${Math.abs(guess.auto) === 1 ? 'point' : 'points'} ${guess.auto < 0 ? 'less' : 'more'} because ${guess.turn === undefined ? 'real decks are usually less tuned than the typical one' : 'of how early it usually wins'}. `
+            : `The ${guess.precon ? 'list' : 'typical deck'} rates ${a.raw}, ${signed(saved.adjust)} adjusted by hand. `}{!guess.precon && 'Half of such estimates are within 5 points of the real deck, four in five within 11.'}</p>
           <div className="row"><button className="primary" onClick={onRefine}>Add what you know</button><button onClick={onEdit}>Enter the real list</button></div>
         </section>
       )}
@@ -178,7 +178,7 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
 
       <ManaSection mana={a.mana} avgMv={a.counts.avgMv} stuck={a.sim.stuck} list={[...resolved.commanders.filter((x) => !resolved.cards.some((d) => d.card === x)).map((card) => ({ card, qty: 1 })), ...resolved.cards]} />
 
-      <CardList resolved={resolved} title={guess ? 'Typical decklist' : undefined} />
+      <CardList resolved={resolved} title={guess ? (guess.precon ? 'Likely decklist' : 'Typical decklist') : undefined} />
 
       {/* Einzelne Karten zu prüfen lohnt sich nur bei einer echten Liste. */}
       {!guess && <>
