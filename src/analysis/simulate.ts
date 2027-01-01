@@ -566,6 +566,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       return 0;
     };
     const payable = (c: Card) => !lacks(c);
+    const lions: Card[] = [];
     let outlets = 0, sacMana = 0, sacMill = false, sacDraw = false, again = 0, tax = 0, mana = 0;
     let pile: Card | null = null;
     /** Token nach Typ, getrennt nach alten und frischen, und Marken auf einzelnen Manakreaturen. */
@@ -819,6 +820,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (c.again) again--;
       if (c.outlet) outlets--;
       if (c.outlet === 'draw') sacDraw = false;
+      if (c.outlet === 'mill') sacMill = false;
+      if (c.lion) lions.splice(lions.indexOf(c), 1);
     };
     /** Opfert eine Kreatur. Mit Luminous Broodmoth stirbt sie zweimal. */
     const sacrifice = (c: Card) => {
@@ -1606,6 +1609,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         if (c.probe && !probers.includes(c)) probers.push(c);
         if (c.fling && !flingers.includes(c)) flingers.push(c);
         if (c.topcast) toppers.push(c);
+        if (c.lion) lions.push(c);
         if (c.outlet) { outlets++; if (typeof c.outlet === 'number') sacMana = Math.max(sacMana, c.outlet); if (c.outlet === 'mill') sacMill = true; if (c.outlet === 'draw') sacDraw = true; }
         if (c.rally) fresh += c.rally * freshBodies.length;
         if (c.again) again++;
@@ -1707,7 +1711,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       /** Lohnt sich eine Massen-Reanimation jetzt? */
       const ripe = (r: Raise) => picks(r, turn).length + (outlets && bleeds() ? (bodies.length + freshBodies.length) / 2 : 0) +
         // Altar of Dementia füllt den Graveyard vorher mit den eigenen Kreaturen.
-        (sacMill ? 0.3 * Math.min(r[1], [...bodies, ...freshBodies].reduce((x, c) => x + (c === pile ? 0 : c.power ?? 0), 0)) : 0) >= (r[0] < 3 ? 1 : 2);
+        (sacMill ? 0.3 * Math.min(r[1], [...bodies, ...freshBodies].reduce((x, c) => x + (c === pile ? 0 : c.power ?? 0), 0)) : 0) >= (r[0] < 3 ? 1 : 2) &&
+        // Liegt eine viel stärkere Karte auf der Hand, kommt die zuerst.
+        (r[0] < 3 || revival(r) + (outlets && bleeds() ? 2 * (bodies.length + freshBodies.length) : 0) >= 2 * Math.max(0, ...hand.filter((c) => !c.land && !c.counter && !(c.removal && !c.power) && cost(c) <= mana && payable(c)).map((c) => worth(c, turn))));
+      /** Was eine Massen-Reanimation bringt, der Commander selbst zählt 6. */
+      const revival = (r: Raise) => picks(r, turn).reduce((x, c) => x + Math.min(10, worth(c, turn)), 6);
       /** Legt eine Kreatur aus den obersten Karten ins Spiel. Klone setzen die Kette fort. */
       const dig = (source: Card) => {
         for (let i = 0; i <= doublers; i++) {
@@ -1953,6 +1961,22 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
 
         // Commander wie Nethroi: aufs Mutieren warten, bis sich der Graveyard lohnt, nach dem Opfern erneut.
         const boss = waiting.find((c) => c.mutRaise);
+        // Diamond Lion: die Hand gegen drei Mana für den Commander. Bei Nethroi kommen die abgeworfenen Kreaturen gleich zurück.
+        const lion = lions.find((c) => awake(c) && c !== pile && !combos.some((co) => co.ids.includes(c.id))), fee = (c: Card) => (c.mutRaise ? c.mutate! + tax : cost(c));
+        const lord = lion && waiting.find((c) => (!c.mutRaise || bodies.length + freshBodies.length > 1) && payable(c) && fee(c) > mana && fee(c) <= mana + 3);
+        if (lord) {
+          const given = hand.filter((c) => !c.land), size0 = grave.length;
+          if (lord.mutRaise) grave.push(...given.filter((c) => /Creature/.test(c.type)));
+          const gain = lord.mutRaise ? revival(lord.mutRaise) : worth(lord, turn);
+          grave.length = size0;
+          if (gain > given.reduce((x, c) => x + Math.min(10, worth(c, turn)), 0)) {
+            say(`${front(lion!)} turns the hand into 3 mana`);
+            toss(hand.length);
+            if (/Creature/.test(lion!.type)) sacrifice(lion!); else { leave(lion!); offered('Artifact'); }
+            mana += 3;
+            continue;
+          }
+        }
         // Einmaliges Mana (Dark Ritual) hilft beim Mutieren.
         if (boss && mana < boss.mutate! + tax && mana + burst >= boss.mutate! + tax && bodies.length + freshBodies.length > 0 && ripe(boss.mutRaise!)) {
           ignite(boss.mutate! + tax);

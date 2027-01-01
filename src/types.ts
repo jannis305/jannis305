@@ -320,6 +320,8 @@ export interface Card {
   lock?: Lock;
   /** Tappt jederzeit ein eigenes Artefakt oder Permanent, z. B. Urza oder Icy Manipulator. */
   stills?: 1;
+  /** Drei Mana für die ganze Hand (Diamond Lion, Lion's Eye Diamond). */
+  lion?: 1;
   mld?: 1;
   extraTurn?: 1;
   finisher?: number;

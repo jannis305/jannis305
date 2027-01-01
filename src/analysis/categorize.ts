@@ -245,6 +245,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const lock = isSpell || /Saga/.test(type) ? undefined : readLock(text);
   if (lock && (stax || lock.hush || lock.dazed || lock.hollow)) c.lock = lock;
   if (!isLand && !isSpell && tapsOwn(text)) c.stills = 1;
+  if (/discard your hand, sacrifice [^:\n]*: add three mana/.test(text)) c.lion = 1;
   if (/you win the game|(?<!you |don't |would )loses? the game/.test(text.replace(/whenever (?:an opponent|a player) loses the game/g, '')) && !/can't (win|lose)/.test(text)) c.finisher = 1;
   else if (/creatures you control (get|gain|have)[^.]*\+(x|[3-9])\/\+(x|[3-9])|additional combat phase|double (the )?(power|damage)|deals? double/.test(text)) c.finisher = 0.7;
   else if (/each opponent loses (x|that much|\d+) life/.test(text)) c.finisher = 0.35;

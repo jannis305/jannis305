@@ -132,3 +132,20 @@ describe('Karten, die erst mit der Zeit oder einem Angriff zählen', () => {
     expect(card('Weathered Wayfarer').trig).toEqual([{ on: 'turn', of: '', tap: 1, fee: 1, plow: 1 }]);
   });
 });
+
+describe('Nethroi', () => {
+  it('kennt die beiden Löwen', () => {
+    for (const n of ['Diamond Lion', "Lion's Eye Diamond"]) expect(card(n).lion, n).toBe(1);
+    for (const n of ['Lotus Petal', 'Bomat Courier', 'Geier Reach Sanitarium']) expect(card(n).lion, n).toBeUndefined();
+  });
+  it('gibt für Nethroi die Hand ab und holt sie aus dem Graveyard zurück', () => {
+    const log = text(['Nethroi, Apex of Death'], [['Indatha Triome', 36], ['Diamond Lion', 14], ['Birds of Paradise', 15], ['Golgari Grave-Troll', 10], ['Phantom Nishoba', 14], ['Luminous Broodmoth', 10]]);
+    expect(log).toMatch(/Diamond Lion turns the hand into 3 mana/);
+    expect(log).toMatch(/Back from the graveyard: .*(Nishoba|Grave-Troll)/);
+  });
+  it('spielt zuerst die viel stärkere Karte', () => {
+    const late = games(['Nethroi, Apex of Death'], [['Indatha Triome', 45], ['Birds of Paradise', 20], ['Stitcher\'s Supplier', 10], ['Razaketh, the Foulblooded', 24]], 30)
+      .filter((g) => { const t = g.findIndex((e) => e.some((x) => x.startsWith('Mutate commander'))), r = g.findIndex((e) => e.some((x) => x === 'Cast Razaketh, the Foulblooded')); return r >= 0 && (t < 0 || r <= t); });
+    expect(late.length).toBeGreaterThan(5);
+  });
+});
