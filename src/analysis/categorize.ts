@@ -1,6 +1,6 @@
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
-import { readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
+import { readBackground, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -96,6 +96,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     // Ein d20 ergibt im Schnitt zehn (Ancient Copper Dragon und Co.).
     .replace(/roll a d20\. (you create|draw)( a number of)? ((?:(?!equal)[^.])*?) equal to the result/g, (_, verb: string, _n, what: string) => `${verb} ten ${what}`);
   const type = raw.type_line ?? front?.type_line ?? '';
+  const lent = /Background/.test(type) ? readBackground(text) : undefined;
+  if (lent) text = lent.text;
   const frontType = type.split(' // ')[0];
   const cost = half?.mana_cost || raw.mana_cost || front?.mana_cost || '';
   const mv = halves ? Math.min(...halves) : raw.cmc ?? 0;
@@ -270,6 +272,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (/whenever (?:a|another|one or more other)[^.]*(?:creature|permanent)s?[^.]* enters?[^.]*, [^.]*(?:each opponent loses|damage to (?:each opponent|any target|target)|each opponent mills|target opponent loses)/.test(text)) c.etbPayoff = 1;
 
   Object.assign(c, readTeam(text, raw.name, isSpell), isLand ? {} : readSpells(text, isSpell));
+  if (!isSpell) Object.assign(c, readRare(text, raw.name, c));
+  if (lent?.gear) c.gear = lent.gear;
   if (c.bolster && c.bolster[2] < 0) c.bolster[2] = c.mv;
   if (!/Creature/.test(c.type)) { delete c.swift; delete c.double; delete c.infect; delete c.fire; }
   // Ab 30 oder 40 Leben stärker: In Commander gilt das von Anfang an.

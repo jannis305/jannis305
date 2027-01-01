@@ -59,6 +59,10 @@ Hinter einem Proxy vor `npm run data` zusätzlich `NODE_USE_ENV_PROXY=1` setzen.
 - Wer verstärkt wird: `whose` schränkt +1/+1-Marken ein (Edgar Markov nur Vampire), `lord` den festen Bonus (Lord of Atlantis). Der Lord zählt mit dem Anteil der Kreaturen und Token im Deck, die wirklich passen.
 - Götter (`sleeps`) greifen erst an, wenn die Devotion reicht. Exalted und Co. (`alone`) gelten für einen Angreifer, nicht für das Team.
 - Token zählen nur, wenn sie ohne Bezahlung kommen. Was eine Kreatur beim Sterben hinterlässt, steht in `last` (Solemn Simulacrum, Kokusho): Solche Kreaturen werden zuerst geopfert.
+- Seltene Regeln, die fast nur auf Commandern stehen, sammelt `readRare`. Ein Background gibt seinen Text dem Commander (`readBackground`), feste Boni wirken wie eine Aura.
+- „Of the chosen type“ heißt `lord: 'tribe'`: der häufigste Kreaturentyp im Deck. `level` ist die Grundstärke, die andere Kreaturen bekommen (Graaz).
+- Die Tests laufen auf GitHub etwa dreimal so lang wie hier, deshalb hat jeder 20 Sekunden Zeit.
+- Ramp kommt vor dem Commander, außer er würde dadurch einen Zug später gespielt.
 - Commander auf Lesefehler prüfen: alle Commander mit demselben schwachen Deck spielen lassen und die schnellsten nachlesen. Wer dort weit vorne liegt, ohne dass der Text es hergibt, ist falsch gelesen.
 - Kopien eigener Artefakte und Verzauberungen (`mimic`): Mirrormade, Sculpting Steel. Kopiert wird das wertvollste, das nicht legendär ist.
 - Ohne Gegner wirkungslose Karten (`idle`: Ausweichen, Schutz, Flash, Graveyard-Hate) gelten als gelesen und stehen nicht unter „can't read“.

@@ -125,7 +125,7 @@ export interface Trigger {
   dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
   /** Sieht so viele Karten der Bibliothek an und legt passende ins Spiel: Art ('Creature+!Human'), Manawert, Anzahl. */
   peek?: [number, string, number, number];
-  /** Die Karte aus der Hand greift sofort an und wird danach geopfert (Sneak Attack). */
+  /** Die Karte aus der Hand oder mit `raise` aus dem Graveyard greift sofort an und wird danach geopfert (Sneak Attack, Feldon). */
   brief?: 1;
   /** Erkundet: 1 = eine Kreatur, -1 = jede eigene. */
   explore?: 1 | -1;
@@ -428,6 +428,8 @@ export interface Card {
   anthem?: number;
   /** Nur diese Kreaturen bekommen `anthem` (Lords wie „Other Vampires you control“). */
   lord?: string;
+  /** Alle anderen Kreaturen haben diese Grundstärke (Graaz). Der Unterschied zum Schnitt im Deck zählt als Bonus. */
+  level?: number;
   haste?: 1;
   /** Fähigkeiten eigener Kreaturen gehen sofort, angreifen dürfen sie nicht (Tyvar, Thousand-Year Elixir). */
   quick?: 1;

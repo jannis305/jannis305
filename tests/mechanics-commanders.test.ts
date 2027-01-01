@@ -168,3 +168,43 @@ describe('Bedingungen und Einschränkungen', () => {
     expect(turns(card('Kokusho, the Evening Star'))).toBeLessThan(turns(without('Kokusho, the Evening Star', 'last')));
   });
 });
+
+describe('Seltene Regeln auf Commandern', () => {
+  it('gibt dem gewählten Kreaturentyp seinen Bonus', () => {
+    for (const n of ["Vanquisher's Banner", 'Patchwork Banner', 'Adaptive Automaton', 'Morophon, the Boundless']) expect(card(n)).toMatchObject({ anthem: 1, lord: 'tribe' });
+    expect(card('Obelisk of Urd').anthem).toBe(2);
+    expect(card('Door of Destinies')).toMatchObject({ trig: [{ on: 'cast', each: 1 }] });
+    expect(card('Favorable Winds').anthem).toBe(0.5);
+    expect(card('Intangible Virtue')).toMatchObject({ anthem: 1, lord: 'Token' });
+    faster('Morophon, the Boundless', ['anthem'], [['Command Tower', 45], ['Llanowar Elves', 54]]);
+  });
+  it('liest Backgrounds wie Text auf dem Commander', () => {
+    expect(card('Agent of the Iron Throne').trig).toContainEqual({ on: 'dies', of: '', drain: 1, per: 1, hit: 3 });
+    expect(card('Flaming Fist').gear).toEqual({ up: 0, twice: 1, auto: 1 });
+    expect(card('Cultist of the Absolute').gear).toEqual({ up: 3, auto: 1 });
+    expect(card('Inspiring Leader')).toMatchObject({ anthem: 2, lord: 'Token' });
+    const game = (bg: Card) => run('Wilson, Refined Grizzly', [['Command Tower', 45], [bg, 20], ['Divination', 34]]).typical;
+    expect(game(card('Raised by Giants'))).toBeLessThan(game(without('Raised by Giants', 'gear')));
+  });
+  it('holt Kreaturen mit Commandern aus dem Graveyard', () => {
+    const list: Entry[] = [['Command Tower', 45], ["Stitcher's Supplier", 20], ['Gigantosaurus', 34]];
+    for (const n of ['Feldon of the Third Path', 'Xu-Ifit, Osteoharmonist', 'Drana, the Last Bloodchief']) faster(n, ['trig'], list);
+    expect(events(run('Feldon of the Third Path', [['Command Tower', 45], ["Stitcher's Supplier", 20], ['Void Winnower', 34]]))).toContain('Attacks from the graveyard: Void Winnower');
+    expect(card('Alesha, Who Smiles at Death').trig).toMatchObject([{ fee: 2, raise: [1, 2, 99] }]);
+    expect(card('Chainer, Dementia Master').sinks).toEqual([[3, 0, { raise: [1, 99, 99] }]]);
+  });
+  it('sucht mit Opfern nur die nächstgrößere Kreatur', () => {
+    expect(card('Prime Speaker Vannifar').trig).toMatchObject([{ tap: 1, sac: 1, seek: ['Creature', 5] }]);
+    expect(card('Birthing Pod').sinks).toMatchObject([[2, 1, { sac: 1, seek: ['Creature', 5] }]]);
+  });
+  it('spielt den Commander vor Ramp, die ihn verzögern würde', () => {
+    const r = run('Kaalia of the Vast', [['Command Tower', 45], ['Smothering Tithe', 54]]);
+    expect(r.example.find((t) => t.turn === 4)?.events.join()).toContain('Commander: Kaalia of the Vast');
+  });
+  it('trifft mit Kediss alle Gegner mit dem Commander', () => {
+    expect(card('Kediss, Emberclaw Familiar').gear).toEqual({ up: 0, myriad: 1, auto: 1 });
+    const list: Entry[] = [['Command Tower', 45], ['Divination', 53]];
+    const duo = (a: Card) => simulate({ name: 'x', combos: [], commanders: [a, card('Bruse Tarl, Boorish Herder')], main: list.map(([c, qty]) => ({ card: card(c as string), qty })) }, 400).typical;
+    expect(duo(card('Kediss, Emberclaw Familiar'))).toBeLessThan(duo(without('Kediss, Emberclaw Familiar', 'gear')));
+  });
+});
