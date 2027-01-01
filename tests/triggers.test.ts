@@ -13,7 +13,7 @@ describe('Auslösende Fähigkeiten', () => {
   it.each([
     ['Impact Tremors', { on: 'etb', hit: 3 }],
     ['Guttersnipe', { on: 'cast', of: 'spell', hit: 6 }],
-    ['Krenko, Mob Boss', { on: 'turn', swarm: 1 }],
+    ['Krenko, Mob Boss', { on: 'turn', bodies: 1, by: 'Goblin' }],
     ['Kaalia of the Vast', { on: 'turn', put: ['Angel', 'Demon', 'Dragon'] }],
     ["Yuriko, the Tiger's Shadow", { on: 'attacker', of: 'Ninja', hit: 6, cards: 1 }],
     ['Beast Whisperer', { on: 'cast', of: 'Creature', cards: 1 }],

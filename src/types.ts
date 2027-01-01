@@ -14,7 +14,7 @@ export interface Trigger {
   kin?: string;
   /** Kostet Tappen: Eine frische Kreatur muss ohne Haste einen Zug warten. */
   tap?: 1;
-  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw';
+  on: 'cast' | 'land' | 'etb' | 'attacker' | 'turn' | 'ping' | 'dies' | 'gain' | 'strip' | 'aim' | 'draw' | 'now';
   /** Nur bei der so vielten gezogenen Karte im Zug. */
   nth?: number;
   /** Verdoppelt Stärke bis zum Zugende: 1 = eigene, 2 = die einer anderen Kreatur (mit Haste), 3 = die des ganzen Teams. */
@@ -63,8 +63,16 @@ export interface Trigger {
   seek?: [string, number];
   /** Menge richtet sich nach dem Kampfschaden der Kreatur („that many“). */
   many?: 1;
-  /** So viele Token wie Kreaturen im Team. */
-  swarm?: 1;
+  /** Die Menge gilt je eigenem Permanent dieser Art, siehe `amount` in simulate.ts ('Goblin', 'Land', 'hand', 'grave', 'pips:B', …). */
+  by?: string;
+  /** Anteil davon, z. B. 0.5 für „half the number of“. */
+  share?: number;
+  /** Ein einziger Token, dessen Stärke die Menge ist. */
+  tall?: 1;
+  /** Kosten, die beim Auslösen gezahlt werden können („you may pay {1}“). */
+  fee?: number;
+  /** Ab so vielen Ländern haben die Token diese Stärke (The Necrobloom). */
+  late?: [number, number];
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
   might?: 1;
   /** Karten aus der eigenen Bibliothek in den Graveyard. -1 = bis zum ersten Standardland, -2 = je enttapptem Permanent. */
@@ -215,6 +223,20 @@ export interface Card {
   horde?: 1;
   /** Kostet weniger: je Permanent einer Art, 'power' = Gesamtstärke, 'strong' = größte Stärke, 'convoke'. */
   lighter?: string;
+  /** Stärke wächst je eigenem Permanent dieser Art, siehe Trigger.by (Adeline, Master of Etherium). */
+  star?: [string, number];
+  /** Einmalige Wirkung beim Zaubern oder Eintreten, deren Menge vom Board abhängt (Gray Merchant). */
+  now?: Omit<Trigger, 'on' | 'of'>;
+  /** Farbiges Mana dieser Farben fällt weg: 1 = nur beim gewählten Kreaturentyp und je Farbe eins (Morophon), 0 = ganz (K'rrik). */
+  prism?: [string, 0 | 1];
+  /** Alle Zauber für höchstens so viel Mana (Fist of Suns, Jodah). */
+  flat?: number;
+  /** So viel Mana lässt sich mit Leben bezahlen (Phyrexian Mana). */
+  phy?: number;
+  /** Hat jeden Kreaturentyp (Changeling). */
+  shifter?: 1;
+  /** Lebensgewinn: 2 = doppelt, 1 = einer mehr. */
+  lush?: 1 | 2;
   /** Extrazüge, die der Zauber dir selbst gibt. */
   encore?: number;
   /** Ninjutsu-Kosten. Bei `ninjas` für alle Kreaturen auf deiner Hand (Satoru Umezawa). */

@@ -6,7 +6,7 @@ const cap = (x: string) => x.replace(/^\w/, (y) => y.toUpperCase());
 
 const COUNT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** Aus „elves“ wird 'Elf'. */
-const singular = (w: string) => cap(w.replace(/^elves$/, 'elf').replace(/^dwarves$/, 'dwarf').replace(/^wolves$/, 'wolf').replace(/ies$/, 'y').replace(/^(?!plains$)(.*[^su])s$/, '$1'));
+const singular = (w: string) => cap(w.replace(/^elves$/, 'elf').replace(/^dwarves$/, 'dwarf').replace(/^wolves$/, 'wolf').replace(/^(zomb|faer|hipp|kirin|eer|bog)ies$/, '$1ie').replace(/ies$/, 'y').replace(/^(?!plains$)(.*[^su])s$/, '$1'));
 /** Typen des ersten erzeugten Tokens. */
 const kinOf = (e: string) => /create [^.]*?(?:\d+|x)\/(?:\d+|x) ([a-z ,]*?)creature token/.exec(e)?.[1].split(/[ ,]+/).filter((w) => w && !/^(white|blue|black|red|green|colorless|and|artifact|enchantment|legendary|snow|tapped)$/.test(w)).map(cap).join(' ');
 
@@ -79,7 +79,64 @@ function raised(e: string): Raise | undefined {
 }
 
 /** Was passiert? Schaden gilt für den ganzen Tisch mit drei Gegnern. */
+/** Was gezählt wird: „Goblins you control“ wird 'Goblin'. */
+function counted(s: string): { by: string; share?: number } | undefined {
+  if (/^cards? in your hand/.test(s)) return { by: 'hand' };
+  if (/^creature cards? in (?:your|all) graveyards?/.test(s)) return { by: 'grave' };
+  if (/^(?:instants? (?:and|or|and\/or) )?sorcer(?:y|ies) cards? in your graveyard|^instant (?:and|or) sorcery cards? in your graveyard/.test(s)) return { by: 'spells' };
+  if (/^(?:permanent )?cards? in your graveyard/.test(s)) return { by: 'mine' };
+  if (/^cards? in all graveyards/.test(s)) return { by: 'graves' };
+  if (/^cards? in your opponents' graveyards/.test(s)) return { by: 'foes' };
+  const m = /^(?:(?:other|another|untapped|tapped|attacking|nontoken|basic|modified|legendary|token) )*((?:artifacts?|enchantments?)(?: and\/or |, | and | or )(?:artifacts?|enchantments?)|[a-z]+)((?: creatures?| tokens?| cards?)?) ?(?:on the battlefield|you control|of the chosen type you control)([^.\n]{0,40})/.exec(s);
+  if (!m || / cards?/.test(m[2])) return undefined;
+  if (/of the chosen type/.test(s)) return { by: 'tribe' };
+  if (/^(?:permanents?|colors?|counters?|opponents?|types?|experience|differently|turns?)$/.test(m[1])) return undefined;
+  const by = m[1].startsWith('token') || m[2] === ' tokens' && m[1] === 'creature' ? 'Token' : m[1].split(/ and\/or |, | and | or /).map(singular).join('|');
+  return { by, ...(/^ with power [4-9]/.test(m[3]) || /^modified/.test(s) ? { share: 0.4 } : / with /.test(m[3]) && !/power [12] or less/.test(m[3]) ? { share: 0.5 } : {}) };
+}
+
+const PIPS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+/** Wonach sich die Menge richtet. `x` = „X is the number of …“, sonst „for each …“. */
+function scale(e: string): { by: string; share?: number; x: boolean } | undefined {
+  const x = /(?:where x is|equal to) (half |twice )?(?:your devotion to ([a-z ]+)|the (?:number of|amount of) ([^.\n]+))/.exec(e);
+  if (x) {
+    const what = x[2] ? { by: `pips:${Object.keys(PIPS).filter((k) => x[2].includes(k)).map((k) => PIPS[k]).join('')}` } : /^life you gained this turn/.test(x[3]) ? { by: 'life' } : counted(x[3]);
+    if (!what || what.by === 'pips:') return undefined;
+    const share = (x[1] === 'half ' ? 0.5 : x[1] === 'twice ' ? 2 : 1) * (('share' in what && what.share) || 1);
+    return { by: what.by, x: true, ...(share !== 1 ? { share } : {}) };
+  }
+  const each = /\bfor each ([^.,\n]+)/.exec(e);
+  const what = each ? counted(each[1]) : undefined;
+  return what && { ...what, x: false };
+}
+
+/** Wirkung eines Textes, samt Mengen wie „X is the number of Goblins you control“. */
 function effect(e: string): Omit<Trigger, 'on' | 'of'> {
+  // Ob du Monarch bleibst, weiß niemand: nur der sichere Teil zählt.
+  e = e.replace(/\.? (?:then )?if you're the monarch,(?! instead)[^]*/, '');
+  const out = plain(e), much = scale(e);
+  const grown = /create (?:a|an) 0\/0 [^."]*token with "this token gets \+1\/\+1 for each ([^."]+)/.exec(e) ?? /create (?:a|an) [^.]*token with "this token's power and toughness are each equal to the number of ([^."]+)/.exec(e);
+  const size = grown ? counted(grown[1]) : undefined;
+  if (size) return { ...out, bodies: 1, power: 1, tall: 1, ...size };
+  if (!much) return out;
+  const { x, ...by } = much;
+  if (!x) return Object.keys(out).some((k) => ['hit', 'bodies', 'power', 'cards', 'coins', 'heal', 'flare'].includes(k)) ? { ...out, ...by } : out;
+  const one: Omit<Trigger, 'on' | 'of'> = {};
+  if (out.per && /\bx (?:damage|life)|damage (?:to [^.]*?)?equal to|loses? life equal to/.test(e)) { one.hit = out.hit! > out.per ? 3 : 1; one.per = 1; if (out.drain) one.drain = 1; }
+  if (/create (?:an?|one) (?:tapped )?x\/x/.test(e)) { one.bodies = 1; one.power = 1; one.tall = 1; }
+  else if (out.bodies && /create (?:x|a number of) /.test(e)) { one.bodies = 1; one.power = (out.power ?? 0) / out.bodies; }
+  else if (out.power && /(?:x|a number of) \+1\/\+1 counters/.test(e)) one.power = 1;
+  if (one.bodies && out.kin) one.kin = out.kin;
+  if (one.bodies && out.rush) one.rush = 1;
+  if (/\bdraws? (?:x cards|cards equal to)/.test(e)) one.cards = 1;
+  if (/gains? (?:x life|life equal to)/.test(e)) one.heal = 1;
+  if (out.flare && /get \+x/.test(e)) one.flare = 1;
+  if (/create x [^.]*treasure|add x mana|add an amount of/.test(e)) one.coins = 1;
+  if (out.rout && /mills? (?:x cards|cards equal to)/.test(e)) one.rout = [1, out.rout[1]];
+  return Object.keys(one).length ? { ...one, ...by } : out;
+}
+
+function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   const out: Omit<Trigger, 'on' | 'of'> = {};
   let m = /each opponent loses (\w+(?: much)?) life/.exec(e) ?? /(\w+(?: much)?) damage to each (?:opponent|player)/.exec(e);
   if (m && /loses/.test(m[0])) out.drain = 1;
@@ -195,6 +252,13 @@ function readGear(text: string, own: string, isSpell: boolean): Partial<Card> {
 function readTeamRules(text: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
   const line = (re: RegExp) => re.exec(text);
+  const free = line(/for each \{([wubrg])\} in a cost, you may pay 2 life rather than pay that mana/);
+  if (free) out.prism = [free[1].toUpperCase(), 0];
+  else if (line(/spells of the chosen type you cast cost \{w\}\{u\}\{b\}\{r\}\{g\} less to cast/)) out.prism = ['WUBRG', 1];
+  if (line(/you may pay \{w\}\{u\}\{b\}\{r\}\{g\} rather than pay the mana cost for spells you cast/)) out.flat = 5;
+  if (line(/(?:^|\n|, )changeling\b|(?:^|\n)this creature is every creature type/)) out.shifter = 1;
+  if (line(/if you would gain life, you gain twice that much life instead/)) out.lush = 2;
+  else if (line(/if you would gain life, you gain that much life plus 1 instead/)) out.lush = 1;
   const extra = isSpell && !/\bgift\b|you lose the game|if this spell|if you win|gets more votes|any player may|this one if /.test(text) ? line(/(?:^|[\n.,] ?)(?:then )?(?:target player |you )?takes? (an|two|three) extra turns? after this one/) : null;
   if (extra) out.encore = num(extra[1]);
   const ninja = line(/(?:^|\n)(?:commander )?ninjutsu ((?:\{[^}]+\})+)/), ninjas = line(/each creature card in your hand has ninjutsu ((?:\{[^}]+\})+)/);
@@ -258,6 +322,18 @@ function readEcho(text: string): Partial<Card> {
 }
 
 /** Liest auslösende Fähigkeiten und Dauerwirkungen für das ganze Team aus dem Regeltext. */
+/** Kreaturen, deren Stärke mit dem Board wächst: fester Teil, Art und Bonus je Stück. */
+export function readStar(text: string): { base?: number; star: [string, number] } | undefined {
+  let m = /(?:^|\n)([^\n".]*?)'s power(?: and toughness)? (?:is|are) (?:each )?equal to (?:(\w+) plus )?(twice )?(?:the number of ([^."\n]+)|your devotion to ([a-z ]+))/.exec(text);
+  if (m && !/token|create|enchanted|equipped|target|until/.test(m[1])) {
+    const what = m[5] ? scale(`equal to your devotion to ${m[5]}`) : counted(m[4]);
+    return what && { base: m[2] ? num(m[2]) : 0, star: [what.by, (m[3] ? 2 : 1) * (what.share ?? 1)] };
+  }
+  m = /(?:^|\n)(?:this creature|(?!equipped|enchanted|target|each|other)[\w',\- ]+) gets \+(\d)\/\+\d for each ([^.\n"]+)/.exec(text);
+  const what = m && !/until/.test(m[2]) ? counted(m[2]) : undefined;
+  return what && { star: [what.by, Number(m![1]) * (what.share ?? 1)] };
+}
+
 export function readTeam(text: string, name: string, isSpell: boolean): Partial<Card> {
   const out: Partial<Card> = {};
   const own = name.toLowerCase().split(' // ')[0].split(',')[0];
@@ -266,8 +342,13 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
     const m = /(?:^|— |\. )(?:whenever|at the beginning of) ([^,]+(?:, (?!you |search |create |draw |put |each |target |it |its |that |this |return |exile |choose |gain |if |look |reveal |destroy |tap |untap |up to |goad |scry |discard )(?:[^,]+, or [^,]+|[^,]*? or [^,]+))?), (.*)$/.exec(line);
     if (!m) continue;
     const when = condition(m[1], own);
+    const toll = /^(?:draw a card, then )?you may pay ((?:\{\d\}|\{[wubrg]\})+)\. (?:if|when) you do, /.exec(m[2]);
+    if (toll) m[2] = m[2].slice(toll[0].length);
     const what = effect(m[2].replace(/^(?:if this artifact is untapped, )?that creature's controller creates/, 'create'));
     if (when?.on === 'etb' && /damage equal to (?:its|that creature's) power to (?:any|target|each)/.test(m[2])) { delete what.hit; delete what.per; what.might = 1; }
+    if (toll && Object.keys(what).length) what.fee = price(toll[1]);
+    const late = what.bodies && /if you control (\w+) or more lands with different names, create a (\d+)\/\d+[^.]*instead/.exec(m[2]);
+    if (late) what.late = [num(late[1]) + 1, Number(late[2])];
     // Kosten im Effekt machen ihn unzuverlässig.
     const free = loot(m[2]);
     if (free) what.loot = free;
@@ -314,13 +395,23 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   const tap = isSpell ? null : /(?:^|\n)(?:\{[\dwubrg]\}, )?\{t\}: ([^\n]*)/.exec(text);
   const tapped = tap ? effect(tap[1]) : {};
   if (tapped.coins && /^(?:choose|add)/.test(tap![1])) delete tapped.coins;
-  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped, ...(/where x is the number of \w+ you control/.test(tap[1]) ? { swarm: 1 as const, bodies: 1, power: 1 } : {}) });
+  if (tap && (tapped.mill || tapped.hit || tapped.bodies || tapped.cards || tapped.coins || tapped.strip || tapped.venom || tapped.proliferate || tapped.rout)) trig.push({ on: 'turn', of: '', tap: 1, ...tapped });
   // Einmaliger Schaden: ganzer Zauber oder Eintrittsfähigkeit.
   const once = isSpell ? text : /when (?:this [\w ]+|[^,.]*) enters[^,]*, ([^\n]*)/.exec(text)?.[1];
   const x = isSpell && /\bx damage to each opponent|each opponent loses x life|repeat the following process x times/.test(text) ? 3
     : isSpell && /\bx damage to (?:any target|target (?:player|opponent))|target (?:player|opponent) loses x life/.test(text) ? 1 : 0;
+  // Menge nach dem Board: ersetzt die pauschalen Werte beim Ausspielen.
+  const now = once ? effect(once.split('\n').find((l) => scale(l)) ?? '') : {};
+  if (now.by && (now.hit || now.cards || now.heal || now.coins || now.power && !now.bodies)) out.now = now;
+  else if (once) {
+    const life = /(?:you|target player) gains? (\d+) life/.exec(once.replace(/"[^"]*"/g, '')), twice = /double (?:target player's|your) life total/.test(once);
+    if (life || twice) out.now = { heal: twice ? 30 : Number(life![1]) };
+  }
   if (once && milled(once)) out.mill = milled(once);
   if (once && raised(once)) out.raise = raised(once);
+  const burnt = /losing unspent mana causes that player to lose that much life/.test(text) && /\{t\}: each player adds ((?:\{[wubrgc]\})+)/.exec(text);
+  // Gegner können das Mana selten ganz ausgeben.
+  if (burnt) trig.push({ on: 'turn', of: '', tap: 1, per: burnt[1].length / 3 - 1, hit: burnt[1].length - 3, drain: 1 });
   const dredge = /(?:^|\n)dredge (\d+)/.exec(text);
   if (dredge) out.dredge = Number(dredge[1]);
   const bury = /search your library for (?:up to )?(\w+)[^.]*cards?[^.]*put (?:that card|them|it|those cards) into your graveyard/.exec(text);
@@ -359,7 +450,7 @@ export function readTeam(text: string, name: string, isSpell: boolean): Partial<
   if (free) out.loot = free;
   if (x) out.burnX = x;
   else if (once) {
-    const b = effect(once);
+    const b = plain(once);
     if (b.hit) out.burn = [b.hit, b.per ?? 1];
   }
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);

@@ -14,6 +14,8 @@ const run = (cmd: string | Card, cards: Entry[], n = 400) => simulate({
   main: cards.map(([c, qty]) => ({ card: typeof c === 'string' ? card(c) : c, qty })),
 }, n);
 const events = (r: ReturnType<typeof run>) => r.example.flatMap((t) => t.events).join('\n');
+/** Mit diesen Merkmalen des Commanders gewinnt das Deck früher. */
+const faster = (cmd: string, keys: (keyof Card)[], list: Entry[]) => expect(run(cmd, list).typical).toBeLessThan(run(without(cmd, ...keys), list).typical);
 /** Dieselbe Karte ohne bestimmte Merkmale, zum Vergleich. */
 const without = (n: string, ...keys: (keyof Card)[]): Card => { const c = { ...card(n) }; for (const k of keys) delete c[k]; return c; };
 
@@ -124,8 +126,6 @@ describe('Regeln für das ganze Team', () => {
     expect(card('Minn, Wily Illusionist').trig?.[0]).toMatchObject({ on: 'draw', nth: 2 });
     expect(card('Altar of Dementia').rout).toBeUndefined();
   });
-  const faster = (cmd: string, keys: (keyof Card)[], list: Entry[]) =>
-    expect(run(cmd, list).typical).toBeLessThan(run(without(cmd, ...keys), list).typical);
   it('kopiert mit Miirym eintretende Drachen', () => faster('Miirym, Sentinel Wyrm', ['mirror'], [['Forest', 40], ['Shivan Dragon', 40], ['Rampant Growth', 19]]));
   it('lässt mit Arcades Mauern angreifen, sonst nicht', () => {
     const walls: Entry[] = [['Forest', 40], ['Wall of Omens', 59]];
@@ -172,6 +172,39 @@ describe('Extrazüge, Ninjutsu, Amass und Enttappen', () => {
   });
   it('tappt mit Seedborn Muse auch in fremden Zügen', () => {
     beats('Krenko, Mob Boss', [['Mountain', 60], ['Seedborn Muse', 39]], [['Mountain', 60], ['Colossal Dreadmaw', 39]]);
+  });
+});
+
+describe('Mengen nach dem Board', () => {
+  it('liest, wonach sich Stärke und Auslöser richten', () => {
+    expect(card('Adeline, Resplendent Cathar').star).toEqual(['Creature', 1]);
+    expect(card('Consuming Aberration').star).toEqual(['foes', 1]);
+    expect(card('Haughty Djinn').star).toEqual(['spells', 1]);
+    expect(card('Grizzly Bears').star).toBeUndefined();
+    expect(card('The Scarab God').trig?.[0]).toMatchObject({ by: 'Zombie', hit: 3, per: 1 });
+    expect(card('Endless Ranks of the Dead').trig?.[0]).toMatchObject({ by: 'Zombie', share: 0.5, power: 2 });
+    expect(card('Digsite Engineer').trig?.[0]).toMatchObject({ by: 'Artifact', tall: 1, fee: 2 });
+    expect(card('Gray Merchant of Asphodel').now).toMatchObject({ by: 'pips:B', hit: 3, per: 1 });
+    expect(card('Shamanic Revelation').now).toMatchObject({ by: 'Creature', cards: 1 });
+    expect(card('Hope Estheim').trig?.[0]).toMatchObject({ by: 'life', rout: [1, 1] });
+    expect(card('The Necrobloom').trig?.[0].late).toEqual([8, 2]);
+    expect(card('Yurlok of Scorch Thrash').trig?.[0]).toMatchObject({ per: 2, hit: 6, tap: 1 });
+  });
+  it('liest Ersatz für Farbkosten, Changelings und Lebensgewinn', () => {
+    expect(card('Morophon, the Boundless')).toMatchObject({ prism: ['WUBRG', 1], shifter: 1 });
+    expect(card("K'rrik, Son of Yawgmoth")).toMatchObject({ prism: ['B', 0], phy: 3 });
+    expect(card('Fist of Suns').flat).toBe(5);
+    expect(card('Rhox Faithmender').lush).toBe(2);
+    expect(card('Beacon of Immortality').now?.heal).toBe(30);
+  });
+  it('macht Kreaturen und Auslöser mit dem Board stärker', () => {
+    faster('Adeline, Resplendent Cathar', ['star'], [['Plains', 40], ['Savannah Lions', 59]]);
+    const shrines: Entry[] = [['Swamp', 40], ['Sanctum of Stone Fangs', 1], ['Honden of Infinite Rage', 1], ['Go-Shintai of Ancient Wars', 1], ['Honden of Life\'s Web', 1]];
+    const flat = shrines.map(([c, n]): Entry => { const x = card(c as string); return [{ ...x, type: x.type.replace('Shrine', 'Saga') }, n]; });
+    expect(run('Isamaru, Hound of Konda', shrines).typical).toBeLessThan(run('Isamaru, Hound of Konda', flat).typical + 0.01);
+  });
+  it('macht mit Morophon Zauber des gewählten Typs billiger', () => {
+    faster('Morophon, the Boundless', ['prism'], [['Forest', 50], ['Worn Powerstone', 20], ['Siege Dragon', 29]]);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Card, GcKind } from '../types';
-import { readTeam } from './triggers';
+import { readStar, readTeam } from './triggers';
 import { staxLevel } from './stax';
 
 /** Ausschnitt eines Scryfall-Kartenobjekts. */
@@ -85,6 +85,10 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (faces.length && raw.name.includes(' // ')) c.alt = faces.map((f) => f.name);
   const power = Number(raw.power ?? front?.power);
   if (isCreature) c.power = Number.isFinite(power) ? power : 2;
+  const star = isCreature ? readStar(text) : undefined;
+  if (star) { c.star = star.star; if (star.base !== undefined) c.power = star.base; }
+  const phy = (raw.mana_cost ?? front?.mana_cost ?? '').match(/\/P\}/g)?.length;
+  if (phy) c.phy = phy;
   const butt = Number(raw.toughness ?? front?.toughness) - power;
   if (isCreature && butt > 0) c.butt = butt;
   const legendary = /Legendary/.test(frontType);
