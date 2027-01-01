@@ -52,6 +52,13 @@ function distance(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
+/** Vorschlag für den Decknamen. Partner stehen beide drin: „Kraum / Tymna“. */
+export function deckName(commanders: Pick<Card, 'name'>[]): string {
+  const short = commanders.map((c) => c.name.split(/,| \/\/ /)[0]);
+  // „Tymna the Weaver“ → „Tymna“, aber nicht „Agent of the Iron Throne“ → „Agent of“.
+  return (short.length > 1 ? short.map((n) => n.replace(/(\S+) the .*/, (all, w: string) => (w === 'of' ? all : w))) : short).join(' / ');
+}
+
 export interface Unknown { name: string; qty: number; suggestions: Card[] }
 export interface Resolved {
   cards: DeckCard[];

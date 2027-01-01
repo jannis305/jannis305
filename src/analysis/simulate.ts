@@ -59,9 +59,9 @@ export function keeps(hand: Card[]): boolean {
   const real = hand.filter((c) => c.land).length;
   const lands = real + (real < 3 ? hand.filter((c) => c.orLand).length : 0);
   const spells = hand.filter((c) => !c.land);
-  const ramp = spells.some((c) => (c.ramp || c.burst) && c.mv <= 2);
+  const ramp = spells.some((c) => (c.ramp || c.burst) && c.mv <= 2 && !c.suspend);
   // Ein Land reicht mit zwei schnellen Manaquellen.
-  if (lands === 1 && spells.filter((c) => (c.ramp || c.burst) && c.mv <= 1).length >= 2) return true;
+  if (lands === 1 && spells.filter((c) => (c.ramp || c.burst) && c.mv <= 1 && !c.suspend).length >= 2) return true;
   if (lands < 2 || lands > 5 || (lands === 2 && !ramp && hand.length > 5)) return false;
   return hand.length <= 5 || spells.some((c) => c.mv <= 3);
 }
@@ -332,6 +332,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     /** Erfahrungsmarken, Chatterfang, Artefakte als Länder, offspring für alle, Henzie, Witherbloom. */
     /** Ring, Dungeon, Rad-Marken aller Gegner, eigene Spontanzauber und Hexereien im Graveyard. */
     let prolific = 0, keepers = 0, ring = 0, room = 0, deep = false, chief = 0, glow = 0, reciting = false, staffs = 0;
+    const sleepers: [Card, number][] = [];
     const scrolls: Card[] = [], eased: [string, number][] = [];
     let clones = 0, echoing = 0, chants = 0, stormed = false, storms = 0, casualties = 0, feasts = 0;
     let evoking: [string, number] | undefined;
@@ -422,6 +423,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
     const cost = (c: Card): number => {
       if (c === onTop) return 0;
       if (gifts.length && !c.x && gifts.some(([t, mv]) => c.mv <= mv && (t ? c.type.includes(t) : !cmdIds.has(c.id)))) return 0;
+      if (c.suspend) return 99;
       const off1 = sale && !sold && sale[0].split('|').some((k) => c.type.includes(k)) ? sale[1] + sale[2] * saleAge : 0;
       const x = Math.max(0, plainCost(c) - (c.phy ?? 0) - off1);
       if (!prisms.length && flat > 90) return x;
@@ -1313,6 +1315,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         if (c.quest) quests.push({ left: c.quest[0], up: c.quest[1] });
         if (c.awaken) { const n = Math.max(0, tally('Artifact') - count('Artifact', true)) * c.awaken; power += n; surplus += n; }
         if (c.stash) craft('gold', c.stash);
+        if (c.spare) earn(c.spare);
         if (c.nuke) nuke = c.nuke;
         if (c.doubleX === 1) doubleX = true; else if (c.doubleX) spirals++;
         if (c.rewind) mana += Math.min(c.rewind, lands);
@@ -1542,6 +1545,13 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
       };
       if (digger) for (let i = 0; i < flickers; i++) chain(digger);
 
+      for (const [c] of sleepers.filter(([, at]) => at <= turn)) {
+        sleepers.splice(sleepers.findIndex(([x]) => x === c), 1);
+        say(`Suspend ends: ${front(c)}`);
+        via('exile', () => { casted(c, true); enter(c); });
+        if (c.burst) earn(c.burst);
+      }
+
       const luck = combos.length ? rand() : 1;
       for (let step = 0; step < 14; step++) {
         origin = 'hand';
@@ -1554,7 +1564,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
         const reach = (id: string) => board.has(id) || hand.some((c) => c.id === id) || waiting.some((c) => c.id === id) || dug.some((c) => c.id === id);
         const reserve = meltable();
         /** Einmaliges Mana auf der Hand: Lotus Petal zahlt Dark Ritual. */
-        const fuel = () => hand.filter((c) => c.burst).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
+        const fuel = () => hand.filter((c) => c.burst && !c.suspend).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
         const burst = fuel().reduce((s, c) => s + ((c.exile ? 0 : c.mv) <= mana + s ? c.burst! : 0), 0);
         const ignite = (price: number) => {
           for (const b of fuel()) {
@@ -1810,6 +1820,12 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           for (let i = next; i < order.length; i++) if (/Aura/.test(order[i].type) && order[i].mv <= other.mv && !board.has(order[i].id) && (at < 0 || worth(order[i], turn) > worth(order[at], turn))) at = i;
           if (at >= 0) { const [x] = order.splice(at, 1); gained++; say(`Finds ${front(x)}`); enter(x); }
         }
+      }
+
+      for (const c of hand.filter((x) => x.suspend && x.suspend[1] <= mana && (!x.wipe || x.raise))) {
+        if (c.suspend![1] > mana) continue;
+        take(c); mana -= c.suspend![1]; sleepers.push([c, turn + c.suspend![0]]);
+        say(`Suspends ${front(c)}`);
       }
 
       // Übriges Mana fließt in Fähigkeiten, außer ein ganzes Team wartet auf Pump.

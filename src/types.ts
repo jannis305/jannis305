@@ -238,6 +238,10 @@ export interface Card {
   ramp?: number;
   /** Einmaliges Mana netto (Rituale, Lotus Petal). */
   burst?: number;
+  /** Einmaliges Mana, das liegen bleibt, bis es gebraucht wird, weil sich die Karte dafür opfert (Tinder Wall). */
+  spare?: number;
+  /** Nur mit Suspend spielbar, weil die Manakosten fehlen: Turns bis zur Wirkung und Preis (Ancestral Vision, Lotus Bloom). */
+  suspend?: [number, number];
   /** Dieses Mana kostet nichts, die Karte geht aus der Hand ins Exil (Simian Spirit Guide). */
   exile?: 1;
   draw?: number;

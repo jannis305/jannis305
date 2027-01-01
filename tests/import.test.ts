@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDecklist } from '../src/import/parseDecklist';
-import { CardIndex, resolveDeck } from '../src/import/resolve';
+import { CardIndex, deckName, resolveDeck } from '../src/import/resolve';
 import type { Card } from '../src/types';
 
 const names = (t: string) => parseDecklist(t).map((l) => `${l.qty} ${l.name}${l.commander ? ' *' : ''}`);
@@ -53,5 +53,13 @@ describe('resolveDeck', () => {
     const r = run('1 Etali, Primal Storm\n1 Goblin Guide\n\n1 Krenko, Mob Boss');
     expect(r.commanders[0].name).toBe('Krenko, Mob Boss');
     expect(r.guessed).toBe(true);
+  });
+  it('schlägt einen Decknamen mit beiden Partnern vor', () => {
+    const name = (...names: string[]) => deckName(names.map((n) => ({ name: n })));
+    expect(name()).toBe('');
+    expect(name('Lathril, Blade of the Elves')).toBe('Lathril');
+    expect(name('Norin the Wary')).toBe('Norin the Wary');
+    expect(name("Kraum, Ludevic's Opus", 'Tymna the Weaver')).toBe('Kraum / Tymna');
+    expect(name('Wilson, Refined Grizzly', 'Agent of the Iron Throne')).toBe('Wilson / Agent of the Iron Throne');
   });
 });

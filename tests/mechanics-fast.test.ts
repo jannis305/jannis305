@@ -45,3 +45,36 @@ describe('Schnelle Decks', () => {
     expect(helm.mana).toBe(5);
   });
 });
+
+describe('Einmaliges Mana und Suspend', () => {
+  it('zählt Karten, die sich für Mana opfern, nicht als dauerhafte Quelle', () => {
+    expect(card('Tinder Wall')).toMatchObject({ spare: 2, flow: 1 });
+    expect(card('Verdant Eidolon').spare).toBe(2);
+    expect(card('Lotus Petal')).toMatchObject({ burst: 1 });
+    expect(card('Lotus Petal').spare).toBeUndefined();
+    // Tooth of Ramos tappt jeden Turn für Mana.
+    expect(card('Tooth of Ramos')).toMatchObject({ ramp: 1 });
+    expect(card('Tooth of Ramos').spare).toBeUndefined();
+    // Lion's Eye Diamond leert die Hand.
+    for (const k of ['ramp', 'burst', 'spare', 'makes'] as const) expect(card("Lion's Eye Diamond")[k]).toBeUndefined();
+    expect(card("Lion's Eye Diamond").gc).toBe('fastmana');
+  });
+  it('bringt mit Tinder Wall den Commander früher, aber weniger Mana als mit Llanowar Elves', () => {
+    const list = (x: string): Entry[] => [['Forest', 24], ['Mountain', 14], [x, 20], ['Craw Wurm', 41]];
+    const turn = (x: string) => play(['Jedit Ojanen'], list(x)).typical;
+    expect(turn('Llanowar Elves')).toBeLessThan(turn('Tinder Wall'));
+  });
+  it('lässt Suspend-Karten ohne Manakosten warten', () => {
+    expect(card('Ancestral Vision').suspend).toEqual([4, 1]);
+    expect(card('Lotus Bloom').suspend).toEqual([3, 0]);
+    expect(card('Rift Bolt').suspend).toBeUndefined();
+    const list: Entry[] = [['Island', 38], ['Ancestral Vision', 30], ['Craw Wurm', 31]];
+    for (let seed = 0; seed < 20; seed++) {
+      const turns = play(['Jedit Ojanen'], list, 1, seed).example.map((t) => t.events);
+      const first = (x: string) => turns.findIndex((e) => e.some((y) => y.startsWith(x)));
+      expect(turns.flat().some((x) => x === 'Cast Ancestral Vision')).toBe(false);
+      if (first('Suspend ends') >= 0) expect(first('Suspend ends') - first('Suspends')).toBe(4);
+    }
+    expect(log(['Jedit Ojanen'], list, 20)).toContain('Suspend ends: Ancestral Vision');
+  });
+});

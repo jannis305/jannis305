@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CardIndex } from '../import/resolve';
+import { deckName, type CardIndex } from '../import/resolve';
 import { resolveSaved } from '../data/useAnalyses';
 import type { Player, SavedDeck } from '../data/store';
 import { Picture, useArt } from './art';
@@ -26,6 +26,7 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
   const banned = r.cards.filter((c) => c.card.banned).map((c) => c.card.name);
   const [first, second] = r.commanders;
   const colors = identity(r.commanders);
+  const auto = deckName(r.commanders) || `Deck ${count + 1}`;
   const works = [...useArt(showArt, r.commanders).values()];
   const [noPaste, setNoPaste] = useState(false);
   const paste = () => navigator.clipboard.readText().then((t) => { if (t.trim()) setText(t); setNoPaste(!t.trim()); }, () => setNoPaste(true));
@@ -52,7 +53,7 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
           {first && (
             <div className="mtg small" style={frame(colors)}>
               <span className="frame">
-                <span className="plate"><strong>{name.trim() || first.name.split(',')[0]}</strong><Pips colors={colors} /></span>
+                <span className="plate"><strong>{name.trim() || auto}</strong><Pips colors={colors} /></span>
                 {works.length > 0 && <span className="art"><Picture works={works} /></span>}
                 <span className="strip">{r.commanders.map((c) => c.name).join(' / ')}</span>
                 <span className="plate type"><span><b>{total} cards</b> — {lands} lands</span></span>
@@ -107,13 +108,13 @@ export function DeckEditor({ index, deck, players, playerId, count, art: showArt
       )}
       <label className="field">
         <span>Deck name</span>
-        <input value={name} maxLength={60} placeholder={first?.name.split(',')[0] ?? `Deck ${count + 1}`} onChange={(e) => setName(e.target.value)} />
+        <input value={name} maxLength={60} placeholder={auto} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="row end">
         <button onClick={onCancel}>Cancel</button>
         <button className="primary" disabled={!total} onClick={() => onSave({
           id: deck?.id ?? crypto.randomUUID(), text, adjust: deck?.adjust ?? 0, note: deck?.note ?? '',
-          name: name.trim() || first?.name.split(',')[0] || `Deck ${count + 1}`,
+          name: name.trim() || auto,
           commanders: chosen.length ? chosen : r.commanders.map((c) => c.name),
         }, player)}>Save deck</button>
       </div>

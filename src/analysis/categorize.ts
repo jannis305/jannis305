@@ -123,6 +123,8 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (!isLand && printed !== usualCost(mv, c.pips)) c.cost = printed;
   if (faces.length && raw.name.includes(' // ')) c.alt = faces.map((f) => f.name);
   const power = Number(raw.power ?? front?.power);
+  const naps = cost ? null : /^suspend (\d+)—((?:\{[^}]+\})+)/m.exec(text);
+  if (naps) c.suspend = [Number(naps[1]), (naps[2].match(/\{[^}]+\}/g) ?? []).reduce((x, s) => x + (Number(s.slice(1, -1)) || (s === '{0}' ? 0 : 1)), 0)];
   if (isCreature) c.power = Number.isFinite(power) ? power : 2;
   const star = isCreature ? readStar(text) : undefined;
   if (star) { c.star = star.star; if (star.base !== undefined) c.power = star.base; }
@@ -166,12 +168,21 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const upkeep = fee ? (fee[1].match(/\{[^}]+\}/g) ?? []).reduce((x, s) => x + (Number(s.slice(1, -1)) || 1), 0) : 0;
   if (!isLand) {
     const sacrifices = /sacrifice (this artifact|this creature|this token|~)/.test(text) || (taps && /sacrifice/.test(taps[0]));
+    // Tinder Wall und Blood Pet opfern sich für Mana. Das gibt es einmal, nicht in jedem Turn.
+    const once = taps || isSpell ? null : /^([^:"\n]*\bsacrifice (?:~|this \w+)[^:"\n]*): add ([^.\n]*)/m.exec(text);
+    const store = (n: number) => { if (n > 0) { c.spare = n; c.ramp = 1; c.flow = 1; } };
     if (/^exile (?:this card|~) from your hand: add \{/m.test(text)) { c.burst = 1; c.exile = 1; }
     else if (taps && !isSpell) {
       const out = Math.max(symbols - upkeep, /for each color among permanents you control/.test(text) ? 2 : 0, /two mana|two/.test(taps[1]) ? 2 - upkeep : 0, /three mana/.test(taps[1]) ? 3 : upkeep && !/for each|x mana|that much|equal to/.test(taps[1]) ? 0 : 1);
-      if (sacrifices && /, sacrifice[^:]*: add/.test(text)) c.burst = Math.max(0, out - mv);
+      // Lion's Eye Diamond: Mit dem Mana lässt sich aus der leeren Hand nichts mehr spielen, es zählt nur in Combos.
+      if (/discard your hand/.test(taps[0])) delete c.makes;
+      else if (sacrifices && /, sacrifice[^:]*: add/.test(text)) { if (out > mv) c.burst = out - mv; else store(out); }
       else if (out) c.ramp = out;
       if (/doesn't untap during your untap step/.test(text)) { c.ramp = undefined; c.burst = Math.max(1, out - mv); }
+    } else if (once) {
+      const price = (once[1].match(/\{[^}]+\}/g) ?? []).reduce((x, s) => x + (Number(s.slice(1, -1)) || 1), 0);
+      if (/discard your hand/.test(once[1])) delete c.makes;
+      else store((/^(one|two|three) mana/.test(once[2]) ? num(once[2].split(' ')[0]) : (once[2].split(/, | or /)[0].match(/\{[^}]+\}/g) ?? []).length) - price);
     } else if (isSpell && /\badd \{|add (one|two|three|four|five|six|seven|x) mana|create .*treasure/.test(text) && has('ritual')) {
       c.burst = Math.max(1, (text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
