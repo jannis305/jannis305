@@ -34,8 +34,13 @@ async function bulk<T>(type: string): Promise<T[]> {
 interface Tag { id: string; slug: string; parent_ids: string[]; taggings: { oracle_id: string }[] }
 
 const SPELLBOOK = 'https://backend.commanderspellbook.com/variants/';
-/** Alle Combos aus zwei Karten, auch mit „einem passenden Zauber“, und verbreitete Combos mit drei oder vier Karten. */
-const COMBO_QUERIES = ['legal:commander cards=2 templates=0 popularity<100', 'legal:commander cards=2 templates>=1 popularity<100', 'legal:commander cards<=3 popularity>=100', 'legal:commander cards=4 popularity>=1000'];
+/**
+ * Alle Combos aus zwei Karten, auch mit „einem passenden Zauber“, und verbreitete Combos mit drei oder vier Karten.
+ * Selten gezählt werden auch Combos neuer Karten und solche, die ihren Commander brauchen: Die kommen trotzdem dazu.
+ */
+const COMBO_QUERIES = ['legal:commander cards=2 templates=0 popularity<100', 'legal:commander cards=2 templates>=1 popularity<100', 'legal:commander cards<=3 popularity>=100', 'legal:commander cards=4 popularity>=1000',
+  'legal:commander cards=3 popularity<100 is:commander', 'legal:commander cards=4 popularity<1000 is:commander',
+  'legal:commander cards=3 popularity<100 popularity>=2 is:featured -is:commander', 'legal:commander cards=4 popularity<1000 popularity>=50 is:featured -is:commander'];
 
 async function combos(): Promise<ApiVariant[]> {
   const file = '.cache/combos.json';

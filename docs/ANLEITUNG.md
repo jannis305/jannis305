@@ -158,5 +158,5 @@ Unter Settings speicherst du alles als Datei und lädst es auf einem anderen Ger
 - Der Gewinn-Turn stammt aus vereinfachten Solo-Partien ohne Gegenwehr. Er taugt zum Vergleichen, nicht als Vorhersage.
 - Synergien erkennt die App nur zum Teil: Combos, auslösende Fähigkeiten, Tokens, Marken, Klone, Burn und Blinken (z. B. Aang oder Norin). Schreine und Planeswalker mit Emblemen können zu niedrig liegen, dafür gibt es die Korrektur pro Deck.
 - Commander-Stärke: Spieler ordnen oft das ganze Deck ein, nicht den Commander allein. Seltene und neue Commander haben keinen Wert und bekommen keinen Zuschlag.
-- Combos: alle mit zwei Karten, mit drei oder vier Karten nur verbreitete.
+- Combos: alle mit zwei Karten. Mit drei oder vier Karten nur verbreitete, dazu Combos neuer Karten und solche, die ihren Commander brauchen (`COMBO_QUERIES` in `scripts/build-card-data.ts`).
 - Die Referenzdecks sind Durchschnittslisten, von Spielern überwiegend nach dem alten Bracket-System eingestuft.

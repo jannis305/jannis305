@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { simulate } from '../src/analysis/simulate';
 import { ComboIndex, packCombos, type ApiVariant } from '../src/data/combos';
 import { card, data } from './play';
 
@@ -39,5 +40,30 @@ describe('Combos', () => {
   });
   it('enthält verbreitete Combos mit vier Karten', () => {
     expect(find(['Scrap Trawler', 'Myr Retriever', 'Foundry Inspector', 'Krark-Clan Ironworks']).some((c) => c.cards.length === 4)).toBe(true);
+  });
+  it('wertet es als Sieg, wenn die Schleife das halbe Deck aufs Battlefield holt', () => {
+    const [magda] = find(['Clock of Omens', 'Universal Automaton', 'Mountain'], ['Magda, Brazen Outlaw']);
+    expect(magda).toMatchObject({ wins: true, extra: 0, twoCard: false });
+    expect(magda.result).toMatch(/^Put all artifact cards/);
+    // Nur Länder zu holen gewinnt nicht, und nach den offiziellen Regeln ist das keine Zwei-Karten-Combo.
+    const flags = (result: string) => packCombos([variant(['Sol Ring', 'Island'], [result])]).list[0][3];
+    expect(flags('Put all lands from your library onto the battlefield tapped') & 2).toBe(0);
+    expect(flags('Put all creature cards from your library onto the battlefield') & 3).toBe(2);
+    expect(flags("Exile each opponent's library") & 2).toBe(2);
+    // Viele Tokens ohne Haste gewinnen nicht sofort.
+    expect(flags('Near-infinite creature tokens') & 2).toBe(0);
+  });
+  it('kennt auch Combos, die nur mit ihrem Commander gehen und selten gezählt werden', () => {
+    const parts = ['Relic of Legends', 'Goblin Bombardment', 'Mountain'];
+    expect(find(parts, ['Dargo, the Shipwrecker', 'Tymna the Weaver']).some((c) => c.wins && c.cards.includes('Dargo, the Shipwrecker'))).toBe(true);
+    expect(find([...parts, 'Dargo, the Shipwrecker'], ['Krenko, Mob Boss']).some((c) => c.wins)).toBe(false);
+  });
+  it('sucht mit Tutoren zuerst die günstigere von zwei Combos', () => {
+    const combo = (...cards: string[]) => ({ cards, extra: 0, mana: 0, twoCard: true, wins: true, result: 'Infinite damage' });
+    const cheap = combo('Grizzly Bears', 'Shock'), dear = combo('Grizzly Bears', 'Colossal Dreadmaw');
+    const main = [['Swamp', 40], ['Grizzly Bears', 20], ['Demonic Tutor', 7], ['Shock', 1], ['Colossal Dreadmaw', 1], ['Wastes', 30]].map(([n, qty]) => ({ card: card(n as string), qty: qty as number }));
+    const wins = (combos: (typeof cheap)[]) => simulate({ name: 'x', commanders: [card('Jedit Ojanen')], main, combos }, 400).typical;
+    expect(Math.abs(wins([dear, cheap]) - wins([cheap, dear]))).toBeLessThan(0.3);
+    expect(wins([dear, cheap])).toBeLessThan(wins([dear]) - 1);
   });
 });

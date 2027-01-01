@@ -18,7 +18,9 @@ export interface ComboFile {
   list: [number[], number, number, number, number[], number, number[]?][];
 }
 
-const DIRECT = /^(near-)?infinite (combat (phases|damage)|damage|lifeloss|turns|mill\b|poison)|^infinite creature tokens|^win the game|each opponent loses the game|^infinite combat/i;
+const DIRECT = /^(near-)?infinite (combat (phases|damage)|damage|lifeloss|turns|mill\b|poison)|^infinite creature tokens|^near-infinite creature tokens with haste|^win the game|^exile each opponent's library|each opponent loses the game|^infinite combat/i;
+/** Magda und Co. holen das halbe Deck aufs Battlefield. Was dort gewinnt, hat ein solches Deck dabei. */
+const FETCH = /^put (all|most) (artifact|creature|permanent) cards\b.* library onto the battlefield/i;
 const ETB = /^infinite (creature etb|etb)/i;
 const MANA = /^(near-)?infinite (\w+ )?mana\b/i;
 /**
@@ -59,10 +61,11 @@ export function packCombos(variants: ApiVariant[], templates: Map<string, string
   const list: ComboFile['list'] = variants.map((v) => {
     const out = v.produces.map((p) => p.feature.name);
     const direct = out.some((r) => DIRECT.test(r) && !NARROW.test(r));
-    const mana = !direct && out.some((r) => MANA.test(r));
-    const wins = direct || mana;
+    const fetched = !direct && out.some((r) => FETCH.test(r));
+    const mana = !direct && !fetched && out.some((r) => MANA.test(r));
+    const wins = direct || fetched || mana;
     const two = v.uses.length === 2 && !v.requires.length && v.manaValueNeeded < MAX_TWO_CARD_MANA && (direct || (mana && v.manaValueNeeded <= MAX_MANA_COMBO));
-    const shown = [...out].sort((a, b) => Number(DIRECT.test(b)) - Number(DIRECT.test(a)) || Number(MANA.test(b)) - Number(MANA.test(a)));
+    const shown = [...out].sort((a, b) => Number(DIRECT.test(b)) - Number(DIRECT.test(a)) || Number(FETCH.test(b)) - Number(FETCH.test(a)) || Number(MANA.test(b)) - Number(MANA.test(a)));
     const needs = v.requires.map((r) => needIds.get(r.template.name)).filter((i) => i !== undefined);
     return [
       v.uses.map((u) => ref(names, u.card.name)), v.requires.length + (mana ? 1 : 0) + (HARD.test(v.notablePrerequisites ?? '') ? 1 : 0), v.manaValueNeeded + v.uses.reduce((s, u) => s + (equips.get(u.card.name) ?? 0), 0),

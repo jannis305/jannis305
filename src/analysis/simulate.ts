@@ -1613,7 +1613,7 @@ export function simulate(given: Deck, games = GAMES, seed = 7, players = 4, watc
           const [kinds, max, min, sure, field] = tutor.hunt ?? ['', 99, 0, 0];
           const suits = (c: Card) => c.mv <= max && c.mv >= min && (!kinds || kinds.split('|').some((g) => g.split('+').every((k) => c.type.includes(k))));
           const get = (at: number) => { const [c] = order.splice(at, 1); if (field && sure && !c.land && !/Instant|Sorcery/.test(c.type)) { say(`Finds ${front(c)}`); via('put', () => enter(c)); } else hand.push(c); };
-          const at = [...new Set(near.sort((a, b) => a.missing - b.missing).flatMap((x) => x.lack))].map((id) => order.indexOf(cardById.get(id)!, next)).find((i) => i >= next && suits(order[i]));
+          const at = [...new Set(near.sort((a, b) => a.missing - b.missing || a.price - b.price).flatMap((x) => x.lack))].map((id) => order.indexOf(cardById.get(id)!, next)).find((i) => i >= next && suits(order[i]));
           const chance = sure ? 1 : tutor.tutor!;
           if (at !== undefined && rand() < chance) get(at);
           else if (tutor.bury && buries) {
