@@ -1,4 +1,5 @@
 import type { Card, Gear, Raise, Trigger } from '../types';
+import { readLook } from './gives';
 
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ten: 10, twelve: 12, x: 2, 'that many': 2, 'that much': 2, 'a number of': 2, nine: 9, eleven: 11, thirteen: 13, fourteen: 14, fifteen: 15, twenty: 20 };
 const num = (w: string | undefined) => NUM[w ?? ''] ?? (Number(w) || 1);
@@ -87,8 +88,12 @@ function condition(c: string, own: string): Pick<Trigger, 'on' | 'of' | 'rivals'
   if (m) return { on: 'attacker', of: m[1]?.startsWith('non-') ? `!${cap(m[1].slice(4))}` : m[1] && !/creature|token|nontoken/.test(m[1]) ? cap(m[1]) : '', ...war };
   if (/attacks|deals combat damage|deals damage to a/.test(c)) return { on: 'turn', of: '', ...war, ...(/enters|equipped|enchanted/.test(c) ? {} : { fight: 1 as const }) };
   if (/(?:another|a|one or more other|one or more|nontoken|other) (?:\w+ )?creatures?(?: or [\w ]+)?(?: you control)? die|you sacrifice (?:a|another|one or more) (?:creature|permanent)/.test(c) && !/attacking|first time/.test(c)) return { on: 'dies', of: '', ...other };
+  if (/creature you control with toughness greater than its power enters/.test(c)) return { on: 'etb', of: '', weak: 3 };
   const kin = /^(?:(.+) or )?another (?:nontoken )?(?!artifact|enchantment|land|permanent|token|creature)([a-z]+) you control dies/.exec(c);
   if (kin) return { on: 'dies', of: cap(kin[2]), ...(kin[1] ? {} : { other: 1 as const }) };
+  const each = /^an? (?!artifact|enchantment|land|permanent|token|creature|nontoken|player)([a-z]+) you control dies/.exec(c);
+  // Die Eier von Atla Palani sterben auch ohne Opferstelle, weil sie blocken.
+  if (each) return each[1] === 'egg' ? { on: 'turn', of: '', early: 1, min: [1, 'Egg'] } : { on: 'dies', of: cap(each[1]) };
   if (/\bdies\b|sacrifice/.test(c)) return { on: 'turn', of: '' };
   if (/your (upkeep|end step|draw step|precombat|first main)|combat on your turn|each (upkeep|end step|combat)|the end step/.test(c)) return { on: 'turn', of: '', ...(/upkeep/.test(c) ? { early: 1 as const } : {}) };
   return null;
@@ -188,6 +193,8 @@ function effect(e: string): Omit<Trigger, 'on' | 'of'> {
   if (size) return { ...out, bodies: 1, power: 1, tall: 1, ...size };
   if (!much) return out;
   const { x, ...by } = much;
+  // Kindred Summons, Aurora Awakener: eine Karte je Kreatur, Farbe …
+  if (out.peek && out.peek[0] === -1 && /until you (?:reveal|exile) x/.test(e)) return { ...out, ...by, peek: [-1, out.peek[1], out.peek[2], 1] };
   if (!x) return Object.keys(out).some((k) => ['hit', 'bodies', 'power', 'cards', 'coins', 'heal', 'flare'].includes(k)) ? { ...out, ...by } : out;
   const one: Omit<Trigger, 'on' | 'of'> = {};
   if (out.per && /\bx (?:damage|life)|damage (?:to [^.]*?)?equal to|loses? life equal to/.test(e)) { one.hit = out.hit! > out.per ? 3 : 1; one.per = 1; if (out.drain) one.drain = 1; }
@@ -240,7 +247,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if ((m = /(each opponent|that player|they|target (?:opponent|player)) gets? (\w+) poison counters?/.exec(e))) out.venom = num(m[2]) * (/each/.test(m[1]) ? 3 : 1);
   if (/\bproliferate\b/.test(e)) out.proliferate = /proliferate twice/.test(e) ? 2 : 1;
   if (/you may put that card from a graveyard onto the battlefield under your control|put that card onto the battlefield under your control/.test(e)) out.spoils = 1;
-  if ((m = /\bdraws? (a|an|one|two|three|four|five|six|seven|ten|x|that many) (?:additional )?cards?/.exec(e.replace(/if you have one or fewer cards in hand, draw \w+ cards\. otherwise, /, ''))) && !/opponent may draw|0 or less life/.test(e) && (dumped(e) ? !/pay \{/.test(e) : !/discard|unless|pay \{/.test(e))) out.cards = Math.min(m[1] === 'x' || m[1] === 'that many' ? 3 : 10, num(m[1]));
+  if ((m = /\bdraws? (a|an|one|two|three|four|five|six|seven|ten|x|that many) (?:additional )?cards?/.exec(e.replace(/if you have one or fewer cards in hand, draw \w+ cards\. otherwise, /, ''))) && !/opponent may draw|0 or less life|can't, you draw|that player discards [^.]*, then draws|would draw a card/.test(e) && (dumped(e) ? !/pay \{/.test(e) : !/discard|unless|pay \{/.test(e.replace(/\b(?:each|that|target) (?:player|opponent) discards? [^.,]*/g, '')))) out.cards = Math.min(m[1] === 'x' || m[1] === 'that many' ? 3 : 10, num(m[1]));
   if ((m = /exile the top (card|two|three|four|x) ?(?:cards )?of your library[^]*?you may (?:play|cast)/.exec(e))) out.cards = m[1] === 'card' ? 1 : Math.min(3, num(m[1]));
   const n = milled(e);
   if (n) out.mill = n;
@@ -259,7 +266,6 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
     if (many) Object.assign(out, many);
     out.power = (out.power ?? 0) + (many ? 1 : Number(m[1]) || 3);
   }
-  if (/reveal cards from the top of your library until you reveal a saga card\. put that card onto the battlefield/.test(e)) out.seek = ['Saga', 99];
   if (/\bmanifest(?: dread| the top)|\bcloak (?:a|the) /.test(e)) { out.bodies = (out.bodies ?? 0) + 1; out.power = (out.power ?? 0) + 2; }
   // Einen zweiten legendären Token gäbe es nur, wenn der erste weg ist.
   if (!/sacrifice/.test(e) && (m = /create [\w' ]+, a legendary (\d+)\/\d+ [^.]*?(\w+) (?:artifact )?creature token/.exec(e))) { out.bodies = 1; out.power = Number(m[1]); out.kin = `Legendary ${cap(m[2])}`; out.none = out.kin; }
@@ -294,6 +300,10 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   else if (/cast a spell from your hand without paying its mana cost/.test(e)) out.put = [];
   const keeps = dumped(e);
   if (keeps && !refill) out.toss = keeps;
+  // „Each player discards a card. Then you draw …“ trifft auch die eigene Hand (Kefka).
+  else if (out.cards && /\beach player discards a card/.test(e)) out.toss = 1;
+  // Dragon Mage: Die alte Hand ist weg, es bleibt also weniger als sieben.
+  else if (out.cards && /\beach player discards their hand, then draws/.test(e)) out.cards = Math.max(1, out.cards - 3);
   else if (/\bconnives?\b(?! x)/.test(e)) { out.cards = 1; out.toss = 1; out.power = 0.6; }
   if ((m = /returns? (an?|one|two|up to \w+|target|all) (?:target )?(?:basic )?land cards? from your graveyard to the battlefield/.exec(e))) out.soil = m[1] === 'all' ? 5 : num(m[1].replace('up to ', ''));
   if (/(?<!target )\b(?:\w+s|creature tokens) you control gain (?:[\w, ]+(?:,| and) )?double strike[\w, ]* until end of turn/.test(e)) out.dbl = 3;
@@ -311,10 +321,11 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (/put that card into your hand/.test(e)) out.cards = 1;
   if (/each [\w ]*creature you control explores/.test(e)) out.explore = -1;
   else if (/\bexplores\b/.test(e)) out.explore = 1;
-  if ((m = /(?:look at|reveal) the top (\w+) cards of your library[^]*? (put|reveal) (a|an|one|any number of|up to \w+|all|each) ([\w\- ]*?)cards?(?: with (?:total )?mana value (\d+) or less)?[^]*?onto the battlefield/.exec(e)) && !/\bland /.test(m[4]) && m[1] !== 'x') {
-    const kinds = m[4].split(' or ').map((g) => (g.match(/[a-z\-]+/g) ?? []).filter((w) => !/^(and|permanent|nonland|legendary)$/.test(w)).map((w) => (w.startsWith('non-') ? '!' + cap(w.slice(4)) : cap(w))).join('+')).join('|');
-    out.peek = [num(m[1]), kinds, Number(m[5] ?? (/mana value x or less/.test(m[0]) ? 4 : 99)), /any number|all|each/.test(m[3]) ? 9 : num(m[3].replace('up to ', ''))];
-  }
+  const look = readLook(e);
+  if (look) { out.peek = look; if (look[4] === 2) delete out.mill; if (look[4] === 1 || !/draw|\. you may (?:play|cast)|put (?:all|up to)[^.]*into your hand/.test(e)) delete out.cards; }
+  // Breach the Multiverse: dazu je Gegner eine Kreatur aus dessen Graveyard.
+  if (/for each player, choose a creature or planeswalker card in that player's graveyard\. put those cards onto the battlefield under your control/.test(e)) { out.peek = [10, 'Creature|Planeswalker', 99, 1, 2]; out.bodies = 1; out.power = 4; out.perRival = 1; }
+  if (/target opponent mills \w+ cards\. put a land card from their graveyard onto the battlefield/.test(e)) out.lay = 1;
   const undead = /token that's a copy of (?:it|that card), except it's an? (\d+)\/\d+/.exec(e);
   if (undead) {
     out.bodies = 1; out.power = Number(undead[1]);
@@ -739,13 +750,15 @@ function readSaga(text: string): Card['saga'] {
     const e = /this saga gains "\{2\}, \{t\}: create a 0\/0/.test(m[2]) ? { bodies: 1, power: 1, tall: 1 as const, by: 'Artifact', fee: 3 }
       : /search your library for an artifact card with mana cost \{0\} or \{1\}/.test(m[2]) ? { seek: ['Artifact', 1] as [string, number] }
       : /this saga gains "|creatures? can't|when you next/.test(m[2]) ? {} : effect(m[2].replace(/^whenever [^,]*, .*/, '').replace(/,? (?:and|with) "[^"]*\bdies\b[^"]*"/g, ''));
+    // Aus dem Graveyard oder von oben auf die Hand.
+    if (!e.cards && !e.peek && !/discard/.test(m[2]) && /(?:into|to) your hand/.test(m[2])) (e as { cards?: number }).cards = /up to two/.test(m[2]) ? 2 : 1;
     for (const k of m[1].split(', ')) out[['i', 'ii', 'iii', 'iv', 'v', 'vi'].indexOf(k)] = Object.keys(e).length ? e : null;
   }
   return out.length ? out : undefined;
 }
 
 export function readTeam(given: string, name: string, isSpell: boolean): Partial<Card> {
-  const whole = modal(given).replace(/(?:if|as long as) [^,.\n]* is in the command zone or on the battlefield, /g, '');
+  const whole = modal(given).replace(/then if there are three or more landmark counters on it, [^\n]*create three treasure tokens/, 'create a treasure token').replace(/draw a card for each card type among cards discarded this way/g, 'draw two cards').replace(/whenever a player plays a land, that player (?:may )?draws? a card/, 'whenever a land you control enters, draw a card').replace(/(?:if|as long as) [^,.\n]* is in the command zone or on the battlefield, /g, '');
   const out: Partial<Card> = {};
   const saga = readSaga(whole);
   if (saga) out.saga = saga;
@@ -882,7 +895,7 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     if (tax) { trig.push({ ...when!, rivals: when!.rivals! * (/[1x]/.test(tax[1]) ? 0.5 : 0.8), cards: 1 }); continue; }
     if (when?.rivals) {
       if (/that player loses 5 life unless they discard/.test(m[2])) { trig.push({ ...when, hit: 2, per: 2, strip: 1 / 6 }); continue; }
-      if (/\bif\b|chosen name/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(m[2])) continue;
+      if (/\bif\b|chosen name/.test(m[1]) || /unless|where x|\bif (?!you control)/.test(what.peek ? '' : m[2])) continue;
       if (what.hit) trig.push({ ...when, hit: what.per, per: what.per });
       else if (/damage equal to that spell's mana value/.test(m[2])) trig.push({ ...when, hit: 3, per: 3 });
       else if (/^that player (?:discards|sacrifices)/.test(m[2]) && what.strip) trig.push({ ...when, strip: what.strip });
@@ -1133,6 +1146,9 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     const b = plain(once);
     if (b.hit) out.burn = [b.hit, b.per ?? 1];
   }
+  // Collected Company, Cavalier of Thorns: einmal beim Ausspielen. Die grabenden Kreaturen stehen in `dig`.
+  const look = once && !(isSpell && /the top x cards/.test(once)) ? readLook(once) : undefined;
+  if (look && !/creatures you control|sacrifice x/.test(once!.slice(0, 60))) { const e = effect(once!); out.now = { ...out.now, peek: e.peek ?? look, ...(e.by && { by: e.by, ...(e.share && { share: e.share }) }), ...(e.perRival && { bodies: e.bodies, power: e.power, perRival: 1 as const }) }; }
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
   if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.all) out.now = { ...out.now, put: [], all: 1 }; if (e.regain && !isSpell) out.now = { ...out.now, regain: e.regain }; if (e.dbl === 5 && !isSpell) out.now = { ...out.now, dbl: 5 };

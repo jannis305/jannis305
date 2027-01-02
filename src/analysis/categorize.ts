@@ -1,6 +1,7 @@
 import { readAnswers } from './answers';
 import { readKill, readTheft } from './strikes';
 import { readDrip } from './drip';
+import { readCycle, readGift, readShift } from './gives';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
 import { readBackground, readEarned, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
@@ -87,6 +88,13 @@ const silent = (text: string) => text.split('\n').every((line) => !line.trim() |
 export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   const faces = raw.card_faces ?? [];
   const front = faces[0];
+  // The Prismatic Bridge: Wer Esika spielt, will die Rückseite, die jede Runde eine Kreatur bringt.
+  if (raw.layout === 'modal_dfc' && /at the beginning of your upkeep, reveal cards from the top of your library until you reveal a creature/i.test(faces[1]?.oracle_text ?? '')) {
+    const { type_line, mana_cost, oracle_text } = faces[1];
+    const c = categorize({ ...raw, layout: 'normal', card_faces: undefined, type_line, mana_cost, oracle_text, cmc: price(mana_cost ?? '') }, tags);
+    delete c.ramp; delete c.makes;
+    return { ...c, alt: faces.map((f) => f.name ?? ''), cmd: 1 };
+  }
   // Rückseite als Land: Dann beschreibt nur die Vorderseite den Zauber.
   const orLand = faces.length === 2 && /\bLand\b/.test(faces[1].type_line ?? '') && !/\bLand\b/.test(front?.type_line ?? '') && !/transform/i.test(raw.layout ?? '');
   // Geteilte Karten und Räume: Gespielt wird die günstigere Hälfte.
@@ -301,7 +309,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   // Eintrittsfähigkeiten
   const dig = /when(?:ever)? [^.]*?\benters\b[^.]*, (?:look at|reveal) the top (\w+) cards of your library\. (?:you may )?put (?:a|an|all|any number of) (?:([a-z]+) )?(?:creature|permanent) cards?(?: with mana value (\d+) or less)?[^.]*onto the battlefield/.exec(text);
-  if (dig) c.dig = [num(dig[1]), dig[3] ? Number(dig[3]) : 99, (dig[2] ?? '').replace(/^\w/, (x) => x.toUpperCase())];
+  if (dig) c.dig = [num(dig[1]), dig[3] ? Number(dig[3]) : 99, (dig[2] ?? '').replace(/^\w/, (x) => x.toUpperCase()), ...(/put (?:all|any number)/.test(dig[0]) ? [9] : [])] as Card['dig'];
   if (isCreature && /enters? (?:the battlefield )?(?:tapped )?as a copy of (?:any|a|another)[^.]*(?:creature|permanent)/.test(text)) c.clone = 1;
   if (has('flicker-creature', 'flicker-permanent', 'flicker-nonland') && !isLand) c.flicker = !isSpell && /at the beginning of|\}: exile|whenever [^.]*attacks/.test(text) ? 2 : 1;
   const cap = (x = '') => x.trim().replace(/^\w/, (y) => y.toUpperCase());
@@ -339,6 +347,28 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
     for (const k of ['grow', 'bodies', 'raise', 'rout', 'strip', 'mill', 'burn', 'now', 'toss'] as const) delete c[k];
     if (!isCreature) delete c.power;
     if (!isLand && c.ramp) { c.flow = 1; delete c.lays; }
+  }
+  // Räume: Die zweite Tür öffnet man später für ihre eigenen Kosten.
+  if (half && /Room/.test(type)) {
+    const door = faces[half === front ? 1 : 0], open = (door.oracle_text ?? '').toLowerCase().replace(/\([^)]*\)/g, ''), toll = price(door.mana_cost ?? '');
+    const { trig, sinks } = readTeam(open, raw.name, false), gift = /when you unlock this door, draw (\w+) cards?(, then discard a card)?/.exec(open);
+    for (const e of [...(trig ?? []), ...(sinks ?? []).map((s) => s[2])]) e.back = 1;
+    if (trig) (c.trig ??= []).push(...trig);
+    if (sinks) (c.sinks ??= []).push(...sinks);
+    if (trig || sinks) c.shift = toll;
+    if (gift) c.cash = [toll, num(gift[1]) - (gift[2] ? 1 : 0), 1];
+  }
+  // Die Rückseite gilt erst nach dem Umdrehen, bei Karten mit zwei spielbaren Seiten zählt die Vorderseite.
+  if (faces.length === 2 && !orLand && /transform|flip|modal_dfc/.test(raw.layout ?? '') && c.flips === undefined) {
+    const side = (i: number) => (faces[i].oracle_text ?? '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/(?:is|are) put into (?:a|your) graveyard from the battlefield/g, 'dies');
+    const face = side(0), first = readTeam(face, raw.name, isSpell), known = new Set([...(first.trig ?? []), ...(first.sinks ?? []).map(([, , e]) => e)].map((e) => JSON.stringify(e)));
+    const turn = readShift(face), behind = (e: object) => !known.has(JSON.stringify(e));
+    if (c.trig?.some(behind) || c.sinks?.some(([, , e]) => behind(e))) {
+      if (turn === undefined) { c.trig = c.trig?.filter((t) => !behind(t)); c.sinks = c.sinks?.filter(([, , e]) => !behind(e)); }
+      else { c.shift = turn; for (const e of [...(c.trig ?? []), ...(c.sinks ?? []).map((s) => s[2])]) if (behind(e)) e.back = 1; if (turn >= 1) c.sinks = c.sinks?.filter(([p, , e]) => e.back || p !== turn || e.cards || e.coins || e.bodies); }
+      if (!c.trig?.length) delete c.trig;
+      if (!c.sinks?.length) delete c.sinks;
+    }
   }
   if (!isCreature) delete c.rises;
   if (c.rises?.[0] === -1) c.rises[0] = c.mv;
@@ -387,6 +417,24 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   if (!isLand && !c.removal && !c.counter && !c.wipe && !c.stax && !c.protect) { const x = shield(text, isSpell, speed) || (c.gear?.guard ? 0.5 : 0); if (x) c.protect = x; }
 
+  if (c.now?.peek?.[4] === 2) delete c.mill;
+  if (c.dig && c.now?.peek) { const { peek: _, ...rest } = c.now; if (Object.keys(rest).length) c.now = rest; else delete c.now; }
+  if (!isLand) {
+    const cycle = readCycle(text);
+    if (cycle) c.cycle = cycle;
+    // Die Karte gibt es erst beim Sterben, gegen ein Opfer oder gar nicht, weil das Gefundene ins Spiel kommt (Aang).
+    if (c.draw && !c.earns && !c.walk) {
+      const found = Boolean(c.cascade || c.now?.find || c.trig?.some((t) => t.find)), gift = readGift(text, found);
+      if (!gift.any) c.earns = 1;
+      else if (!isSpell && c.draw < 1.5 && !c.now?.cards && !c.trig?.some((t) => t.cards)) {
+        if (!gift.now) c.earns = 1;
+        if (gift.last && !c.last?.cards && !c.last?.coins) c.last = { ...c.last, cards: gift.last };
+        if (gift.cash) c.cash = gift.cash;
+        const acts = gift.acts.length && !c.sinks?.some(([, , e]) => e.cards) ? readEarned(gift.acts.join('\n'))?.sinks : undefined;
+        if (acts?.length) (c.sinks ??= []).push(...acts);
+      }
+    }
+  }
   if (!isLand && !isSpell && (c.draw ?? 0) >= 1.5) { const drip = readDrip(text); if (drip !== 1) c.drip = drip; }
   if (c.tutor && !isLand && !isSpell && !c.sinks?.some(([, , e]) => e.seek)) { const probe = readProbe(text); if (probe) c.probe = probe; }
   // Bei Adventures wie Brazen Borrower steckt das Removal im zweiten Zauber und wirkt beim Ausspielen.

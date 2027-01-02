@@ -165,8 +165,8 @@ export interface Trigger {
   heavy?: number;
   /** Token-Kopien: wovon (beste Kreatur, bester Token, sie selbst), 0 = bleibt, 1 = nur diesen Zug mit Haste, 2 = bleibt und hat Haste, wie viele, 1 = auch von Legenden. */
   dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
-  /** Sieht so viele Karten der Bibliothek an und legt passende ins Spiel: Art ('Creature+!Human'), Manawert, Anzahl. */
-  peek?: [number, string, number, number];
+  /** Sieht so viele Karten der Bibliothek an (0 = so viele, wie die Karte Stärke hat, -1 = bis etwas passt) und legt passende ins Spiel: Art ('Creature+!Human|Land'), Manawert, Anzahl, der Rest kommt: 1 = auf die Hand, 2 = in den Graveyard. */
+  peek?: [number, string, number, number, (1 | 2)?];
   /** Spielt die oberste Karte der Bibliothek gratis (Urza). */
   lucky?: 1;
   /** Die Karte aus der Hand oder mit `raise` aus dem Graveyard greift sofort an und wird danach geopfert (Sneak Attack, Feldon). */
@@ -193,6 +193,8 @@ export interface Trigger {
   late?: [number, number];
   /** Schaden in Höhe der Stärke der eintretenden Kreatur. */
   might?: 1;
+  /** Steht auf der Rückseite und gilt erst nach dem Umdrehen, siehe Card.shift. */
+  back?: 1;
   /** Karten aus der eigenen Bibliothek in den Graveyard. -1 = bis zum ersten Standardland, -2 = je enttapptem Permanent. */
   mill?: number;
   /** Millt jeden Zug so viele Karten mehr. */
@@ -268,6 +270,12 @@ export interface Card {
   brims?: 1;
   /** Zieht nicht von selbst: Die Karten kosten Mana oder Opfer, oder es gibt sie nur einmal. */
   earns?: 1;
+  /** Gibt ihre Karten erst, wenn sie sich opfert (Mind Stone) oder aufsteigt (Wizard Class): [Mana, Karten, 1 = bleibt liegen]. */
+  cash?: [number, number, 0 | 1];
+  /** Wann sich die Karte umdreht: > 0 = für so viel Mana, 0 = wenn eine andere eigene Kreatur geht, 0.5 = wenn eine stirbt, -n = nach n eigenen Zügen. */
+  shift?: number;
+  /** Cycling: [Mana, '' = eine Karte, 'Land' oder ein Typ = sucht danach]. */
+  cycle?: [number, string];
   /** Skullclamp: [Equip-Kosten, Karten], wenn eine Kreatur mit Toughness 1 damit stirbt. */
   clamp?: [number, number];
   /** Zauber dieser Typen ('' = alle) von der Bibliothek wirken. 1 = bezahlt mit Leben (Bolas's Citadel). */
@@ -352,8 +360,8 @@ export interface Card {
   /** Geschätzte zusätzliche Kampfkraft pro Zug (Tokens, Marken, Drain). */
   grow?: number;
   gc?: GcKind;
-  /** Legt beim Eintritt eine Kreatur aus den obersten n Karten ins Spiel: [n, höchster Manawert, Typ oder '']. */
-  dig?: [number, number, string];
+  /** Legt beim Eintritt Kreaturen aus den obersten n Karten ins Spiel: [n, höchster Manawert, Typ oder '', wie viele, ohne Angabe eine]. */
+  dig?: [number, number, string, number?];
   /** Kommt als Kopie einer Kreatur ins Spiel. */
   clone?: 1;
   /** Lässt eine Kreatur neu eintreten: 1 = einmal, 2 = jeden Zug. */
