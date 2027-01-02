@@ -867,6 +867,8 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
     }
     // Meist zahlt ein Teil der Gegner die Steuer.
     if (when?.rivals && /that player may pay \{\d\}\. if (?:the player|that player|they) do(?:es)?n't, you create a treasure/.test(m[2])) { trig.push({ on: 'turn', of: '', rivals: 1.5, coins: 1 }); continue; }
+    // Tataru Taru: Außerhalb ihres eigenen Zugs ziehen Gegner nur ab und zu.
+    if (/an opponent draws a card, if it isn't that player's turn/.test(m[1] + ', ' + m[2]) && what.coins) { trig.push({ on: 'turn', of: '', rivals: 0.5, coins: what.coins, gold: 1 }); continue; }
     // Rhystic Study und Co.: Je teurer der Ausweg, desto seltener zahlt jemand.
     const tax = when?.rivals && /\bdraw a card unless that player pays \{(\w)\}/.exec(m[2]);
     if (tax) { trig.push({ ...when!, rivals: when!.rivals! * (/[1x]/.test(tax[1]) ? 0.5 : 0.8), cards: 1 }); continue; }

@@ -247,6 +247,9 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
 
   // Spezielles
   if (has('extra-turn')) c.extraTurn = 1;
+  if (isSpell && /take an extra turn after this one\. at the beginning of that turn's end step, you lose the game/.test(text)) c.fortune = 1;
+  if (isSpell && /lands you control gain "sacrifice this land: add/.test(text)) c.filth = 1;
+  if (isLand && /when you play another land, sacrifice (?:this land|~)/.test(text)) c.brittle = 1;
   if (has('mass-land-denial') && !/Planeswalker/.test(type) && !NOT_MLD.has(raw.name)) c.mld = 1;
   const stax = staxLevel(raw.name, text, tags, isSpell);
   if (stax) c.stax = stax;

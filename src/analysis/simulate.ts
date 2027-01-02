@@ -229,6 +229,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
   /** Karten, die sich immer lohnen, sobald sie bezahlbar sind. */
   const worthy = new Set([...lib, ...deck.commanders].filter((c) => (c.finisher ?? 0) >= 0.7 || c.wake !== undefined || (sneaky && c.mv <= 2 && /Creature/.test(c.type)) || (stirring && stirred(c, stirring[0])) || STEADY.some((k) => c[k]) || c.trig?.some((t) => !idles(t))));
 
+  const fragile = lib.some((c) => c.brittle);
   // Combo-Decks mit vielen Tutoren suchen beim Mulligan schnelles Mana, Tutoren und Kartenmotoren.
   const sharp = combos.length > 0 && lib.filter((c) => c.tutor && !c.land).length >= 5;
   const parts = new Set(combos.flatMap((c) => c.ids));
@@ -317,7 +318,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
     let stiff = 0, walls = 0, march = 0, hordes = 0, routers = 0, surplus = 0;
     const swole = new Map<Card, number>(), struck = new Set<Card>(), mirrors: Card[] = [];
     /** Ausstehende Extrazüge, ob dieser Zug einer ist, Ninjutsu für alle, was in fremden Zügen enttappt, Mana aus Artefakten, Flash für alles. */
-    let encores = 0, streak = 0, replay = false, stealth = 99, rocks = 0, flashy = false;
+    let encores = 0, doomed = '', streak = 0, replay = false, stealth = 99, rocks = 0, flashy = false;
     const wakers: Card[] = [];
     /** Karten im Spiel, die jeden Zug suchen, und wie oft sie es in diesem Zug schon getan haben. */
     const relighters: Card[] = [], ascenders: Card[] = [], marks1 = new Map<Card, number>();
@@ -1491,10 +1492,12 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       drops = 1 + acres;
       /** Spielt ein Land: von der Bibliothek, aus der Hand oder aus dem Graveyard. */
       const playLand = (): boolean => {
-        const held = hand.filter((c) => c.land);
+        const held = hand.filter((c) => c.land), frail = fragile ? [...board].map((id) => cardById.get(id)!).filter((c) => c?.brittle) : [];
+        // Neben City of Traitors lohnt sich ein einzelnes weiteres Land nur, wenn eine Farbe fehlt.
+        if (frail.length && held.length < 2 && !short) return false;
         if (held.length > 1) {
           const gaps = short ? missing().filter(([, n]) => n > 0).map(([h]) => h) : [];
-          const value = (l: Card) => (l.fetch ? Math.min(2, gaps.length) : gaps.filter((h) => l.makes?.includes(h)).length) + (l.ramp ?? 0) * 1.5 - (l.tapped ?? 0) * 0.4;
+          const value = (l: Card) => (l.fetch ? Math.min(2, gaps.length) : gaps.filter((h) => l.makes?.includes(h)).length) + (l.ramp ?? 0) * 1.5 - (l.tapped ?? 0) * 0.4 - (l.brittle ? 3 : 0);
           held.sort((a, b) => value(b) - value(a));
         }
         const top = tops && next < Math.min(order.length, depth) && order[next].land ? order[next] : undefined;
@@ -1509,6 +1512,8 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         board.add(l.id);
         landTypes.push(l.type);
         say(`Land: ${front(l)}`);
+        // Ihr Mana ist für diesen Zug schon da.
+        for (const c of frail) { board.delete(c.id); lands--; scrap++; sources -= 1 + (c.ramp ?? 0); say(`Sacrifices ${front(c)}`); }
         const made = 1 + (l.bloom ? 0 : l.ramp ?? 0);
         if (l.bloom) bloomers.push(l);
         if (l.wake !== undefined) helpers.push(l);
@@ -1882,8 +1887,16 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
         const spade = (co: (typeof combos)[number], id: string) => co.breach && !reach(id) && buried.length + scrap > 3 && buried.some((c) => c.id === id);
         const reserve = meltable();
         /** Einmaliges Mana auf der Hand: Lotus Petal zahlt Dark Ritual. */
-        const fuel = () => (lock.once ? [] : hand).filter((c) => c.burst && !c.suspend).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
+        const fuel = () => (lock.once ? [] : hand).filter((c) => c.burst && !c.suspend && !c.filth).sort((a, b) => (a.exile ? 0 : a.mv) - (b.exile ? 0 : b.mv));
         const burst = fuel().reduce((s, c) => s + ((c.exile ? 0 : c.mv) <= mana + s ? c.burst! : 0), 0);
+        /** Rain of Filth: Alle Länder geben noch ein Mana und sind dann weg. Das lohnt sich nur, wenn es gleich gewinnt. */
+        const sludge = lock.once ? undefined : hand.find((c) => c.filth && cost(c) <= mana + burst && payable(c));
+        const dregs = sludge ? Math.max(0, lands - cost(sludge)) : 0;
+        const drain = () => {
+          take(sludge!); mana += dregs; say(`Cast ${front(sludge!)}, sacrificing ${lands} lands`);
+          for (const id of [...board]) { const c = cardById.get(id); if (c?.land) { board.delete(id); sources -= c.bloom ? 0 : c.ramp ?? 0; } }
+          sources -= lands; scrap += lands; lands = 0; casted(sludge!);
+        };
         const ignite = (price: number) => {
           for (const b of fuel()) {
             if (mana >= price) return;
@@ -1895,7 +1908,7 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
 
         /** Combos, denen höchstens zwei Teile fehlen: alle Teile und die fehlenden. */
         const near: { missing: number; ids: string[]; lack: string[]; price: number; breach?: unknown }[] = [];
-        let bestMissing = 99, stopped = false;
+        let bestMissing = 99, stopped = false, owed = 99;
         for (const co of combos) {
           // Fehlt ein Zusatzteil, gilt jede passende Karte als gesucht.
           const lacking = co.needs.filter((n) => !n.some((c) => reach(c.id)));
@@ -1908,7 +1921,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           // Zusatzteile wie „eine Persist-Kreatur“ müssen wirklich da sein. Was nicht prüfbar ist, klappt in zwei von drei Zügen.
           const parts = co.needs.map((n) => n.filter((c) => reach(c.id)).reduce((low, c) => Math.min(low, board.has(c.id) ? 0 : payable(c) ? cost(c) : 99), 99));
           const pay = co.ids.reduce((s, id) => s + (board.has(id) ? 0 : cost(cardById.get(id)!)), co.mana) + parts.reduce((s, x) => s + x, 0);
-          if (pay <= mana + burst + reserve && co.ids.every((id) => board.has(id) || payable(cardById.get(id)!)) && luck < 0.65 ** (co.extra - co.needs.length)) {
+          const paid = co.ids.every((id) => board.has(id) || payable(cardById.get(id)!));
+          if (paid && co.extra <= co.needs.length && !co.slow) owed = Math.min(owed, pay);
+          if (pay <= mana + burst + reserve + (co.slow ? 0 : dregs) && paid && luck < 0.65 ** (co.extra - co.needs.length)) {
+            if (pay > mana + burst + reserve) drain();
             if (table && !goesOff(co)) { stopped = true; break; }
             won = turn + (co.slow ? 1 : 0); byCombo = true; say(table ? 'Nobody stops it' : `Combo: ${co.names.join(' + ')}${co.slow ? ', wins next turn' : ''}`); break; }
         }
@@ -2007,7 +2023,10 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           if (!passes(c)) return null;
           return c.x ? solid(c, twofoldX(k)) : c;
         };
-        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !held.has(c.id) && !(tied && banned(c)) && !(table && selfish && backfires(c)) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
+        // Liegt die Combo bereit und fehlt nur Mana, bringt Final Fortune den nächsten Zug sofort, mit dem nächsten Land und den Ritualen von der Hand.
+        const fate = doomed || encores || owed > sources + burst + (hand.some((c) => c.land) ? 1 : 0) ? undefined : hand.find((c) => c.fortune && cost(c) <= mana && payable(c) && !(tied && banned(c)));
+        if (fate) { if (play(fate)) { enter(fate); litter(fate); encores++; doomed = front(fate); } continue; }
+        const cast = [...hand, ...dug, ...(top ? [top] : [])].filter((c) => !c.land && !c.filth && !c.fortune && !held.has(c.id) && !(tied && banned(c)) && !(table && selfish && backfires(c)) && cost(c) <= mana && payable(c) && (!c.x || room(c) >= c.x.min || kills(c, room(c))));
         // Fehlt nur noch ein Combo-Teil, bleiben die Rituale für die Combo.
         const thrifty = (c: Card) => bestMissing <= 1 && !close.some((x) => x.ids.includes(c.id));
         const castable = (c: Card) => !(tied && banned(c)) && !(table && selfish && backfires(c)) && cost(c) + (c.mutRaise ? tax : 0) <= mana + (thrifty(c) ? 0 : burst) && payable(c) && (!c.mutRaise || turn >= 9 || (turn >= 7 && !grave.some((x) => /Creature/.test(x.type)) && !cast.some((x) => worthy.has(x)))) && (!c.x || room(c) >= c.x.min || turn >= 8);
@@ -2085,10 +2104,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
           }
         }
         // Ein Ritual lohnt sich für Ad Nauseam, Necropotence und für den Tutor, der die Combo fertig macht, wenn sie danach bald bezahlbar ist.
-        const plan = burst > 0 ? hand.filter((c) => !c.land && !held.has(c.id) && !c.burst && cost(c) > mana && cost(c) <= mana + burst && payable(c) &&
+        const plan = burst + dregs > 0 ? hand.filter((c) => !c.land && !held.has(c.id) && !c.burst && cost(c) > mana && cost(c) <= mana + burst + (c.bleed === 'reveal' ? dregs : 0) && payable(c) &&
           (c.bleed || (c.tutor && !lock.seek && c.hunt?.[3] && bestMissing === 1 && close.some((x) => x.price <= sources + 1 + mana + burst - cost(c))))).sort((a, b) => Number(Boolean(b.bleed)) - Number(Boolean(a.bleed)) || cost(a) - cost(b))[0] : undefined;
         if (plan) {
           ignite(cost(plan));
+          if (mana < cost(plan) && dregs) drain();
           if (mana >= cost(plan)) { if (plan.bleed) { if (play(plan)) { bonus(plan); enter(plan); litter(plan); } } else ask(plan); continue; }
         }
         if (cmd) {
@@ -2472,6 +2492,11 @@ export function prepare(given: Deck, players: number, seed: number, watch?: (sta
       if (sated && hand.length > 7) { hand.sort((a, b) => staying(b) - staying(a)); for (const c of hand.splice(7)) if (/Creature/.test(c.type)) grave.push(c); else if (!c.land && !/Instant|Sorcery/.test(c.type)) relics.push(c); }
       sated = false;
       lastLife = life;
+      if (doomed && replay && !won) {
+        say(`Loses to ${doomed}`);
+        if (!table) return false;
+        life = Math.min(life, 0); encores = 0;
+      }
       replay = encores > 0 && !won;
       if (replay) {
         encores--; turn--;

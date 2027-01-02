@@ -278,6 +278,12 @@ export interface Card {
   ramp?: number;
   /** Einmaliges Mana netto (Rituale, Lotus Petal). */
   burst?: number;
+  /** Rain of Filth: Jedes Land gibt ein Mana mehr und ist dann weg. Nur für den Sieg oder Ad Nauseam. */
+  filth?: 1;
+  /** City of Traitors: geht, sobald ein anderes Land gespielt wird. */
+  brittle?: 1;
+  /** Final Fortune: ein Extrazug, und wer darin nicht gewinnt, verliert. */
+  fortune?: 1;
   /** Einmaliges Mana, das liegen bleibt, bis es gebraucht wird, weil sich die Karte dafür opfert (Tinder Wall). */
   spare?: number;
   /** Nur mit Suspend spielbar, weil die Manakosten fehlen: Turns bis zur Wirkung und Preis (Ancestral Vision, Lotus Bloom). */
