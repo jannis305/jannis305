@@ -287,6 +287,7 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (/you get that many additional upkeep steps/.test(e)) out.upkeep = 2;
   if (/\bcopy (?:it|that spell|this spell|all spells you control)\b(?! for each)/.test(e)) out.copy = 1;
   if ((m = /return (?:up to one )?target (?:nonlegendary )?(artifact|enchantment|artifact or enchantment) card[^.]* from your graveyard to the battlefield/.exec(e))) out.regain = m[1].split(' or ').map(cap).join('|');
+  if (/^put a loyalty counter on (?!each|another|target|enchanted)[^.]*$/.test(e.trim().replace(/\.$/, ''))) out.loyal = 1;
   if (/that player's life total becomes 1\b/.test(e)) { out.hit = 30; out.per = 30; }
   if (/put a creature card from among them onto the battlefield under your control/.test(e)) { out.bodies = 1; out.power = 5; }
   if (/put any number of creature cards from your hand onto the battlefield/.test(e)) { out.put = []; out.all = 1; }
@@ -389,6 +390,9 @@ export function readWalk(text: string, loyalty: number): Card['walk'] {
     const e = /emblem/.test(m[3]) ? {} : effect(m[3]);
     if (!e.cards && /(?:put|return) (?:it|that card|one of (?:them|those cards)|(?:an?|one|up to one|target|up to one target) [^.]*card[^.]*) (?:in)?to your hand/.test(m[3])) e.cards = 1;
     if (/^untap up to two target artifacts/.test(m[3])) e.coins = 2;
+    if (/^untap target artifact\b/.test(m[3])) { e.coins = 1; delete e.power; }
+    const get = /^search your library for an? (?:([a-z]+) )?card(?: with mana value (\d+) or less)?,[^.]* (?:into your hand|on top)/.exec(m[3]);
+    if (get && !/^(?:land|basic|plains|island|swamp|mountain|forest)$/.test(get[1] ?? '')) { e.fetch = [cap(get[1] ?? ''), Number(get[2] ?? 99)]; delete e.cards; }
     const many = /\bdraw (four|five|six|seven|ten) cards/.exec(m[3]), back = /then put (a|two) cards? from your hand on(?: the)? top/.exec(m[3]);
     if (many) e.cards = num(many[1]);
     if (back && e.cards) e.cards = Math.max(0.5, e.cards - num(back[1]));
@@ -467,6 +471,10 @@ export function readEarned(text: string): { sinks: NonNullable<Card['sinks']>; o
 
 /** Aktivierte Suchen ohne Bedingung, die jeden Zug gehen. */
 export function readProbe(text: string): Card['probe'] {
+  // Arcum Dagsson: ein Artefakt-Token für ein beliebiges Artefakt.
+  if (/\{t\}: target artifact creature's controller sacrifices it\. that player may search their library for a noncreature artifact card, put it onto the battlefield/.test(text)) return [0, 1, 4, 1, 'Artifact+!Creature', 99];
+  const key = /((?:\{\d\})?), \{t\}, sacrifice this artifact: search your library for an artifact card with a mana ability\b[^.]*into your hand/.exec(text);
+  if (key) return [price(key[1]), 1, 3, 0, 'Artifact+$', 99];
   for (const m of text.matchAll(/(?:^|\n)(?:[^—\n:"]* — )?([^:\n"]*): search your library for an? (?:([a-z' ,]*?) )?card(?: with mana value (x|\d+) or less)?,? (?:reveal (?:it|that card), )?(?:and )?put (?:it|that card) (onto the battlefield|into your hand)([^\n]*)/g)) {
     if (/activate only if|gains control|exile it|return it|onto the battlefield with|attach/.test(m[5])) continue;
     const rest = m[1].replace(/\{[^}]+\}/g, '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -966,11 +974,22 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const melt = isSpell ? null : /(?:^|\n)sacrifice an artifact: add ((?:\{\w\})+)/.exec(text);
   if (melt) out.smelt = melt[1].length / 3;
   // Goblin Welder: ein kleines Artefakt gegen das beste aus dem Graveyard.
+  if (isSpell) {
+    // Trash for Treasure, Jolted Awake: ein Artefakt aus dem Graveyard.
+    const back = /return (?:up to one )?target (artifact(?: or enchantment)?) card from your graveyard to the battlefield/.exec(text);
+    if (back) out.now = { ...out.now, regain: back[1].split(' or ').map(cap).join('|'), ...(/additional cost to cast this spell, sacrifice an artifact/.test(text) && { eats: ['Artifact', 1] as [string, number] }) };
+    if (/choose up to one target artifact or creature card in your graveyard\. you get \{e\}\{e\}[^]*return it from your graveyard to the battlefield/.test(text)) out.now = { regain: 'Artifact|Creature', light: 2 };
+  }
+  const spun = /(?:^|\n)(\d+)\+ \| whenever you cast an artifact spell, draw a card/.exec(text);
+  // Uthros Research Craft: geladen wird es mit der Stärke der eigenen Kreaturen.
+  if (spun) trig.push({ on: 'cast', of: 'Artifact', cards: 1, min: [Number(spun[1]), 'force'] });
   if (/\{t\}: choose target artifact a player controls and target artifact card in that player's graveyard/.test(text)) (out.sinks ??= []).push([0, 1, { regain: 'Artifact', eats: ['Artifact', 1] }]);
   const switched = /(?:^|\n)((?:\{[\dwubrg]\})+), \{t\}, return an artifact you control to its owner's hand: you may put an artifact card from your hand onto the battlefield/.exec(text);
   if (switched) (out.sinks ??= []).push([price(switched[1]), 1, { put: ['Artifact'] }]);
   const top = isSpell ? null : /(?:^|\n|, and )you may (?:play (?:historic )?lands and )?(?:cast ([a-z ,]*?) ?spells(?: of the (chosen type))?|(play) cards) from the top of your library( by paying life)?/.exec(text);
   if (top && !/by removing|by sacrificing|level 3|until end of turn, you may look|you can't (?:play|cast) /.test(text)) out.topcast = [top[2] ? 'tribe' : (top[1] ?? '').split(/ spells and |,? (?:and|or) |, /).filter((w) => w && w !== 'spells').map((w) => w.split(' ').map(cap).join('+')).join('|'), /if you cast a spell this way, pay life equal to its mana value rather/.test(text) ? 1 : 0];
+  const chip = /as long as [^.\n]* is attached to a creature, you may play lands and cast spells from the top of your library[^]*\nreconfigure ((?:\{[^}]+\})+)/.exec(text);
+  if (chip) { out.topcast = ['', 0]; out.tops = 1; out.hitch = price(chip[1]); }
   if (/(?:^|\n)artifacts you control are foods/.test(text)) {
     out.feast = 1;
     // Mit gewonnenem Leben enttappt er am Ende jedes Zuges: Eine Mahlzeit mehr kostet {2} extra.

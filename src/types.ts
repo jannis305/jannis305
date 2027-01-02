@@ -141,6 +141,12 @@ export interface Trigger {
   cards?: number;
   /** Legt eine Kreatur dieses Typs ('' = jede) gratis aus der Hand ins Spiel. */
   put?: string[];
+  /** Wie `seek`, aber auf die Hand (Tezzeret, Cruel Captain). */
+  fetch?: [string, number];
+  /** So viele Loyalitätsmarken für den Planeswalker selbst. */
+  loyal?: number;
+  /** Mit `regain`: höchstens dieser Manawert (Jolted Awake). */
+  light?: number;
   /** Sucht eine Karte dieser Typen ('' = jede) mit höchstens diesem Manawert und legt sie ins Spiel (Zur). */
   seek?: [string, number];
   /** Menge richtet sich nach dem Kampfschaden der Kreatur („that many“). */
@@ -256,8 +262,8 @@ export interface Card {
   tapped?: number;
   /** Was ein Tutor findet: [Typen mit | und +, höchster und kleinster Manawert, 1 = sofort und sicher]. Fehlt, wenn eine Bedingung nicht lesbar ist. */
   hunt?: [string, number, number, 0 | 1, 1?];
-  /** Sucht jeden Zug, z. B. Razaketh, Captain Sisay, Fiend Artisan: [Mana ohne X, 1 = tappt, 1 = opfert eine Kreatur oder 2 = wirft eine ab (Survival of the Fittest), 1 = direkt ins Spiel, Typen wie bei `hunt`, höchster Manawert, −1 = X]. */
-  probe?: [number, 0 | 1, 0 | 1 | 2, 0 | 1, string, number];
+  /** Sucht jeden Zug, z. B. Razaketh, Captain Sisay, Fiend Artisan: [Mana ohne X, 1 = tappt, 1 = opfert eine Kreatur, 2 = wirft eine ab (Survival of the Fittest), 3 = opfert sich selbst (Moonsilver Key), 4 = opfert eine Artefaktkreatur (Arcum Dagsson), 1 = direkt ins Spiel, Typen wie bei `hunt` mit ! = nicht und $ = macht Mana, höchster Manawert, −1 = X]. */
+  probe?: [number, 0 | 1, 0 | 1 | 2 | 3 | 4, 0 | 1, string, number];
   /** Jede zusätzliche Karte kommt doppelt (Teferi's Ageless Insight). */
   brims?: 1;
   /** Zieht nicht von selbst: Die Karten kosten Mana oder Opfer, oder es gibt sie nur einmal. */
@@ -377,6 +383,8 @@ export interface Card {
   /** Länder aus dem Graveyard oder von der Bibliothek spielen. */
   regrow?: 1;
   tops?: 1;
+  /** Kosten zum Anlegen, vorher wirkt `tops` und `topcast` nicht (The Reality Chip). */
+  hitch?: number;
   /** Land, das sich opfert und ein anderes holt: zwei Länder treten ein. */
   fetch?: 1;
   /** So viele Länder legt die Karte selbst ins Spiel. */

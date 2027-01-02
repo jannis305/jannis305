@@ -185,8 +185,10 @@ const gcs = out.filter((c) => c.gc);
 const missing = ['ramp', 'draw', 'tutor', 'removal', 'counter', 'wipe', 'mld', 'extraTurn', 'stax'].filter((k) => !out.some((c) => k in c));
 if (missing.length) throw new Error(`Kategorien ohne Karten: ${missing.join(', ')}. Haben sich die Tags geändert?`);
 
+/** Kosten zum Anlegen. Was sich selbst anlegt, kostet nichts: Nim Deathmantle, Sword of the Meek, Living weapon. */
+const clings = (text: string) => text.split('\n').some((l) => /^(?:Living weapon|For Mirrodin!|Job select)/.test(l) || (/^When/.test(l) && !/[Ee]quipped|a Shaman/.test(l) && /\battach (?:this Equipment|it|that Equipment) to|attach [A-Z][\w' ]+ to/.test(l)));
 const equips = new Map(cards.flatMap((c) => {
-  const m = /^Equip (?:\{(\d+)\})?((?:\{[^}\d]+\})*)/m.exec(c.oracle_text ?? '');
+  const m = clings(c.oracle_text ?? '') ? null : /^(?:Equip|Reconfigure) (?:\{(\d+)\})?((?:\{[^}\d]+\})*)/m.exec(c.oracle_text ?? '');
   return m ? [[c.name, Number(m[1] ?? 0) + (m[2].match(/\{/g) ?? []).length] as const] : [];
 }));
 const packed = packCombos(variants, await comboTemplates(variants), equips);
