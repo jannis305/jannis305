@@ -165,6 +165,10 @@ export interface Trigger {
   heavy?: number;
   /** Token-Kopien: wovon (beste Kreatur, bester Token, sie selbst), 0 = bleibt, 1 = nur diesen Zug mit Haste, 2 = bleibt und hat Haste, wie viele, 1 = auch von Legenden. */
   dupe?: ['Creature' | 'Token' | 'self', 0 | 1 | 2, number, 0 | 1];
+  /** Statt zu ziehen: die beste Karte dieser Art aus dem Graveyard auf die Hand ('' = jede), Eternal Witness. */
+  recall?: string;
+  /** Ein Zauber bis zu diesem Manawert gratis von der Hand (Rishkar's Expertise). */
+  gift?: number;
   /** Sieht so viele Karten der Bibliothek an (0 = so viele, wie die Karte Stärke hat, -1 = bis etwas passt) und legt passende ins Spiel: Art ('Creature+!Human|Land'), Manawert, Anzahl, der Rest kommt: 1 = auf die Hand, 2 = in den Graveyard. */
   peek?: [number, string, number, number, (1 | 2)?];
   /** Spielt die oberste Karte der Bibliothek gratis (Urza). */
@@ -274,6 +278,18 @@ export interface Card {
   cash?: [number, number, 0 | 1];
   /** Wann sich die Karte umdreht: > 0 = für so viel Mana, 0 = wenn eine andere eigene Kreatur geht, 0.5 = wenn eine stirbt, -n = nach n eigenen Zügen. */
   shift?: number;
+  /** Zusatzkosten eines Zaubers: eine eigene Karte dieser Arten opfern (Village Rites, Deadly Dispute). */
+  offer?: string;
+  /** Kostet eine Handkarte: Chrome Mox einen Zauber, Mox Diamond ein Land. */
+  stake?: 'Spell' | 'Land';
+  /** Bringt erst Mana, wenn so viele passende Karten im Spiel sind: Mox Opal [3, 'Artifact'], Mox Amber [1, 'Legend']. */
+  ready?: [number, string];
+  /** Cumulative upkeep: so viel Mana je Altersmarke (Mystic Remora). */
+  ages?: number;
+  /** Der Tutor legt die Karte oben auf die Bibliothek, sie kommt also mit der nächsten gezogenen Karte (Vampiric Tutor). */
+  atop?: 1;
+  /** So viele Handkarten kommen danach zurück auf die Bibliothek (Brainstorm). */
+  stow?: number;
   /** Cycling: [Mana, '' = eine Karte, 'Land' oder ein Typ = sucht danach]. */
   cycle?: [number, string];
   /** Skullclamp: [Equip-Kosten, Karten], wenn eine Kreatur mit Toughness 1 damit stirbt. */

@@ -1,7 +1,7 @@
 import { readAnswers } from './answers';
 import { readKill, readTheft } from './strikes';
 import { readDrip } from './drip';
-import { readCycle, readGift, readShift } from './gives';
+import { readCycle, readDues, readGift, readShift } from './gives';
 import type { Card, GcKind } from '../types';
 import { usualCost } from '../data/manaCost';
 import { readBackground, readEarned, readHunt, readOneShot, readProbe, readRare, readSpells, readX, readStar, readTeam, readWalk, price } from './triggers';
@@ -202,7 +202,7 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
       const each = /for each card in target opponent's hand/.test(text) ? 6 : /for each tapped land your opponents control/.test(text) ? 9 : undefined;
       c.burst = Math.max(1, (each ?? text.match(/add ((\{[^}]+\})+)/)?.[1].match(/\{/g)?.length ?? mv + 1) - mv);
     } else if (/search your library for[^.]*(land|plains|island|swamp|mountain|forest) cards?[^.]*(put|onto)[^.]*battlefield/.test(text)) {
-      c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other/.test(text) ? 2 : 1;
+      c.ramp = /up to two|two basic/.test(text) && !/other into your hand|the other|one onto the battlefield(?: tapped)? and the rest/.test(text) ? 2 : 1;
       if (!/whenever|at the beginning of/.test(text)) c.lays = c.ramp;
       // Harrow und Co. opfern dafür ein Land.
       if (c.ramp === 2 && /sacrifice a land/.test(text)) c.ramp = 1;
@@ -420,6 +420,18 @@ export function categorize(raw: RawCard, tags: Set<string> = new Set()): Card {
   if (c.now?.peek?.[4] === 2) delete c.mill;
   if (c.dig && c.now?.peek) { const { peek: _, ...rest } = c.now; if (Object.keys(rest).length) c.now = rest; else delete c.now; }
   if (!isLand) {
+    Object.assign(c, readDues(text, type));
+    // Cultivate: das zweite Land kommt auf die Hand.
+    if (c.lays && /put one onto the battlefield(?: tapped)? and the (?:other|rest) into your hand/.test(text)) c.now = { ...c.now, plow: 1 };
+    if (c.now?.eats) delete c.offer;
+    const gift = /you may cast a spell with mana value (\d) or less from your hand without paying its mana cost/.exec(text);
+    if (gift && isSpell) c.now = { ...c.now, gift: Number(gift[1]) };
+    if (!c.tutor) delete c.atop;
+    // Mana Drain gibt sein Mana einmal, nicht jeden Zug.
+    if (c.counter && isSpell) delete c.ramp;
+    // Return of the Wildspeaker: eine der beiden Wahlen, meist die Karten.
+    if (c.overrun && c.now?.cards && /(?:^|\n)choose one —/.test(text)) delete c.overrun;
+    if (/activate only if you created a token this turn/.test(text)) for (const t of c.trig ?? []) if (t.tap && t.cards) t.min = [1, 'made'];
     const cycle = readCycle(text);
     if (cycle) c.cycle = cycle;
     // Die Karte gibt es erst beim Sterben, gegen ein Opfer oder gar nicht, weil das Gefundene ins Spiel kommt (Aang).

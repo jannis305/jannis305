@@ -59,3 +59,33 @@ describe('Wann eine Karte wirklich auf die Hand kommt', () => {
     expect(card('Roaring Furnace // Steaming Sauna')).toMatchObject({ shift: 5, trig: [{ cards: 1, back: 1 }] });
   });
 });
+
+describe('Was eine Karte außer Mana kostet', () => {
+  it('liest Zusatzkosten, Bedingungen und Upkeep', () => {
+    expect(card('Village Rites').offer).toBe('Creature');
+    expect(card('Deadly Dispute').offer).toBe('Artifact|Creature');
+    expect(card('Chrome Mox').stake).toBe('Spell');
+    expect(card('Mox Diamond').stake).toBe('Land');
+    expect(card('Mox Opal').ready).toEqual([3, 'Artifact']);
+    expect(card('Mox Amber').ready).toEqual([1, 'Legend']);
+    expect(card('Mystic Remora').ages).toBe(1);
+    expect(card('Mana Drain').ramp).toBeUndefined();
+    expect(card('Idol of Oblivion').trig![0].min).toEqual([1, 'made']);
+  });
+  it('legt Karten zurück auf die Bibliothek', () => {
+    expect(card('Brainstorm').stow).toBe(2);
+    expect(card('Vampiric Tutor').atop).toBe(1);
+    expect(card('Demonic Tutor').atop).toBeUndefined();
+  });
+  it('holt Karten aus dem Graveyard statt aus der Bibliothek', () => {
+    expect(card('Eternal Witness').now).toMatchObject({ recall: '', cards: 1 });
+    expect(card('Archaeomancer').now).toMatchObject({ recall: 'Instant|Sorcery' });
+    expect(card('Cultivate').now).toMatchObject({ plow: 1 });
+    expect(card("Rishkar's Expertise").now).toMatchObject({ cards: 1, by: 'best', gift: 5 });
+    expect(card('Natural Order').hunt).toEqual(['~G+Creature', 99, 0, 1, 1]);
+  });
+  it('spielt Village Rites nur mit einer Kreatur', () => {
+    const early = run('Yargle, Glutton of Urborg', [['Swamp', 40], ['Village Rites', 59]], 20).example.filter((t) => t.turn < 4).flatMap((t) => t.events).join('\n');
+    expect(early).not.toContain('Village Rites');
+  });
+});

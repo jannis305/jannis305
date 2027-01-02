@@ -1,5 +1,5 @@
 import type { Card, Gear, Raise, Trigger } from '../types';
-import { readLook } from './gives';
+import { readLook, readRecall } from './gives';
 
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ten: 10, twelve: 12, x: 2, 'that many': 2, 'that much': 2, 'a number of': 2, nine: 9, eleven: 11, thirteen: 13, fourteen: 14, fifteen: 15, twenty: 20 };
 const num = (w: string | undefined) => NUM[w ?? ''] ?? (Number(w) || 1);
@@ -157,6 +157,7 @@ function counted(s: string): { by: string; share?: number } | undefined {
 const PIPS: Record<string, string> = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 /** Wonach sich die Menge richtet. `x` = „X is the number of …“, sonst „for each …“. */
 function scale(e: string): { by: string; share?: number; x: boolean } | undefined {
+  if (/draws? cards equal to the greatest power among/.test(e)) return { by: 'best', x: true };
   const x = /(?:where x is|equal to) (half |twice )?(?:your devotion to ([a-z ]+)|the (?:number of|amount of) ([^.\n]+))/.exec(e);
   if (x) {
     const what = x[2] ? { by: `pips:${Object.keys(PIPS).filter((k) => x[2].includes(k)).map((k) => PIPS[k]).join('')}` } : /^life you gained this turn/.test(x[3]) ? { by: 'life' } : counted(x[3]);
@@ -298,6 +299,9 @@ function plain(e: string): Omit<Trigger, 'on' | 'of'> {
   if (/put a creature card from among them onto the battlefield under your control/.test(e)) { out.bodies = 1; out.power = 5; }
   if (/put any number of creature cards from your hand onto the battlefield/.test(e)) { out.put = []; out.all = 1; }
   else if (/cast a spell from your hand without paying its mana cost/.test(e)) out.put = [];
+  const again = out.cards || /is in your graveyard/.test(e) ? undefined : readRecall(e);
+  if (again) { out.recall = again[0]; out.cards = again[1]; }
+  if ((m = /you may cast a spell with mana value (\d) or less from your hand without paying its mana cost/.exec(e))) out.gift = Number(m[1]);
   const keeps = dumped(e);
   if (keeps && !refill) out.toss = keeps;
   // „Each player discards a card. Then you draw …“ trifft auch die eigene Hand (Kefka).
@@ -430,13 +434,17 @@ const strongest = (e: Omit<Trigger, 'on' | 'of'>) => (e.hit ?? 0) * 2 + (e.cards
 
 /** Was ein Tutor sicher findet: [Typen, höchster, kleinster Manawert]. Bei Bedingungen, die hier niemand liest, nichts. */
 export function readHunt(text: string, isSpell: boolean): Card['hunt'] {
+  // Eldritch Evolution und Neoform: meist stirbt dafür eine kleine Kreatur.
+  text = text.replace(/mana value (?:x or less, where x is (\d) plus|equal to (\d) plus) the sacrificed creature's mana value\. put/, (_, a, b) => `mana value ${Number(a ?? b) + 3} or less, put`).replace(/mana value equal to (\d) plus the sacrificed creature's mana value, put/, (_, a) => `mana value ${Number(a) + 3} or less, put`);
   const m = /search your library for (?:an?|up to \w+) (?:([a-z' ,]*?) )?cards?( with (?:converted )?mana (?:value|cost) (\d+)( or less| or greater)?)?(?=[,. ]*(?:reveal|put|and put|and\/or|,|then|and reveal|that))/.exec(text);
   if (!m) return undefined;
   const kinds = (m[1] ?? '').split(/,? or |, /).filter(Boolean).map((w) => w.trim().split(' '));
   const known = /^(artifact|creature|enchantment|instant|sorcery|planeswalker|legendary|equipment|aura|land|basic|permanent|nonland|historic)$/;
-  if (kinds.some((g) => g.some((w) => /^(white|blue|black|red|green|colorless|multicolored|nonlegendary|noncreature)$/.test(w)))) return undefined;
+  // Natural Order: die Farbe steht als ~G im Muster und wird an den Mana-Symbolen geprüft.
+  for (const g of kinds) for (let i = 0; i < g.length; i++) if (PIPS[g[i]]) g[i] = `~${PIPS[g[i]]}`;
+  if (kinds.some((g) => g.some((w) => /^(colorless|multicolored|nonlegendary|noncreature)$/.test(w)))) return undefined;
   // „a Goblin card“ nennt einen Kreaturentyp, mehrere unbekannte Wörter sind etwas anderes.
-  if (kinds.some((g) => g.filter((w) => !known.test(w)).length > 1)) return undefined;
+  if (kinds.some((g) => g.filter((w) => !known.test(w) && w[0] !== '~').length > 1)) return undefined;
   const mv = m[3] ? Number(m[3]) : 99, less = m[4] === ' or less', more = m[4] === ' or greater';
   return [kinds.map((g) => g.filter((w) => w !== 'permanent' && w !== 'nonland').map(cap).join('+')).filter(Boolean).join('|'), m[3] && !more ? mv : 99, m[3] && !less ? mv : 0, isSpell || /when [^,\n]* enters, [^\n]*search your library/.test(text) ? 1 : 0, ...(/^[^\n.]*(?:reveal (?:it|that card)[^.]*?)?,? (?:and )?put (?:it|that card) onto the battlefield/.test(text.slice(m.index + m[0].length)) ? [1] as [1] : [] as [])];
 }
@@ -1152,7 +1160,8 @@ export function readTeam(given: string, name: string, isSpell: boolean): Partial
   const loot2 = once && /create (\w+) (?:tapped )?treasure tokens?/.exec(once);
   if (loot2) out.stash = Math.min(5, num(loot2[1]));
   if (once) { const e = effect(once); if (e.strip) out.strip = e.strip; if (e.venom) out.venom = e.venom; if (e.proliferate) out.proliferate = e.proliferate; if (e.rout) out.rout = e.rout; if (e.find) out.now = { ...out.now, find: e.find }; if (e.all) out.now = { ...out.now, put: [], all: 1 }; if (e.regain && !isSpell) out.now = { ...out.now, regain: e.regain }; if (e.dbl === 5 && !isSpell) out.now = { ...out.now, dbl: 5 };
-    for (const k of ['tempt', 'venture', 'lead', 'rads', 'recite', 'plow'] as const) if (e[k] !== undefined) out.now = { ...out.now, [k]: e[k] };
+    for (const k of ['tempt', 'venture', 'lead', 'rads', 'recite', 'plow', 'gift'] as const) if (e[k] !== undefined) out.now = { ...out.now, [k]: e[k] };
+    if (e.recall !== undefined && !out.now?.by && !out.now?.cards) out.now = { ...out.now, recall: e.recall, cards: e.cards };
     if (/\bearthbend \d/.test(once) && !out.now?.power) out.now = { ...out.now, power: e.power };
     const toll = /target (?:opponent|player) loses life equal to the number of ([^.]*)/.exec(once), due = toll && counted(toll[1]);
     if (due) out.now = { ...out.now, hit: 1, per: 1, drain: 1, ...due };

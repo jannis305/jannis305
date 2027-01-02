@@ -112,3 +112,33 @@ export function readShift(front: string): number | undefined {
   if (/^when(?:ever)? [^,]* dies\b/.test(line)) return undefined;
   return -2;
 }
+
+/** Was eine Karte außer Mana kostet oder verlangt, siehe die Felder in `Card`. */
+export function readDues(text: string, type: string): Partial<Card> {
+  const out: Partial<Card> = {};
+  // Zusatzkosten: eine Kreatur oder ein Artefakt opfern. Mit Ausweg („or pay {3}{B}“) zählt es nicht.
+  const given = /as an additional cost to cast this spell, sacrifice (?:an? |another )([\w ]+?)\./.exec(text) ?? /(?:^|\. )sacrifice a (creature)\. if you do, return the chosen/.exec(text);
+  if (given && !/land|discard|pay|token/.test(given[1])) {
+    const kinds: string[] = given[1].match(/artifact|creature|permanent/g) ?? [];
+    if (kinds.length) out.offer = kinds.includes('permanent') ? 'Artifact|Creature' : kinds.map(cap).join('|');
+  }
+  // Chrome Mox und Mox Diamond kosten eine Handkarte, Mox Amber und Mox Opal brauchen ein Gegenstück im Spiel.
+  if (/\bimprint — when this artifact enters, you may exile a nonartifact, nonland card from your hand/.test(text)) out.stake = 'Spell';
+  if (/if this artifact would enter, you may discard a land card instead/.test(text)) out.stake = 'Land';
+  if (/\{t\}: add one mana of any color among legendary creatures and planeswalkers you control/.test(text)) out.ready = [1, 'Legend'];
+  if (/^metalcraft — \{t\}: add/m.test(text)) out.ready = [3, 'Artifact'];
+  const ages = /(?:^|\n)cumulative upkeep[ —]*((?:\{[^}]+\})+)/.exec(text);
+  if (ages && !/Land/.test(type)) out.ages = price(ages[1]);
+  if (/search your library for [^\n]*(?:put (?:that card|the card|it|them) on top|put (?:that card|the card|it) on top of your library)/.test(text) && !/into your hand/.test(text)) out.atop = 1;
+  const stow = /then put (two|a|one) cards? from your hand on(?: the)? (?:top|bottom) of your library/.exec(text);
+  if (stow && !/Planeswalker/.test(type)) out.stow = num(stow[1]);
+  return out;
+}
+
+/** Karten, die aus dem eigenen Graveyard auf die Hand kommen: [Arten, Anzahl]. */
+export function readRecall(e: string): [string, number] | undefined {
+  const m = /return (?:up to )?(two |three |one )?(?:other )?target ([^.]*?) ?cards?(?: with mana value (\d+) or less)? from your graveyard to your hand/.exec(e);
+  if (!m || /\bland\b|name|type/.test(m[2])) return undefined;
+  const kinds = m[2] === 'permanent' || m[2] === 'nonland permanent' ? '!Instant+!Sorcery' : m[2].split(/,? (?:or|and\/or) |, /).filter(Boolean).map((k) => k.split(' ').filter((w) => !/^(?:nonland|legendary)$/.test(w)).map((w) => (w.startsWith('non') ? '!' + cap(w.slice(3)) : cap(w))).join('+')).join('|');
+  return [kinds.replace('+Permanent', '').replace('Historic', 'Artifact|Legendary|Saga'), num(m[1]?.trim())];
+}
