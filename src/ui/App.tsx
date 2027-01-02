@@ -15,6 +15,7 @@ import { LifeSetup } from './LifeSetup';
 import { record } from '../analysis/gameLog';
 import { LifeTable } from './LifeTable';
 import { loadLife, saveLife, type LifeGame } from '../life/lifeGame';
+import { Moved } from './Moved';
 import { PodPage } from './PodPage';
 import { SimulatePage, simTable, type SimTable } from './SimulatePage';
 import { SettingsPage } from './SettingsPage';
@@ -177,6 +178,7 @@ export function App() {
   return (
     <div className="shell">
       <main>
+        <Moved />
         {error && <p className="banner bad" role="alert">{error}</p>}
         {storageFull && <p className="banner bad" role="alert">Your browser is not saving anything. Your decks will be gone once you close this page.</p>}
         {incoming && (incoming.kind === 'profile' || arrivals.length > 0) && <Incoming shared={incoming} link={location.origin + location.pathname + incoming.hash} arrivals={arrivals} onAccept={accept} onDiscard={() => setIncoming(null)} />}
