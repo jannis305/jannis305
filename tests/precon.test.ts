@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { cleanGuess } from '../src/analysis/guess';
-import { preconsFor, readPrecon, upgrade, type Precon } from '../src/analysis/precon';
-import type { DeckCard } from '../src/types';
+import { preconsFor, readPrecon, upgrade, withoutCombos, type Precon } from '../src/analysis/precon';
+import type { Card, DeckCard } from '../src/types';
 import { card, index } from './play';
 
 const all = JSON.parse(readFileSync('public/precons.json', 'utf8')) as Precon[];
@@ -35,6 +35,14 @@ describe('Precons', () => {
     expect(names(3)).toEqual(expect.arrayContaining(['Moggcatcher', 'Skirk Prospector']));
     for (const n of [0, 1, 2, 3, 9]) expect(upgrade(box, add, cut, n).reduce((s, x) => s + x.qty, 0)).toBe(14);
     expect(box).toHaveLength(5);
+  });
+  it('bekommen mit wenigen Änderungen keine neue Gewinn-Combo', () => {
+    const add = ['Lightning Bolt', 'Kiki-Jiki, Mirror Breaker', 'Zealous Conscripts', 'Divination'].map(card), both = [card('Kiki-Jiki, Mirror Breaker'), card('Zealous Conscripts')];
+    const wins = (l: Card[]) => Number(both.every((c) => l.includes(c)));
+    expect(withoutCombos([card('Mountain')], add, wins).map((c) => c.name)).toEqual(['Lightning Bolt', 'Kiki-Jiki, Mirror Breaker', 'Divination']);
+    expect(withoutCombos([card('Mountain')], add, wins, 1)).toHaveLength(1);
+    // Steckt die Combo schon im Karton, ändert sich nichts.
+    expect(withoutCombos(both, [card('Lightning Bolt')], wins)).toHaveLength(1);
   });
   it('bleiben in der Schätzung erhalten', () => {
     const guess = { bracket: 0, base: 0, decks: 0, auto: 0, seen: [], precon: { slug: 'goblin-storm', name: 'Goblin Storm', swaps: 10 } };

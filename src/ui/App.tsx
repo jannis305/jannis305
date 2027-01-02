@@ -141,7 +141,7 @@ export function App() {
   const counter = <button onClick={() => (life ? setLife({ ...life, open: true }) : setSeating(true))}>{life ? 'Resume game' : 'Life counter'}</button>;
   let page;
   if (editing?.guess && index && combos) {
-    page = <GuessPage index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} person={editing.person} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }}
+    page = <GuessPage index={index} deck={editing.deck} players={state.players} playerId={editing.playerId} person={editing.person} combos={combos} count={state.decks.length} art={state.art} onDirty={(x) => { dirty.current = x; }}
       games={editing.deck ? record(state.games, editing.deck.id) : undefined}
       onTest={(text, commanders, guess) => tryList({ id: '', name: '', text, commanders, adjust: 0, note: '', guess }, text, index, combos, state.settings, state.podSize)}
       onCancel={() => leave(() => setEditing(null))}

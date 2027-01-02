@@ -136,7 +136,7 @@ export function DeckPage({ view, tests, games, player, settings, index, art: sho
           <Basis guess={guess} />
           <p className="quiet">{saved.adjust === guess.auto
             ? guess.auto !== 0 && `The ${guess.precon ? 'list' : 'typical deck'} rates ${a.raw}. ${Math.abs(guess.auto)} ${Math.abs(guess.auto) === 1 ? 'point' : 'points'} ${guess.auto < 0 ? 'less' : 'more'} because ${guess.turn === undefined ? 'real decks are usually less tuned than the typical one' : 'of how early it usually wins'}. `
-            : `The ${guess.precon ? 'list' : 'typical deck'} rates ${a.raw}, ${signed(saved.adjust)} adjusted by hand. `}{!guess.precon && 'Half of such estimates are within 5 points of the real deck, four in five within 11.'}</p>
+            : `The ${guess.precon ? 'list' : 'typical deck'} rates ${a.raw}, ${signed(saved.adjust)} adjusted by hand. `}Half of such estimates are within {guess.precon ? 3 : 5} points of the real deck, four in five within {guess.precon ? 7 : 11}.</p>
           <div className="row"><button className="primary" onClick={onRefine}>Add what you know</button><button onClick={onEdit}>Enter the real list</button></div>
         </section>
       )}

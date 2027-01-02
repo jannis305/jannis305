@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { blend, fitSeen, guessText, MAX_SEEN, shiftOf, type Guess, type Typical } from '../analysis/guess';
-import { preconsFor, upgrade, type Precon } from '../analysis/precon';
+import { COMBOS_FROM, preconsFor, upgrade, withoutCombos, type Precon } from '../analysis/precon';
 import { adjusted, graded, type Analysis } from '../analysis/score';
+import type { ComboIndex } from '../data/combos';
 import { loadPrecons, preconList, typicalList } from '../data/edhrec';
 import type { Player, SavedDeck } from '../data/store';
 import { deckName, normalize, type CardIndex } from '../import/resolve';
@@ -29,13 +30,13 @@ function Search({ label, note, placeholder, index, allow, precons, onPrecon, onP
 
 const leader = leads();
 /** So viele getauschte Karten stehen zur Wahl. */
-const SWAPS: [number, string][] = [[0, 'None, straight from the box'], [5, 'About 5'], [10, 'About 10'], [20, 'About 20'], [30, 'About 30']];
+const SWAPS: [number, string][] = [[0, 'None, straight from the box'], [5, 'About 5'], [10, 'About 10'], [20, 'About 20'], [30, '30 or more']];
 const TURNS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 type Result = { text: string; guess: Guess; analysis: Analysis } | { problem: 'offline' | 'missing' };
 
 /** Ein Deck ohne Liste: Commander und Bracket genügen, alles Weitere macht die Schätzung genauer. */
-export function GuessPage({ index, deck, players, playerId, person = '', games, count, art: showArt, onTest, onSave, onCancel, onDirty }: {
-  index: CardIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
+export function GuessPage({ index, combos, deck, players, playerId, person = '', games, count, art: showArt, onTest, onSave, onCancel, onDirty }: {
+  index: CardIndex; combos: ComboIndex; deck: SavedDeck | null; players: Player[]; playerId?: string; count: number; art: boolean;
   /** Name vom Platz am Tisch, für den geschätzt wird. */
   person?: string;
   /** Was die eingetragenen Partien über das Deck sagen. */
@@ -76,7 +77,9 @@ export function GuessPage({ index, deck, players, playerId, person = '', games, 
         // Führt ein anderer Commander das Deck, rückt der ursprüngliche in die 99.
         const list = [...page.cards, ...page.commanders.map((n): [string, number] => [n, 1])].flatMap(([n, qty]) => { const card = index.find(n); return card && !leaders.includes(card) ? [{ card, qty }] : []; });
         const extra = seen.filter((c) => !list.some((x) => x.card === c)).length, allowed = fits(colors, new Set(leaders.map((c) => c.id)));
-        const text = guessText(leaders, fitSeen(upgrade(list, cards(page.add).filter((c) => allowed(c) && !seen.includes(c)), cards(page.cut).filter((c) => !seen.includes(c)), Math.max(0, precon.swaps - extra)), seen, 100 - leaders.length));
+        const popular = cards(page.add).filter((c) => allowed(c) && !seen.includes(c)), wins = (l: Card[]) => combos.find([...leaders, ...l], leaders).filter((c) => c.wins).length;
+        const add = precon.swaps && precon.swaps < COMBOS_FROM ? withoutCombos([...list.map((x) => x.card), ...seen], popular, wins, precon.swaps) : popular;
+        const text = guessText(leaders, fitSeen(upgrade(list, add, cards(page.cut).filter((c) => !seen.includes(c)), Math.max(0, precon.swaps - extra)), seen, 100 - leaders.length));
         const analysis = await onTest(text, names, { bracket: 0, seen: seen.map((c) => c.name) });
         return done({ text, analysis, guess: { bracket: 0, base: 0, decks: 0, precon, ...(turn !== undefined && { turn }), seen: seen.map((c) => c.name), ...(games?.games ? { games: games.games } : {}), auto: shiftOf(analysis.raw, analysis.sim.win[1], { bracket: 0, turn }) } });
       }

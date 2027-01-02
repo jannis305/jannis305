@@ -30,6 +30,18 @@ export function upgrade(list: DeckCard[], add: Card[], cut: Card[], n: number): 
   return out;
 }
 
+/** Bis zu so vielen getauschten Karten steckt noch keine neue Gewinn-Combo im Deck: bei keinem von 16 echten Precons mit höchstens 15 Änderungen. */
+export const COMBOS_FROM = 11;
+/** Die ersten `n` Ergänzungen ohne die, die mit dem Rest eine Gewinn-Combo bilden. `wins` zählt die Gewinn-Combos in einer Kartenliste. */
+export function withoutCombos(list: Card[], add: Card[], wins: (cards: Card[]) => number, n = Infinity): Card[] {
+  const have = [...list], before = wins(have), out: Card[] = [];
+  for (const c of add) {
+    if (out.length >= n) break;
+    if (!have.includes(c) && wins([...have, c]) <= before) { have.push(c); out.push(c); }
+  }
+  return out;
+}
+
 /** Precons, aus denen ein Deck mit diesen Commandern stammen kann, das mit genau diesem Commander zuerst. */
 export const preconsFor = (all: Precon[], commanders: string[]): Precon[] => {
   const key = commanders.join(' + ');
